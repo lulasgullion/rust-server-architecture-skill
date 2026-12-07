@@ -1,0 +1,5 @@
+interface:
+  display_name: "Rust 服务端架构"
+  short_description: "从零开发独立 Rust API 服务，沿用统一架构、接口、安全与测试规范"
+  default_prompt: "使用 $rust-server-architecture 在目标目录创建独立的 Rust 服务，按我的业务需求实现接口并验证。"
+

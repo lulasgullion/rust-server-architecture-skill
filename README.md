@@ -1,0 +1,73 @@
+# rust-server-architecture
+
+用 Codex 开发和评审独立的 Rust API 服务。1.2.0 随包提供 Cargo workspace、可运行的 Axum 示例、接口约定和架构检查器。生成的项目拥有自己的源码、文档、锁文件和检查器，可以独立构建、提交和运行 CI。
+
+## 安装与调用
+
+在 GitHub 的 **Code** 菜单复制本仓库的克隆地址。在 PowerShell 中将仓库克隆到个人 Skill 目录：
+
+```powershell
+$repoUrl = Read-Host '粘贴本仓库的 Git 克隆地址'
+$skillPath = Join-Path $HOME '.agents/skills/rust-server-architecture'
+git clone $repoUrl $skillPath
+```
+
+在 Codex 打开目标工作目录，输入 `$rust-server-architecture` 和业务需求。若当前会话还未显示新安装的 Skill，开启新会话。也可以在提示中直接指定已克隆的 [SKILL.md](SKILL.md) 的绝对路径。
+
+> 使用 $rust-server-architecture，在目标目录创建 inventory-api。第一项用例是校验商品编号。请给出调用方式，从真实路由验证一个成功请求和一个拒绝请求，并运行 cargo xtask verify。
+
+已有服务可直接要求“使用 $rust-server-architecture 评审当前项目的请求校验和模块边界”。维护时先读该项目的 `AGENTS.md`、`architecture.toml` 和相关模块。生成项目之后，日常检查和 CI 都使用业务仓库内的版本。升级已安装的 Skill 时，已有项目的检查器需要按该项目的变更流程单独更新。
+
+## 从零运行
+
+需要 Git、Python 3 和 Rust 工具链，Windows 上还需要可用的 Rust 链接器。在采用 rustup 的环境中，用 `rustup component add rustfmt clippy` 安装两个检查组件。Python 仅用于初始化。首次构建需能取得锁文件指定的 Cargo 依赖，或使用已经备齐的本地缓存。
+
+在准备存放业务仓库的目录运行以下 PowerShell 命令。若使用自己的克隆位置，将 `$skillPath` 改为该目录：
+
+```powershell
+$skillPath = Join-Path $HOME '.agents/skills/rust-server-architecture'
+python (Join-Path $skillPath 'scripts/new_project.py') ./inventory-api --name inventory-api
+Set-Location ./inventory-api
+cargo xtask verify
+cargo run --locked -p inventory-api
+```
+
+初始化目标应位于 Skill 模板之外，可以是新目录、空目录或只含 `.git` 的目录。包名使用小写字母开头，可含数字及分隔单词的连字符。若已有业务文件，按已有服务流程增量接入。
+
+默认地址为 `127.0.0.1:8090`，可用 `SERVICE_BIND_ADDR` 配置。在另一个终端执行以下命令（PowerShell 7）：
+
+```powershell
+$url = 'http://127.0.0.1:8090/v1/catalog/sku/validate'
+foreach ($sku in 'A-12', 'abc') {
+    $body = @{ sku = $sku } | ConvertTo-Json -Compress
+    $r = Invoke-WebRequest -Uri $url -Method Post -ContentType 'application/json' -Body $body -SkipHttpErrorCheck
+    [PSCustomObject]@{ Status = $r.StatusCode; RequestId = $r.Headers['X-Request-Id']; Body = $r.Content }
+}
+```
+
+`A-12` 应返回 HTTP 200、`code=OK` 和 `data.sku=A-12`。`abc` 应返回 HTTP 400 和 `code=VALIDATION_ERROR`。每个响应的正文 `request_id` 应与该响应的 `X-Request-Id` 一致。在服务终端按 Ctrl+C 停止。
+
+## 业务开发与门禁
+
+1. 先写清第一项用例的调用方、权限、状态变化及重试语义。用实际业务模块、路由和测试替换示例 `catalog`。
+2. HTTP 负责协议，DTO 声明字段规则，Service 负责权限和业务编排。需要持久化时，将表映射与 Repository 分文件。依赖关系登记在业务项目的 `architecture.toml`。
+3. 在业务 workspace 根目录运行下列命令。完整门禁遇错即停，全部通过时输出 `PASS: verify`。
+
+| 命令 | 何时使用 |
+| --- | --- |
+| `cargo xtask architecture` | 开发期间快速检查 crate 依赖、模块公开面、DTO 和持久化布局 |
+| `cargo test -p xtask --locked` | 修改检查器后运行其单元测试与架构正反例 |
+| `cargo xtask verify` | 代码交付与 CI。依次运行架构检查、rustfmt、Clippy（所有 target 和 feature，警告视为错误）、工作区测试 |
+
+业务验收至少覆盖一个成功请求和一个真实拒绝结果。涉及权限、幂等、故障恢复或外部依赖时，按用例补充行为测试与真实联调，并记录实际结果。模板提供 SKU 校验示例，登录、OAuth、MySQL、Redis 和 SLS 由业务项目按需实现。
+
+## 在哪里查细节
+
+| 内容 | 入口 |
+| --- | --- |
+| Skill 调用流程与适用范围 | [SKILL.md](SKILL.md) |
+| 接口格式、技术选择、验收场景 | [新服务开发约定](assets/workspace/docs/new-service.md) |
+| 模块、依赖与持久化边界 | [架构契约](references/architecture.md) |
+| 输入、权限、并发和故障处理 | [行为要求](references/behavior.md) |
+| 检查器覆盖范围、局限及 CI 接入 | [Harness](references/harness.md) |
+| 交付时需要提供的验证证据 | [交付要求](references/delivery.md) |

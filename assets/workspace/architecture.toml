@@ -1,0 +1,38 @@
+version = 1
+
+[[crates]]
+name = "server-validation"
+path = "crates/server-validation"
+role = "validation"
+allow = ["garde", "serde", "serde_json"]
+
+[[crates]]
+name = "server-infra"
+path = "crates/server-infra"
+role = "infra"
+allow = []
+
+[[crates]]
+name = "server-web"
+path = "crates/server-web"
+role = "web"
+allow = ["axum", "serde", "serde_json", "server-validation"]
+
+[[crates]]
+name = "server-runtime"
+path = "crates/server-runtime"
+role = "runtime"
+allow = ["tokio"]
+
+[[crates]]
+name = "demo-server"
+path = "apps/demo-server"
+role = "app"
+allow = ["axum", "tokio", "serde", "serde_json", "uuid", "tower", "garde", "thiserror", "server-validation", "server-infra", "server-web", "server-runtime"]
+
+[[crates]]
+name = "xtask"
+path = "xtask"
+role = "tooling"
+allow = ["serde", "serde_json", "syn", "toml"]
+

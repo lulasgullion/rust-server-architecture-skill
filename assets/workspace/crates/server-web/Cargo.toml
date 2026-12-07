@@ -1,0 +1,15 @@
+[package]
+name = "server-web"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+server-validation = { path = "../server-validation" }
+
+[lints]
+workspace = true
+

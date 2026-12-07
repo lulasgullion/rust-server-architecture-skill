@@ -1,0 +1,25 @@
+[package]
+name = "demo-server"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+uuid.workspace = true
+garde.workspace = true
+thiserror.workspace = true
+server-validation = { path = "../../crates/server-validation" }
+server-infra = { path = "../../crates/server-infra" }
+server-web = { path = "../../crates/server-web" }
+server-runtime = { path = "../../crates/server-runtime" }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true
+
