@@ -1,4 +1,4 @@
-# 1.9.1 业务执行证据
+# 1.9.1 运行证据
 
 完整重构默认强制执行。缩小委托仍执行到对应终点，提前终止照常回收，未执行的层次不能报通过。继续执行[内容验收](acceptance.md)和[字段、事件链与回收规则](assurance.md)。本页补充八项检查，未修改 17 个阶段、75 项交付角色或上线授权边界。
 
@@ -6,7 +6,7 @@
 
 在项目中实现适配器。把构建系统、进程或托管运行时、路由或调度器、测试引擎、存储或消费者的实测结果规范成以下 JSON。仅使用授权的隔离环境和脱敏样本。生产验证只在独立授权的 G15 观察，不向真实用户流量注入变异、破坏性调用或探针。
 
-用项目方控制的独立策略目录和只追加的运行历史，保护导出器、原始日志、构建输入、审批身份及报告摘要。策略目录应由可信维护方或 CI 管理，不能让待测服务或生成结果的同一任务自行批准。调用方用受控任务类型、策略和已保存的报告摘要复查。检查器离线验证字节、摘要和跨来源约束，不能证明同一人可改写的全部文件确实源自真实业务。缺少可信来源、实际执行或独立复核时停止放行。禁止将测试目录的合成结果导入项目。
+用项目方控制的独立策略目录和只追加的运行历史，保护导出器、原始日志、构建输入、审批身份及报告摘要。策略目录应由可信维护方或 CI 管理，不能让待测服务或生成结果的同一任务自行批准。调用方用受控任务类型、策略和已保存的报告摘要复查。检查器离线验证字节、摘要和跨来源约束，不能证明同一人可改写的全部文件确实源自实际执行。缺少可信来源、实际执行或独立复核时停止放行。禁止将测试目录的合成结果导入项目。
 
 | 门禁 | 默认动作 | 拒绝示例 |
 |---|---|---|
@@ -17,14 +17,14 @@
 | 失败回收 | 所有失败和未执行尝试必须保留，补交根因、修复、同条件复验和独立复核 | 只交最后成功日志、丢弃前次失败 |
 | 忽略补跑 | G06 冻结测试发现清单，G08、G09、G14 按原生 ID 对账 | 过滤测试、冒名补跑、仅凭退出码 |
 | 版本一致 | 采集前后复核同一指纹，G16 核对交付实物 | 执行中源码改变、替换契约或套用旧报告 |
-| 独立覆盖 | report 和 bundle 按操作逐层算差集 | 用文档、禁用项、重复请求、字段断言数抵扣业务实现 |
+| 独立覆盖 | report 和 bundle 按操作逐层算差集 | 用文档、禁用项、重复请求、字段断言数抵扣操作实现 |
 
 ## G00–G06 冻结范围
 
 1. start 的 workspace 默认取已解析项目绝对目录字符串的 digest。跨目录构建可用 --workspace-id 指定受控仓库与工作区的稳定标识，写入 project 和 mandate。启动提示不能代替 G01 源码清单。冻结独立发现的全部操作、分支、环境和依赖。按 [CLI 手册](refactor-cli.md)建立外部策略。
 2. G05 单项反例的 code 必须是一个精确值。通配、候选列表、空白分隔和区间占位不得代替唯一预期。固定非目标上下文，拒绝样本关联相同环境和坐标的正例。拒绝码限单个十进制整数或以英文字母或下划线开始的机器标识。标识可以用点、短横线或冒号分隔非空的字母数字下划线段。范围、中文并列值和通配符不得当作机器标识。优先级组合另列，用实际冲突、获胜规则及顺序验证。
 3. HTTP、HTTPS 的常见版本标记和 h2、h2c、h3 按同一协议族判断。HTTP 请求行须有可识别的协议。G06 逐项核对具体 2xx 与独立判据，执行阶段再核对真实输出、终态和读回。元数据 status 与数值型 outcome 不能冲突。
-4. G06 策略 execution.json 使用下表。业务成功用例必须是 business.json 中独立审核的普通 eq 用例，每个启用操作和矩阵环境至少一个。字段变异、拒绝探针和停用操作不能抵扣。试点计划包含选中操作的真实成功用例。完整矩阵在 G09、G11、G12、G14 回归。G15 仅在授权范围内观察冻结的成功用例。
+4. G06 策略 execution.json 使用下表。成功用例必须是 business.json 中独立审核的普通 eq 用例，每个启用操作和矩阵环境至少一个。字段变异、拒绝探针和停用操作不能抵扣。试点计划包含选中操作的真实成功用例。完整矩阵在 G09、G11、G12、G14 回归。G15 仅在授权范围内观察冻结的成功用例。
 
 | 键 | 内容 |
 |---|---|
@@ -57,8 +57,8 @@ runner 指向实际测试执行器文件或完整执行器清单。entrypoint �
 
 ### 调用和成功结果
 
-- 普通成功行另给 route、dispatch、code、readback。route 是从实际分发事件取得的 {protocol, entry, handler}，dispatch 必须为 handled。code 等于冻结值。readback 指向独立查询或消费端的原件，含 reader、run_id、invocation、terminal、value、effects、outcome。reader 独立于观察方和 G06 计划所有者，invocation 等于子调用 id，terminal 必须为 completed，其余逐值匹配实际结果、冻结副作用和业务终态。
-- G11 成功行另给 reference 文件路径。旧端或独立回放结果含 reader、baseline、run_id、invocation、input、environment、variant、level、value、outcome、effects、emission。按同一输入环境核对旧端基线、对比等级、完整输出、归一值和副作用。不得用新端读回代替旧端。静态对比不计业务等价。
+- 普通成功行另给 route、dispatch、code、readback。route 是从实际分发事件取得的 {protocol, entry, handler}，dispatch 必须为 handled。code 等于冻结值。readback 指向独立查询或消费端的原件，含 reader、run_id、invocation、terminal、value、effects、outcome。reader 独立于观察方和 G06 计划所有者，invocation 等于子调用 id，terminal 必须为 completed，其余逐值匹配实际结果、冻结副作用和操作终态。
+- G11 成功行另给 reference 文件路径。旧端或独立回放结果含 reader、baseline、run_id、invocation、input、environment、variant、level、value、outcome、effects、emission。按同一输入环境核对旧端基线、对比等级、完整输出、归一值和副作用。不得用新端读回代替旧端。静态对比不计行为等价。
 - 字段行另给 hit，含 rule、slot、code、accepted、trace_id、chain、peers、changed。accepted 为目标规则局部判定，chain 是原始 chain_sha256。peers 为去掉 condition、conflicts 后的非目标上下文摘要。changed 从正反样本差异提取，接受时为空数组，拒绝时仅含目标 slot。逐项核对完整有序事件和独立预期。响应变异在隔离环境执行。
 - 其他行只给三个基础键。每条调用有独立 ID，不允许复用其他轮次记录。
 
@@ -68,7 +68,7 @@ G08、G09、G14 终验的 native 按命令给 {workspace, runner, report, initia
 
 supplements 键集等于待补跑测试集合。每项用 {file, sha256} 固定补跑记录。记录含 id、parent、test、status、version、command、suite、runner、workspace、engine。id 不同于父运行号和其他调用号。parent 等于当前 run_id。test 是原测试全名，status 为 PASS，command 与 G06 为该测试冻结的命令一致。最终 results 按清单去重，未解决 ignored 和 failed 为零。初次忽略记录仍须保留。
 
-engine 用 {file, sha256} 绑定外部观察者导出的独立原生记录。每次执行都要新采集，不能从业务报告的 PASS 倒推。记录字段如下。
+engine 用 {file, sha256} 绑定外部观察者导出的独立原生记录。每次执行都要新采集，不能从验收报告的 PASS 倒推。记录字段如下。
 
 | 字段 | 核对目标 |
 |---|---|

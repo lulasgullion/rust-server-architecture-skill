@@ -1,16 +1,20 @@
 # 1.9.1 通用后端重构检查器
 
-同时执行[1.9.1 业务执行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
+同时执行[1.9.1 运行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
 
 1.9.1 必须同时执行[内容验收与执行对账](acceptance.md)和[独立证据与发布资格](assurance.md)，按该页补全来源复核、独立判定、实测事件与回收字段。
+
+### 已封存记录的版本
+
+`backend-refactor.md` 中的阶段标题、中验、终验和交付角色，以及 `deliverables.json` 都参与封存摘要计算。本修订将示例和验收描述改为通用表述，记录字段和门禁编号保持不变。复验历史封存时，使用生成记录时的检查器和配套文档。原版可从标签 `v1.9.1` 取得。切换修订时新建记录，不要覆盖旧版锁文件或重写原有摘要。
 
 ## 一句话委托和自动执行
 
 > 使用 $rust-server-architecture 重构当前项目。
 
-Skill 负责发现、规划、调用门禁、复验、回收。默认任务为 full，目标是完成 G14 就绪评估并在 G16 收件。没有实际发布授权不得选 rollout。用户无需知道门号、脚本或版本号。检查器读取证据、创建模板、保留已识别的失败记录并封存，不执行记录里的命令，不启动业务，不批准发布。
+Skill 负责发现、规划、调用门禁、复验、回收。默认任务为 full，目标是完成 G14 就绪评估并在 G16 收件。没有实际发布授权不得选 rollout。用户无需知道门号、脚本或版本号。检查器读取证据、创建模板、保留已识别的失败记录并封存，不执行记录里的命令，不启动被检服务，不批准发布。
 
-以下是供 Skill 和维护人员复验的操作说明。Python 3.10+，仅标准库。在业务工作区使用 PowerShell，`$skillPath` 是已安装目录。
+以下是供 Skill 和维护人员复验的操作说明。Python 3.10+，仅标准库。在目标工作区使用 PowerShell，`$skillPath` 是已安装目录。
 
 ```powershell
 $gate = Join-Path $skillPath 'scripts/refactor.py'
@@ -36,7 +40,7 @@ python -B $gate report $run
 
 ## 执行顺序与独立策略
 
-start 生成记录目录和旁边的 `<目录名>.policy`。可用 `--policy` 指定其他外部目录，所有涉及记录的命令保持一致。策略由委托方、受控业务仓库或 CI 保管。**CI 必须从可信配置传入任务及策略目录，不得使用待验包附带的策略副本**。首次建立的文件是待补齐的计划框架，按下表逐门核实，再冻结并保护。默认相邻目录便于单机独立存放，不提供操作系统权限隔离。无法确认外部来源时只报告本地检查，不宣布具备真实发布授权。
+start 生成记录目录和旁边的 `<目录名>.policy`。可用 `--policy` 指定其他外部目录，所有涉及记录的命令保持一致。策略由委托方、受控项目仓库或 CI 保管。**CI 必须从可信配置传入任务及策略目录，不得使用待验包附带的策略副本**。首次建立的文件是待补齐的计划框架，按下表逐门核实，再冻结并保护。默认相邻目录便于单机独立存放，不提供操作系统权限隔离。无法确认外部来源时只报告本地检查，不宣布具备真实发布授权。
 
 | 策略文件 | 何时定稿 | 来源与强制校验 |
 |---|---|---|
@@ -92,7 +96,7 @@ interim 允许只保留本轮抽查的非空 runs 子集，必须写 counterexam
 
 at、verified_at 分别为采集和本轮复验时间，ISO 8601 带时区。复验不得早于采集或前一复验。旧证据复用时 reuse 填含 basis 文件、reviewer、version、inputs（计划输入文件 SHA-256）的对象，其他时候为 null。不能复用历史灰度替代实际观察。
 
-**行内 evidence** 指向采集端的 JSON，以用例 ID 为键。每项最少含 run_id、version、environment、variant、actual，必须对应实测。业务实证门的附加字段见下表。字段用例附加 trace_id，响应方向还须包含[原始 output 和取值路径](api-contracts.md)。独立工具按实际输入导出，禁止从预期自动填充观测。
+**行内 evidence** 指向采集端的 JSON，以用例 ID 为键。每项最少含 run_id、version、environment、variant、actual，必须对应实测。运行实证门的附加字段见下表。字段用例附加 trace_id，响应方向还须包含[原始 output 和取值路径](api-contracts.md)。独立工具按实际输入导出，禁止从预期自动填充观测。
 
 ```json
 {"C-7":{"run_id":"check-21","version":"build-8","environment":"replica-b",
@@ -119,7 +123,7 @@ python -c "import hashlib,json,sys; d=json.load(open(sys.argv[1],encoding='utf-8
 
 ### 质量、就绪与灰度
 
-G04 的 limits 为每个适用门保存指标名到 op、unit、target 的映射，各门计划原样引用，终验 measurements 填同名实测值。时长单位 s，样本与损失单位 count，流量单位 %。其余指标由项目定义，阈值来自合同、业务基线或批准的质量目标。不得为缩短运行而修改原计划。
+G04 的 limits 为每个适用门保存指标名到 op、unit、target 的映射，各门计划原样引用，终验 measurements 填同名实测值。时长单位 s，样本与损失单位 count，流量单位 %。其余指标由项目定义，阈值来自合同、运行基线或批准的质量目标。不得为缩短运行而修改原计划。
 
 1. G13 采用 runtime。必须包含 duration_seconds、samples 下限及 quality_metric 上限或下限。detail 包含 complete 布尔真、stop 为 completed、target_source、units 和 windows。每个窗口有 start、end、samples、metrics，时段连续，样本正整数。metrics 覆盖除时长和样本外全部硬指标，每窗单验，汇总填各指标最差窗口值。全局分位数按原始样本另算。提前终止保持 PARTIAL，保留失败和未执行尾项。
 2. G14 采用 rehearsal。必须有 recovery_seconds 和 lost_units 上限及实测。核对同一组合上的全部必测键、原生命令、启用清单、依赖实证和回退结果。就绪通过不构成发布授权。
@@ -127,7 +131,7 @@ G04 的 limits 为每个适用门保存指标名到 op、unit、target 的映射
 
 ### 收件与 G16
 
-每门按 [75 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。运行 `python -B $gate preview $run G00`，按该门角色的 checks 填 content。@ 项逐值复算，# 项逐 ID 覆盖，其余按类型查验。每个角色同时核对独立 source 记录和外部 accept-Gxx.json。不适用的业务事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，原始业务语义需人工或项目原生工具核验。
+每门按 [75 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。运行 `python -B $gate preview $run G00`，按该门角色的 checks 填 content。@ 项逐值复算，# 项逐 ID 覆盖，其余按类型查验。每个角色同时核对独立 source 记录和外部 accept-Gxx.json。不适用的项目事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，原始操作语义需人工或项目原生工具核验。
 
 collect.json 填 receiver、reproduce、next_action。blockers 必须与 open_items 的阻断集合精确一致，G16 可带阻断交接，但不授予就绪。open_items 每项含 id、owner、impact、resume、gate、obligations、due、blocking。提前停止时 G16 按原目标保留所有未通过门，每门用门号作为未完成事项 ID，给出恢复步骤。G16 自身收件完成不会让原任务变成成功。recovered 索引由工具生成，失败草稿、引用文件、缺件及未执行项也纳入摘要。禁止覆盖旧记录，重新验证请另建版本。
 

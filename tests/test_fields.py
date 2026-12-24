@@ -415,7 +415,7 @@ class FullFields(unittest.TestCase):
                     for path, data in saved.items():
                         path.write_bytes(data)
 
-    def test_business_terminal_and_stale_execution(self):
+    def test_operation_terminal_and_stale_execution(self):
         self.reject("G14", "evidence/G14-final.txt",
                     lambda log: log["C1"]["emission"].update(document={"value": 42}),
                     "terminal model violation")

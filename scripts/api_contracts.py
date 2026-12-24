@@ -355,7 +355,7 @@ def verify_contract_case(contracts, rule, variant, sample, expected):
             else:
                 require(set(shape["required"] or shape["properties"]) - keys, "missing-key sample")
     if expected.get("accepted") is False and expected.get("code", "").upper() in ("OK", "SUCCESS"):
-        require(state.get("business_error") is True, "rejection with success code needs business error")
+        require(state.get("business_error") is True, "rejection with success code requires business_error")
     if variant == "malformed" and "email" in meta.get("profiles", []):
         require(not expected["accepted"], "malformed email must reject")
     if meta["security"] == "secret":
@@ -441,7 +441,7 @@ def summary(contracts, rules, rows, cell):
                 details.append([meta["path"], constraints, meta["checks"], meta["normalization"], meta["unit"],
                                 meta["characters"], meta["precision"], meta["relations"], meta["business"],
                                 meta["security"], meta["order"], meta["conflicts"], meta["error_policy"], meta["basis"]])
-            labels = "路径 约束 场景与判定 归一化 单位 字符集 精度 关联条件 业务约束 敏感处理 校验顺序 冲突组合 错误策略 原始依据".split()
+            labels = "路径 约束 场景与判定 归一化 单位 字符集 精度 关联条件 项目约束 敏感处理 校验顺序 冲突组合 错误策略 原始依据".split()
             for detail in details:
                 lines.extend(["", "#### " + cell(detail[0]), "", "| 属性 | 契约 |", "|---|---|"])
                 lines += ["| " + k + " | " + cell(v) + " |" for k, v in zip(labels, detail)]

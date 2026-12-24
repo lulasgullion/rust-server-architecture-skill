@@ -178,7 +178,7 @@ def markdown(rules, rows, examples, contracts):
         if name not in grouped:
             lines.append("本次变更范围外，保留盘点记录。")
             continue
-        lines.extend(["| 用例 | 环境 | 变体 | 接受 | 业务码 |",
+        lines.extend(["| 用例 | 环境 | 变体 | 接受 | 应用码 |",
                       "|---|---|---|---|---|"])
         for row in grouped[name]:
             expect = row["expected"]

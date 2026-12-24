@@ -1,6 +1,6 @@
 # 1.9.1 独立证据与发布资格
 
-同时执行[1.9.1 业务执行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
+同时执行[1.9.1 运行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
 
 本页与[通用契约](api-contracts.md)、[基础格式](field-rules.md)配合使用。这里的新增字段和检查默认生效。目录由 `refactor.py start` 建立，外部策略由调用方或独立 CI 管理。示例均为结构说明，不能作为验收记录。用 `python -B scripts/refactor.py profiles` 查看全部专项。
 
@@ -8,11 +8,11 @@
 
 ## 信任边界
 
-先固定委托、代码快照、配置和原始接口清单。按实际协议编写只读发现适配器、独立判定器及执行采集器。不要由一个待测进程从自己的结果复制出所有预期。策略目录和采集任务的写权限应隔离。检查器不执行项目代码，无法证明未接入的路由、隐式语义或报告签发者的真实性。自由文本业务含义须独立复核，改动后重新签认。缺少可信来源时报告 UNKNOWN 或受阻。
+先固定委托、代码快照、配置和原始接口清单。按实际协议编写只读发现适配器、独立判定器及执行采集器。不要由一个待测进程从自己的结果复制出所有预期。策略目录和采集任务的写权限应隔离。检查器不执行项目代码，无法证明未接入的路由、隐式语义或报告签发者的真实性。自由文本实际含义须独立复核，改动后重新签认。缺少可信来源时报告 UNKNOWN 或受阻。
 
 - `file` 是记录根目录下 `evidence/` 起始的相对路径，`sha256` 为文件原始字节的 SHA-256 小写十六进制。后文称这两个键为文件引用。
 - 对象摘要使用 [gate_checks.digest](../scripts/gate_checks.py)，等价于对 Python 的 `json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False)` 的 UTF-8 字节计算 SHA-256。保留默认分隔符空格和原始值类型。对象摘要与文件摘要分别计算。
-- 所有方向、状态、条件、版本、身份和媒体均按实际业务冻结。不同条件使用稳定的来源位置、操作键或环境键，不依赖 HTTP。消息的确认、重投与死信，RPC 的业务终态，任务的调度触发与工作执行应分别列明。调度触发不能用手动执行成功代替。
+- 所有方向、状态、条件、版本、身份和媒体均按实际契约冻结。不同条件使用稳定的来源位置、操作键或环境键，不依赖 HTTP。消息的确认、重投与死信，RPC 的操作终态，任务的调度触发与工作执行应分别列明。调度触发不能用手动执行成功代替。
 
 ## G02–G04 交叉发现
 
@@ -85,7 +85,7 @@ OpenAPI 接受 3.0 与 3.1 JSON 的受支持子集。3.0 的 nullable 需要显�
 }
 ```
 
-- decision 为完整 expected。局部判定不同于整体结果时填 `state.rule_accepted`，例如长度 4 满足最小 3、违反最大 3。多错误收集器要把按实际顺序拒绝的规则 ID 数组填入 `state.error_rules`，一般短路不填。返回成功码但业务拒绝时须记录 `state.business_error=true` 和真实读回。
+- decision 为完整 expected。局部判定不同于整体结果时填 `state.rule_accepted`，例如长度 4 满足最小 3、违反最大 3。多错误收集器要把按实际顺序拒绝的规则 ID 数组填入 `state.error_rules`，一般短路不填。返回成功码但应用拒绝时须记录 `state.business_error=true` 和真实读回。
 - output.document 包含完整脱敏输出，形如 `{"value":...}`。无体为 `{}`，显式 null 为 `{"value":null}`。metadata 是响应头、媒体或消息属性等其余可观察数据。响应头放 metadata.headers，emission.document 始终是响应体。响应头探针另在 raw.output.document.value 给出完整头映射。动态值用预先冻结的确定性映射处理，保留对应关系。数组按从外到内的顺序在 input.context.indices 冻结每个索引。原始响应和预期必须使用相同索引。
 - G06 按环境和变体核对矩阵。测试函数共享时分别记录参数实例、断言及证据 ID。同一请求涉及多个字段只给实际到达且有对应证据的目标记功。
 
@@ -95,7 +95,7 @@ G07 的每个 control 除原有字段还含 executions，键为 original 和 mut
 
 G08–G14 的 interim 与 final 对每条适用用例执行以下核对。
 
-1. 所有尝试带 binding。字段原始日志追加 trace_id、chain_sha256、emission、control。chain_sha256 是 hits 文件中该用例完整轨迹对象的摘要。emission 与独立判定报告 output 同结构。响应探针还需提供原有 output 的读回坐标、模式及 document。G12 自身的 terminal 仍为业务终态，单独核验。
+1. 所有尝试带 binding。字段原始日志追加 trace_id、chain_sha256、emission、control。chain_sha256 是 hits 文件中该用例完整轨迹对象的摘要。emission 与独立判定报告 output 同结构。响应探针还需提供原有 output 的读回坐标、模式及 document。G12 自身的 terminal 仍为操作终态，单独核验。
 2. 一次尝试使用唯一轨迹，重试分别采集。每个事件对应真实规则、字段和判定。先请求后响应，按字段顺序检查前序、重复、短路与最终判定。成功不得漏掉末尾规则。专项汇总排在参与规则后。预期事件与实测事件逐项比对。没有实际到达的分支不能用推测补事件。条件链、并行链或重试必须拆为可独立核验的路径，不支持的顺序不得伪造为串行。
 3. secret 探针使用合成数据，原始运行还要带非空的脱敏 logs 字符串数组。no-echo 使用至少六字符的唯一合成标记。核对消息、读回、输出、日志和副作用，不把布尔声明当作唯一证明。生产凭据不得进入任何证据文件。
 
@@ -109,4 +109,4 @@ G08–G14 的 interim 与 final 对每条适用用例执行以下核对。
 
 ## 维护人员复验
 
-从仓库根目录运行 `python -B -m unittest discover -s tests -v`。定位示例可看 [独立导出夹具](../tests/test_refactor.py)、[合成事件与完整流程](../tests/test_fields.py)及[边界反例](../tests/test_assurance.py)。夹具只用于检验工具。业务项目必须使用独立来源与原生采集，不得照搬夹具的自生成数据。
+从仓库根目录运行 `python -B -m unittest discover -s tests -v`。定位示例可看 [独立导出夹具](../tests/test_refactor.py)、[合成事件与完整流程](../tests/test_fields.py)及[边界反例](../tests/test_assurance.py)。夹具只用于检验工具。目标项目必须使用独立来源与原生采集，不得照搬夹具的自生成数据。

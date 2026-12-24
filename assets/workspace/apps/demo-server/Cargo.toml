@@ -9,14 +9,12 @@ axum.workspace = true
 tokio.workspace = true
 serde.workspace = true
 uuid.workspace = true
-garde.workspace = true
-thiserror.workspace = true
-server-validation = { path = "../../crates/server-validation" }
-server-infra = { path = "../../crates/server-infra" }
 server-web = { path = "../../crates/server-web" }
 server-runtime = { path = "../../crates/server-runtime" }
 
 [dev-dependencies]
+garde.workspace = true
+server-validation = { path = "../../crates/server-validation" }
 tower = { version = "0.5", features = ["util"] }
 serde_json.workspace = true
 

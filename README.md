@@ -1,6 +1,8 @@
 # rust-server-architecture
 
-**1.9.1** 支持任意技术栈的存量后端重构、迁移和阶段验收，也保留独立 Rust API 的开发与评审能力。随包提供 Cargo workspace、可运行的 Axum 示例、接口约定和架构检查器。生成的项目拥有自己的源码、文档、锁文件和检查器，可以独立构建、提交和运行 CI。
+基于 **1.9.1**，支持任意技术栈的存量后端重构、迁移和阶段验收，也保留独立 Rust API 的开发与评审能力。随包提供 Cargo workspace、可运行的 Axum 示例、接口约定和架构检查器。生成的项目拥有自己的源码、文档、锁文件和检查器，可以独立构建、提交和运行 CI。
+
+当前修订的 Rust 模板只提供健康检查，项目模块和存储由使用方自行选择。验收规则也改用了通用示例。检查器会把阶段卡和交付要求计入封存摘要。用 Git 标签 `v1.9.1` 对应的检查器复验原版记录，使用本修订时另建记录目录，保留原始证据。
 
 ## 安装与调用
 
@@ -12,11 +14,11 @@ $skillPath = Join-Path $HOME '.agents/skills/rust-server-architecture'
 git clone $repoUrl $skillPath
 ```
 
-在 Codex 打开目标工作目录，输入 `$rust-server-architecture` 和业务需求。若当前会话还未显示新安装的 Skill，开启新会话。也可以在提示中直接指定已克隆的 [SKILL.md](SKILL.md) 的绝对路径。
+在 Codex 打开目标工作目录，输入 `$rust-server-architecture` 和项目需求。若当前会话还未显示新安装的 Skill，开启新会话。也可以在提示中直接指定已克隆的 [SKILL.md](SKILL.md) 的绝对路径。
 
-> 使用 $rust-server-architecture，在目标目录创建 inventory-api。第一项用例是校验商品编号。请给出调用方式，从真实路由验证一个成功请求和一个拒绝请求，并运行 cargo xtask verify。
+> 使用 $rust-server-architecture，在目标目录创建 example-api。请验证健康检查和路由拒绝，并运行 cargo xtask verify。
 
-已有服务可直接要求“使用 $rust-server-architecture 评审当前项目的请求校验和模块边界”。维护时先读该项目的 `AGENTS.md`、`architecture.toml` 和相关模块。生成项目之后，日常检查和 CI 都使用业务仓库内的版本。升级已安装的 Skill 时，已有项目的检查器需要按该项目的变更流程单独更新。
+已有服务可直接要求“使用 $rust-server-architecture 评审当前项目的请求校验和模块边界”。维护时先读该项目的 `AGENTS.md`、`architecture.toml` 和相关模块。生成项目之后，日常检查和 CI 都使用项目仓库内的版本。升级已安装的 Skill 时，已有项目的检查器需要按该项目的变更流程单独更新。
 
 ## 重构已有后端
 
@@ -38,7 +40,7 @@ git clone $repoUrl $skillPath
 
 检查器从独立来源重新提取字段规则，核对接口文档、正反例、边界值和运行轨迹。以邮箱为例，必填、类型、长度、格式和正则按项目实际约束分别验收。一个请求返回 400 不能证明它命中了长度上限。没有验证器事件就保留缺口。
 
-支持 OpenAPI 3.0、3.1 JSON 与 JSON Schema 的常用约束。RPC、队列、业务代码、数据库和复杂条件可以通过原生导出接入。**必须提供可信来源、独立预期和真实采集结果**。检查器不会从任意源码自动推断全部业务规则。
+支持 OpenAPI 3.0、3.1 JSON 与 JSON Schema 的常用约束。RPC、队列、应用代码、数据库和复杂条件可以通过原生导出接入。**必须提供可信来源、独立预期和真实采集结果**。检查器不会从任意源码自动推断全部项目规则。
 
 [字段操作指南](references/field-rules.md)包含生成命令、来源格式、用例模板、命中事件与覆盖率算法。六个[可选辅助 Skill](references/assistants.json)按阶段提供本地参考。仅安装本仓库即可离线使用完整门禁，辅助资料缺失或摘要不匹配时自动使用内置方法，无需联网或注册其他 Skill。
 
@@ -46,11 +48,11 @@ git clone $repoUrl $skillPath
 
 - 对带版本的 HTTP 统一校验具体 2xx，并在实测输出中核对。冻结字段用例时拒绝区间、通配和多值错误码。
 - 终验对冻结清单保存缺行和未执行历史，拒绝只提交最后一次成功。原生补跑核对独立子编号、冻结命令、引擎实际选择、程序镜像和关键断言回执。
-- 先阅读[1.9.1 业务执行证据](references/runtime-evidence.md)。升级需在受控策略中新增 execution.checks，首轮与补跑均提供独立 engine 原件。请保留 1.9.0 封存，重新执行受影响批次。
+- 先阅读[1.9.1 运行证据](references/runtime-evidence.md)。升级需在受控策略中新增 execution.checks，首轮与补跑均提供独立 engine 原件。请保留 1.9.0 封存，重新执行受影响批次。
 
-一句“重构当前项目”即可启动。默认执行 G00–G14 和 G16，G15 需要明确上线授权。团队首次使用请先读[八项业务门禁与采集格式](references/runtime-evidence.md)和[交付验收规则](references/acceptance.md)。
+一句“重构当前项目”即可启动。默认执行 G00–G14 和 G16，G15 需要明确上线授权。团队首次使用请先读[八项运行门禁与采集格式](references/runtime-evidence.md)和[交付验收规则](references/acceptance.md)。
 
-- 先冻结工作区、原生测试全集和成功路径。每轮核实实际进程、构建产物、分发入口、执行前后指纹、业务终态和副作用。
+- 先冻结工作区、原生测试全集和成功路径。每轮核实实际进程、构建产物、分发入口、执行前后指纹、操作终态和副作用。
 - 字段必须有精确预期和实际命中。失败需要根因、修复和同条件复验。忽略项逐名补跑，保留首次结果。
 - report 和交接包中的 business_coverage 分别列出文档、实现、可达、成功、等价的覆盖及差集。缺少可信采集、独立复核或运行时证据时禁止放行。
 
@@ -60,7 +62,7 @@ git clone $repoUrl $skillPath
 
 ### 自动化检查
 
-需要 Python 3.10+ 标准库。在业务目录中，Skill 负责调用检查器。以下是维护人员独立复验用的 PowerShell 例子。
+需要 Python 3.10+ 标准库。在项目目录中，Skill 负责调用检查器。以下是维护人员独立复验用的 PowerShell 例子。
 
 ```powershell
 $gate = Join-Path $skillPath 'scripts/refactor.py'
@@ -76,42 +78,41 @@ python -B $gate report ./review-v1
 - [75 项收件字段](references/deliverables.json)由检查器直接加载。
 - 在 Skill 仓库执行 `python -B -m unittest discover -s tests -v` 检查通用门禁，另在模板及新建工程运行 `cargo xtask verify`。测试夹具使用合成数据，禁止用于验收。
 
-1.9.1 改变了记录格式。原有业务工程无需覆盖。保留 1.9.0 及更早版本的项目与证据目录，新建范围版本重算。检查器能验证内容结构、引用、实测数据和受控计划的一致性，采集来源与授权仍需由项目方或受控 CI 保证。
+1.9.1 改变了记录格式。原有工程无需覆盖。保留 1.9.0 及更早版本的项目与证据目录，新建范围版本重算。检查器能验证内容结构、引用、实测数据和受控计划的一致性，采集来源与授权仍需由项目方或受控 CI 保证。
 
 ## 从零运行 Rust 服务
 
 需要 Git、Python 3 和 Rust 工具链，Windows 上还需要可用的 Rust 链接器。在采用 rustup 的环境中，用 `rustup component add rustfmt clippy` 安装两个检查组件。新建 Rust 服务时 Python 用于初始化，生成后工程门禁独立运行。首次构建需能取得锁文件指定的 Cargo 依赖，或使用已经备齐的本地缓存。
 
-在准备存放业务仓库的目录运行以下 PowerShell 命令。若使用自己的克隆位置，将 `$skillPath` 改为该目录：
+在准备存放新项目的目录运行以下 PowerShell 命令。若使用自己的克隆位置，将 `$skillPath` 改为该目录：
 
 ```powershell
 $skillPath = Join-Path $HOME '.agents/skills/rust-server-architecture'
-python (Join-Path $skillPath 'scripts/new_project.py') ./inventory-api --name inventory-api
-Set-Location ./inventory-api
+python (Join-Path $skillPath 'scripts/new_project.py') ./example-api --name example-api
+Set-Location ./example-api
 cargo xtask verify
-cargo run --locked -p inventory-api
+cargo run --locked -p example-api
 ```
 
-初始化目标应位于 Skill 模板之外，可以是新目录、空目录或只含 `.git` 的目录。包名使用小写字母开头，可含数字及分隔单词的连字符。若已有业务文件，按已有服务流程增量接入。
+初始化目标应位于 Skill 模板之外，可以是新目录、空目录或只含 `.git` 的目录。包名使用小写字母开头，可含数字及分隔单词的连字符。若已有项目文件，按已有服务流程增量接入。
 
 默认地址为 `127.0.0.1:8090`，可用 `SERVICE_BIND_ADDR` 配置。在另一个终端执行以下命令（PowerShell 7）：
 
 ```powershell
-$url = 'http://127.0.0.1:8090/v1/catalog/sku/validate'
-foreach ($sku in 'A-12', 'abc') {
-    $body = @{ sku = $sku } | ConvertTo-Json -Compress
-    $r = Invoke-WebRequest -Uri $url -Method Post -ContentType 'application/json' -Body $body -SkipHttpErrorCheck
+$url = 'http://127.0.0.1:8090/health'
+foreach ($method in 'GET', 'POST') {
+    $r = Invoke-WebRequest -Uri $url -Method $method -SkipHttpErrorCheck
     [PSCustomObject]@{ Status = $r.StatusCode; RequestId = $r.Headers['X-Request-Id']; Body = $r.Content }
 }
 ```
 
-`A-12` 应返回 HTTP 200、`code=OK` 和 `data.sku=A-12`。`abc` 应返回 HTTP 400 和 `code=VALIDATION_ERROR`。每个响应的正文 `request_id` 应与该响应的 `X-Request-Id` 一致。在服务终端按 Ctrl+C 停止。
+`GET /health` 应返回 HTTP 200、`code=OK` 和 `data.status=ok`。`POST /health` 应返回 HTTP 405 和 `code=METHOD_NOT_ALLOWED`。每个响应的正文 `request_id` 应与该响应的 `X-Request-Id` 一致。在服务终端按 Ctrl+C 停止。
 
-## 业务开发与门禁
+## 添加应用模块与运行门禁
 
-1. 先写清第一项用例的调用方、权限、状态变化及重试语义。用实际业务模块、路由和测试替换示例 `catalog`。
-2. HTTP 负责协议，DTO 声明字段规则，Service 负责权限和业务编排。需要持久化时，将表映射与 Repository 分文件。依赖关系登记在业务项目的 `architecture.toml`。
-3. 在业务 workspace 根目录运行下列命令。完整门禁遇错即停，全部通过时输出 `PASS: verify`。
+1. 模板仅注册健康检查。按需在 `src/modules/mod.rs` 声明模块，在 `bootstrap.rs` 装配依赖和路由，再将路由交给 `http::router`。
+2. HTTP 负责协议，DTO 声明字段规则，Service 负责权限和用例编排。需要持久化时，将表映射与 Repository 分文件。依赖关系登记在项目的 `architecture.toml`。
+3. 在生成的 workspace 根目录运行下列命令。完整门禁遇错即停，全部通过时输出 `PASS: verify`。
 
 | 命令 | 何时使用 |
 | --- | --- |
@@ -119,7 +120,7 @@ foreach ($sku in 'A-12', 'abc') {
 | `cargo test -p xtask --locked` | 修改检查器后运行其单元测试与架构正反例 |
 | `cargo xtask verify` | 代码交付与 CI。依次运行架构检查、rustfmt、Clippy（所有 target 和 feature，警告视为错误）、工作区测试 |
 
-业务验收至少覆盖一个成功请求和一个真实拒绝结果。涉及权限、幂等、故障恢复或外部依赖时，按用例补充行为测试与真实联调，并记录实际结果。模板提供 SKU 校验示例，登录、OAuth、MySQL、Redis 和 SLS 由业务项目按需实现。
+健康检查仅验证进程能响应 HTTP 请求。新增接口应分别覆盖成功和拒绝路径。涉及权限、幂等、故障恢复或外部依赖时，按用例补充行为测试与真实联调，并记录实际结果。
 
 ## 在哪里查细节
 

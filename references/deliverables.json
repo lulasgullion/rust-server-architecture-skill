@@ -256,7 +256,7 @@
   },
   "contract-check": {
     "fields": "schema binding conflicts observations",
-    "requirement": "结构检查、绑定试验、冲突与最终业务观察分列",
+    "requirement": "结构检查、绑定试验、冲突与最终结果观察分列",
     "checks": {
       "schema": "@api",
       "binding": "rows",
@@ -385,7 +385,7 @@
   },
   "pilot-results": {
     "fields": "journey input rejection readback counterexample",
-    "requirement": "最小业务链、真实输入、拒绝、写入读回与反证",
+    "requirement": "最小操作链、真实输入、拒绝、写入读回与反证",
     "checks": {
       "journey": "rows",
       "input": "rows",
@@ -494,7 +494,7 @@
   },
   "data-reconciliation": {
     "fields": "business_keys before after ownership totals differences cleanup",
-    "requirement": "逐业务键前后值、归属、总计、差异和清理",
+    "requirement": "逐个关联键前后值、归属、总计、差异和清理",
     "checks": {
       "business_keys": "rows",
       "before": "rows",
@@ -527,7 +527,7 @@
   },
   "paired-results": {
     "fields": "raw normalized keys outcomes effects",
-    "requirement": "双方原始值、规范化前后、业务键、终态及副作用",
+    "requirement": "双方原始值、规范化前后、关联键、终态及副作用",
     "checks": {
       "raw": "@references",
       "normalized": "@actual",
@@ -572,7 +572,7 @@
   },
   "journey-results": {
     "fields": "journeys steps keys intermediate outcomes",
-    "requirement": "旅程 ID、逐步请求、业务键、中间与最终状态",
+    "requirement": "旅程 ID、逐步请求、关联键、中间与最终状态",
     "checks": {
       "journeys": "@journeys",
       "steps": "#planned",
@@ -653,7 +653,7 @@
   },
   "ledger": {
     "fields": "outcomes balances pending",
-    "requirement": "互斥请求结果、按键账务守恒、待确认项",
+    "requirement": "互斥请求结果、按键核对总量守恒、待确认项",
     "checks": {
       "outcomes": "@actual",
       "balances": "rows",

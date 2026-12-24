@@ -199,11 +199,11 @@ fn rejects_removed_lint_inheritance() {
 }
 
 #[test]
-fn rejects_flat_business_module() {
+fn rejects_flat_application_module() {
     let fixture = Fixture::new();
     fixture.write(
         "apps/demo-server/src/modules/fixture_flat.rs",
-        "pub struct Order;\n",
+        "pub struct Sample;\n",
     );
     fixture.check(Some("A004"));
 }
@@ -257,8 +257,8 @@ fn rejects_entity_repository_combination() {
         "mod store;",
     );
     fixture.write(
-        "apps/demo-server/src/modules/fixture_owner/store/mysql/user_repository.rs",
-        "mod user { #[derive(DeriveEntityModel)] struct Model {} }\nstruct UserRepository {}\n",
+        "apps/demo-server/src/modules/fixture_owner/store/mysql/sample_repository.rs",
+        "mod sample { #[derive(DeriveEntityModel)] struct Model {} }\nstruct SampleRepository {}\n",
     );
     fixture.check(Some("A010"));
 }

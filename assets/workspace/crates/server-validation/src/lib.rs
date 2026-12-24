@@ -64,28 +64,28 @@ pub fn trim_bounded(
 mod tests {
     use super::*;
     #[derive(garde::Validate)]
-    struct Item {
+    struct Element {
         #[garde(range(min = 1, max = 10))]
-        quantity: u32,
+        value: u32,
     }
     #[derive(garde::Validate)]
     struct Request {
         #[garde(length(min = 1, max = 4), dive)]
-        items: Vec<Item>,
+        items: Vec<Element>,
     }
     impl Normalize for Request {}
 
     #[test]
     fn nested_validation_preserves_indexed_field_paths() {
         let result = Request {
-            items: vec![Item { quantity: 2 }, Item { quantity: 0 }],
+            items: vec![Element { value: 2 }, Element { value: 0 }],
         }
         .into_validated();
         let errors = result.err().unwrap();
         assert_eq!(errors.len(), 1);
-        assert_eq!(errors[0].path, "/items[1].quantity");
+        assert_eq!(errors[0].path, "/items[1].value");
         assert!(Request {
-            items: vec![Item { quantity: 3 }]
+            items: vec![Element { value: 3 }]
         }
         .into_validated()
         .is_ok());
@@ -93,7 +93,7 @@ mod tests {
     #[test]
     fn raw_limit_precedes_whitespace_removal() {
         let mut value = " ".repeat(129) + "demo";
-        assert!(trim_bounded("/username", &mut value, 128).is_err());
+        assert!(trim_bounded("/value", &mut value, 128).is_err());
         assert!(value.starts_with(' '));
     }
     #[derive(garde::Validate)]

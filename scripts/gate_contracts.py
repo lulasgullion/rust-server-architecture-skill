@@ -149,18 +149,18 @@ def check_contract(ctx, gate, plan):
         return strategy
     if gate == "G06":
         validate_matrix(ctx, plan)
-        ctx.business = outside(ctx, "business")
+        ctx.case_oracles = outside(ctx, "business")
         ordinary = {r["id"]: r for r in plan["matrix"]
                     if r["id"] not in ctx.cases and r["subject"] in ctx.contracts}
-        fields(ctx.business, ordinary)
+        fields(ctx.case_oracles, ordinary)
         from contract_runtime import validate_terminal
         for name, case in ordinary.items():
-            oracle = ctx.business[name]
+            oracle = ctx.case_oracles[name]
             fields(oracle, ("case_sha256", "outcome", "emission", "basis", "reviewer"))
             texts(oracle, "basis reviewer")
             same(oracle["case_sha256"], digest(case), "ordinary case binding")
             validate_terminal(ctx, case["subject"], oracle["outcome"], oracle["emission"])
-        return ctx.business
+        return ctx.case_oracles
     if "G08" <= gate <= "G14":
         frozen_cases(ctx, gate, plan)
     if gate in ENGINEERING:
@@ -266,9 +266,9 @@ def raw_runs(ctx, gate, plan, record, proof):
                 from contract_runtime import validate_terminal
                 required += ["outcome", "emission"]
                 validate_terminal(ctx, case["subject"], raw["outcome"], raw["emission"])
-                require(key in ctx.business, "unfrozen ordinary case")
+                require(key in ctx.case_oracles, "unfrozen ordinary case")
                 for field in ("outcome", "emission"):
-                    same(raw[field], ctx.business[key][field], "ordinary terminal " + field)
+                    same(raw[field], ctx.case_oracles[key][field], "ordinary terminal " + field)
         if "G08" <= gate <= "G14" and key in ctx.cases:
             required += ["trace_id", "chain_sha256"]
             hash_value(raw["chain_sha256"])

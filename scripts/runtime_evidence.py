@@ -70,7 +70,7 @@ def specification(ctx, plan):
     successes = set()
     require(type(spec["positives"]) is dict, "expected positive case map")
     for key, goal in spec["positives"].items():
-        require(key in targets and key in ctx.business and key not in ctx.cases,
+        require(key in targets and key in ctx.case_oracles and key not in ctx.cases,
                 "success requires an ordinary enabled case")
         case = targets[key]
         require(case["op"] == "eq", "success requires exact result")
@@ -80,7 +80,7 @@ def specification(ctx, plan):
         string(goal["basis"])
         exact_code(goal["code"])
         op = case["subject"]
-        oracle = ctx.business[key]
+        oracle = ctx.case_oracles[key]
         require(oracle["reviewer"] != plan["owner"], "independent success oracle")
         http_success(spec["entries"][op], goal["code"], oracle["outcome"], oracle["emission"])
         effects = goal["effects"]
@@ -93,7 +93,7 @@ def specification(ctx, plan):
     check_plan(spec, ctx.strategy["commands"])
     ctx.execution = spec
     ctx.contract_hash = digest(ctx.contracts)
-    ctx.test_hash = digest([plan["matrix"], ctx.business, spec, ctx.strategy["commands"]])
+    ctx.test_hash = digest([plan["matrix"], ctx.case_oracles, spec, ctx.strategy["commands"]])
     return spec
 
 
@@ -179,7 +179,7 @@ def successful_call(ctx, key, call, case, raw, proof, observer, run, gate):
     fields(call, required + (["reference"] if gate == "G11" else []))
     same(call["route"], ctx.build["registry"][case["subject"]], "runtime route")
     passed(call["dispatch"] == "handled", "not dispatched to live handler")
-    same(call["code"], goal["code"], "business success code")
+    same(call["code"], goal["code"], "operation success code")
     http_success(call["route"], call["code"], raw["outcome"], raw["emission"])
     data = read(proof.add(call["readback"]))
     fields(data, ("reader", "run_id", "invocation", "terminal", "value", "effects", "outcome"))
@@ -187,9 +187,9 @@ def successful_call(ctx, key, call, case, raw, proof, observer, run, gate):
             "independent terminal reader")
     same(data["run_id"], run, "terminal run")
     same(data["invocation"], call["id"], "terminal invocation")
-    passed(data["terminal"] == "completed", "business not completed")
-    same(data["value"], raw["actual"], "business readback")
-    same(data["outcome"], ctx.business[key]["outcome"], "success terminal")
+    passed(data["terminal"] == "completed", "operation not completed")
+    same(data["value"], raw["actual"], "operation readback")
+    same(data["outcome"], ctx.case_oracles[key]["outcome"], "success terminal")
     same(data["effects"], goal["effects"], "observable side effects")
     if gate == "G11":
         original = read(proof.add(call["reference"]))
@@ -199,7 +199,7 @@ def successful_call(ctx, key, call, case, raw, proof, observer, run, gate):
              run_id=run, invocation=call["id"], input=case["input"], environment=case["environment"],
              variant=case["variant"], level=raw["level"], value=raw["reference"],
              outcome=data["outcome"], effects=data["effects"], emission=raw["emission"]),
-             "reference business equivalence")
+             "reference operation equivalence")
 
 
 

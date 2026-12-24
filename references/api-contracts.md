@@ -1,10 +1,10 @@
 # 通用 API 契约与字段专项验收
 
-同时执行[1.9.1 业务执行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
+同时执行[1.9.1 运行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
 
 1.9.1 必须同时执行[内容验收与执行对账](acceptance.md)和[独立证据与发布资格](assurance.md)，按该页补全来源复核、独立判定、实测事件与回收字段。
 
-本规范补充[字段操作流程](field-rules.md)。操作可以是 HTTP 请求、RPC、消息、文件导入、定时任务或流水线。request 表示输入，response 表示可观察的输出，包括结果事件、错误记录和调用方读回。使用项目自己的状态与业务码。所有命令默认由 Skill 调用，策略由受控来源保管。
+本规范补充[字段操作流程](field-rules.md)。操作可以是 HTTP 请求、RPC、消息、文件导入、定时任务或流水线。request 表示输入，response 表示可观察的输出，包括结果事件、错误记录和调用方读回。使用项目自己的状态与应用码。所有命令默认由 Skill 调用，策略由受控来源保管。
 
 ## G02–G03 双向盘点与独立复核
 
@@ -21,7 +21,7 @@ python -B $gate profiles
 python -B $gate fields $run discover
 ```
 
-discover 生成 `api.template.json`。用它定位字段，从独立依据填写外部 `api.json`。操作 ID 必须逐项对应，slot ID 由操作、方向、状态、位置与路径派生。不要改写生成的坐标或用业务名作主键。来源为不完整的 OpenAPI、无法解析的外部引用、递归模式或组合条件时，先由原生工具解析或转为可追溯的原生规则，保留原始快照。检查器只对提供的独立来源负责，遗漏整份来源须靠注册表、消费者和运行清单交叉发现。
+discover 生成 `api.template.json`。用它定位字段，从独立依据填写外部 `api.json`。操作 ID 必须逐项对应，slot ID 由操作、方向、状态、位置与路径派生。不要改写生成的坐标或用显示名称作主键。来源为不完整的 OpenAPI、无法解析的外部引用、递归模式或组合条件时，先由原生工具解析或转为可追溯的原生规则，保留原始快照。检查器只对提供的独立来源负责，遗漏整份来源须靠注册表、消费者和运行清单交叉发现。
 
 ### 操作契约
 
@@ -30,7 +30,7 @@ discover 生成 `api.template.json`。用它定位字段，从独立依据填写
 | protocol、entry、summary | 协议及版本、方法和路由或主题、用途 |
 | authentication、permissions | 身份、调用方及授权边界，无须认证也要写清依据 |
 | idempotency、effects | 重放、重复提交、事务、写入和外发 |
-| outcomes | 状态标识到业务含义的映射。有输出时与所有提取的状态严格相等。无输出仍需说明任务终态。 |
+| outcomes | 状态标识到实际含义的映射。有输出时与所有提取的状态严格相等。无输出仍需说明任务终态。 |
 | absent | 无此方向时填写到 evidence 下的相对文件路径。文件严格含 subject、direction、reason、anchor。双向均存在时填空对象。 |
 | fields | 按 slot 分组的字段契约，包含嵌套层、数组元素、响应头和各状态下的字段 |
 
@@ -39,17 +39,17 @@ discover 生成 `api.template.json`。用它定位字段，从独立依据填写
 | 属性 | 必填内容 |
 |---|---|
 | direction、outcome、location、path | 自动核对的方向、状态、来源位置和完整字段路径 |
-| label、description | 展示名称与业务含义 |
+| label、description | 展示名称与实际含义 |
 | types、profiles | 线上传输类型列表与专项类别列表。原生字段没有声明类型时补填实际类型。 |
 | presence、default | 必填条件、缺失和显式 null 的区别、默认值及触发方式 |
 | normalization、unit、characters | 转换顺序、长度或数值单位、允许字符和禁止字符 |
-| precision、relations、business | 精度、舍入、依赖互斥、业务状态和权限。没有对应限制时写清已核对的事实。 |
+| precision、relations、business | 精度、舍入、依赖互斥、操作状态和权限。没有对应限制时写清已核对的事实。 |
 | security | 脱敏、回显及日志约束。密码必须为 secret。其他秘密字段也选 secret。 |
 | order、conflicts、error_policy | order 依次列出真实约束名，每项一次。conflicts 指定可能共同失败的组合。error_policy 写明首错或聚合、优先级及错误映射。 |
 | basis | 代码版本、定义位置、配置或观测依据 |
 | checks | 逐个场景填写布尔值，表示目标契约是否接受。未定值、缺项或额外场景均阻断。 |
 
-字段名、声明格式、类型和枚举可触发专项。例如 email、userId、createdDate、amount 和 format 为 uuid 的字段。自动规则无法判断所有业务别名，需将隐含业务含义对应的类别追加到 profiles。类型或专项有调整时运行 `python -B $gate fields $run expand`，复核生成的 `api.expanded.json`，把新增场景及判据纳入外部契约。可重复生成到新记录，命令不会覆盖已有文件。无公开响应字段的事件示例如下。
+字段名、声明格式、类型和枚举可触发专项。例如 email、userId、createdDate、amount 和 format 为 uuid 的字段。自动规则无法判断所有字段别名，需将隐含语义对应的类别追加到 profiles。类型或专项有调整时运行 `python -B $gate fields $run expand`，复核生成的 `api.expanded.json`，把新增场景及判据纳入外部契约。可重复生成到新记录，命令不会覆盖已有文件。无公开响应字段的事件示例如下。
 
 ```json
 {"subject":"scheduler.tick","direction":"response","reason":"任务只更新内部计数，无返回值或结果事件","anchor":"dispatcher@v2#tick"}
@@ -57,7 +57,7 @@ discover 生成 `api.template.json`。用它定位字段，从独立依据填写
 
 ## G04–G06 专项场景与用例
 
-`profiles` 输出当前机器清单。每个字段检查正常值、缺失、显式 null 和适用的错误类型。字符串额外检查空串、单空格、多空格、全角空格、制表、换行、前后空格、字面量 null、空数组、空对象和 Unicode 文本。实际接受或拒绝取决于业务协议和归一化顺序。长度边界、枚举成员、类型与这些场景分别覆盖，禁止相互抵扣。
+`profiles` 输出当前机器清单。每个字段检查正常值、缺失、显式 null 和适用的错误类型。字符串额外检查空串、单空格、多空格、全角空格、制表、换行、前后空格、字面量 null、空数组、空对象和 Unicode 文本。实际接受或拒绝取决于接口契约和归一化顺序。长度边界、枚举成员、类型与这些场景分别覆盖，禁止相互抵扣。
 
 | profiles 值 | 补充核对 |
 |---|---|
@@ -78,7 +78,7 @@ discover 生成 `api.template.json`。用它定位字段，从独立依据填写
 
 完成契约后执行 extract、examples、render，顺序见[门禁手册](refactor-cli.md)。examples 自动生成每条分支和部分固定输入，保留缺失与 null 的区别。原生场景的条件、数据准备及跨字段组合仍由项目提供。
 
-- 每条专项输入的 context.condition 记录前置条件和构造方法。数字、日期、账号、文件等依赖实现的业务语义从独立判据、项目原生断言及事件核实。检查器核对固定字面量、适用的类型、部分结构、边界及来源绑定，不凭字段名猜业务阈值。
+- 每条专项输入的 context.condition 记录前置条件和构造方法。数字、日期、账号、文件等依赖实现的操作语义从独立判据、项目原生断言及事件核实。检查器核对固定字面量、适用的类型、部分结构、边界及来源绑定，不凭字段名猜具体阈值。
 - 当 format 与 pattern 共存时自动增加 priority。其他联合失败在 conflicts 中登记，例如 `{"lengthAndFormat":["maxLength","format"]}`，expand 增加 priority-lengthAndFormat。样本 context.conflicts 列出同时失败的规则，state.winner 必须为 order 中最早者，轨迹中必须有相同的首个失败事件。跨字段优先级用原生规则另建决策分支。
 - expected 必须含 accepted、code、field、normalized、state、effects。state 至少含 outcome、message、readback。outcome 必须来自操作结果表。响应方向的 accepted 表示字段满足该响应契约，即使 HTTP 返回 422，正确的错误体也应通过。readback 应包含实际状态码、终态和允许/禁止副作用的读回。默认值、条件规则和特殊计量以真实原生语义为准。
 - 仅允许使用可公开的合成样本。secret 场景要求 context.synthetic 为 true、normalized 为 `[redacted]`、state.leaked 为 false，实测值须一致。禁止把真实密码、签名、访问令牌或用户数据写入样例和快照。布尔标志不能代替日志审查。
@@ -98,7 +98,7 @@ discover 生成 `api.template.json`。用它定位字段，从独立依据填写
 }
 ```
 
-document.value 是媒体类型对应的完整脱敏响应体或响应头映射。无响应体时用空对象 document，显式 null 时用 `{"value":null}`。数组通配符按顺序消耗 indices，须与样本 context.indices 相同，不使用数组则填空数组。schema 和以 $/ 开头的原生路径从根读回。原生非路径标识由采集器在 document.value 放入对应投影。独立核对实际值、字段是否存在、状态和运行模式。响应头名需与契约一致。任何业务特有的变换由采集端保留原始证据并说明。
+document.value 是媒体类型对应的完整脱敏响应体或响应头映射。无响应体时用空对象 document，显式 null 时用 `{"value":null}`。数组通配符按顺序消耗 indices，须与样本 context.indices 相同，不使用数组则填空数组。schema 和以 $/ 开头的原生路径从根读回。原生非路径标识由采集器在 document.value 放入对应投影。独立核对实际值、字段是否存在、状态和运行模式。响应头名需与契约一致。任何项目特有的变换由采集端保留原始证据并说明。
 
 ## G16 分组统计
 

@@ -4,13 +4,13 @@
 
 Skill 指导决策；AGENTS.md 提供项目入口；可执行检查与测试提供反馈。Skill/AGENTS 都不是权限隔离或防篡改机制。仓库提交约束要由受保护 CI、必要状态检查、契约/检查器的代码审查共同维持；本技能不自动修改远程保护规则。
 
-在本项目根目录运行 `cargo xtask verify`。架构契约、检查器及反例测试随仓库交付。更新业务模块时保留模板中的隔离测试用例，新增的业务回归通过本项目的真实路由或 Service 执行。接口与工作区约定见[新服务开发约定](new-service.md)。
+在本项目根目录运行 `cargo xtask verify`。架构契约、检查器及反例测试随仓库交付。更新应用模块时保留模板中的隔离测试用例，新增的接口回归通过本项目的真实路由或 Service 执行。接口与工作区约定见[新服务开发约定](new-service.md)。
 
 日常入口：
 - `cargo xtask architecture`：检查架构，失败退出非零。
 - `cargo xtask verify`：架构 → fmt --check → clippy --workspace --all-targets --all-features --locked -D warnings → test --workspace --all-features --locked。
 - `cargo test -p xtask --locked`：检查器自身测试。
-- 与 MySQL/Redis/SLS/OAuth 相关的改动还运行项目专用集成测试。模板没有这些实现，不会伪报这些测试通过。
+- 若改动涉及外部依赖，运行对应集成测试，记录未执行项和原因。
 
 verify 的测试阶段使用 target/verification（若指定 CARGO_TARGET_DIR，则位于该目录下），防止 Windows 覆盖正在运行的 xtask.exe。Cargo 项目本身只需要 Rust、rustfmt、clippy；不需要 Python 或 Node。
 
@@ -21,13 +21,13 @@ verify 的测试阶段使用 target/verification（若指定 CARGO_TARGET_DIR，
 | A001 | 所有 workspace crate 必须登记，名称和目录匹配；框架不能依赖 app/xtask |
 | A002 | 直接依赖按真实包名检查 allowlist，包含别名及 dev/build/target/optional；内部路径必须指向登记的 crate |
 | A003 | 每个 crate 继承 workspace lints；unsafe_code 在根为 forbid |
-| A004 | app 业务模块根固定 modules/<name>/mod.rs；根部仅私有 mod 与明确 pub use；禁止公开实现模块 |
-| A005 | 业务 facade 不导出 store/infra/persistence，也不能通配重导出 |
+| A004 | app 应用模块根固定 modules/<name>/mod.rs；根部仅私有 mod 与明确 pub use；禁止公开实现模块 |
+| A005 | 模块公开接口 不导出 store/infra/persistence，也不能通配重导出 |
 | A006 | service/queries/types/error/config/audit 源码不可直接引用 HTTP/ORM/Redis 适配依赖，含直接依赖重命名 |
 | A007 | types/error/config/audit 不能直接引用 store/infra/service/queries/http/bootstrap（模块纯度） |
 | A008 | 禁止旧层目录 application/infrastructure，禁止 path 属性或 include! 绕开源码布局 |
 | A009 | Request 字段规则声明；HTTP async 输入禁止裸 Json/Query/Form/Request/Bytes/String 等，检查同文件 use/type 别名和 Result/Option 包装 |
-| A010 | 已识别的 SeaORM 和 SQLx 整表映射位于业务模块 store/infra 下独立的 entity/<table>.rs，仓储位于 entity 目录外 |
+| A010 | 已识别的 SeaORM 和 SQLx 整表映射位于应用模块 store/infra 下独立的 entity/<table>.rs，仓储位于 entity 目录外 |
 
 A009 除注解外检查 HTTP 函数参数，已有真实 CLI 反例把 ValidatedJson 改为 Json 并要求失败。具有 Next 参数的标准中间件可接收 Request；这不是允许控制器自行解析输入。规则不展开宏或解析跨文件别名，注解合理性、skip 理由、自定义 extractor、动态路由和中间件仍需评审及行为测试。其他 DTO 布局或验证库须扩展契约和测试，不得改名规避。
 
@@ -41,7 +41,7 @@ SQLx 允许同一种解码方式服务于整表和投影。类型名在这里是
 
 使用 Cargo metadata 与 syn AST，不以注释或字符串命中作为违规。扫描 app/src 和基础库/src 下的 Rust 文件（包含 cfg 源码）；各 target 的编译与测试由 Cargo 执行。默认测试矩阵是所有兼容 feature 的组合；若项目存在互斥 features，要将 verify 改为明确且覆盖完整的矩阵，并给出回归测试，不能简单删除 all-features。
 
-**局限**：AST 检查不展开宏、不完成 Rust 名称解析、不证明业务模块不存在逻辑循环、不追踪所有间接 re-export/type alias。第三方传递依赖安全、公开签名中的间接泄漏、动态行为、事务和授权正确性还需要编译隔离、评审与测试。宏生成业务 facade、随意增加外部源 target 或重命名层以规避检查均违反契约；有实际需求时应扩展检查覆盖。跨模块访问私有实现首先由 Rust 编译器拒绝。需要更强边界时将相关业务拆为独立 crate，而不是无限堆文本扫描。
+**局限**：AST 检查不展开宏、不完成 Rust 名称解析、不证明应用模块不存在逻辑循环、不追踪所有间接 re-export/type alias。第三方传递依赖安全、公开签名中的间接泄漏、动态行为、事务和授权正确性还需要编译隔离、评审与测试。宏生成模块公开接口、随意增加外部源 target 或重命名层以规避检查均违反契约；有实际需求时应扩展检查覆盖。跨模块访问私有实现首先由 Rust 编译器拒绝。需要更强边界时将相关模块拆为独立 crate，而不是无限堆文本扫描。
 
 ## 接入已有 Harness / CI
 

@@ -1,4 +1,4 @@
-//! Shared technical resource configuration. Add real database/cache/SLS adapters here.
+//! Shared technical resource configuration. Add external adapters as needed.
 use std::{num::NonZeroU32, time::Duration};
 
 #[derive(Clone, Copy, Debug)]

@@ -164,7 +164,7 @@ impl PersistenceChecker {
 
     fn mapping(&mut self) {
         if !self.entity_file || self.inline_depth > 0 {
-            self.errors.push("table mappings must be top-level items in modules/<business>/{store,infra}/.../entity/<table>.rs, separate from repositories");
+            self.errors.push("table mappings must be top-level items in modules/<name>/{store,infra}/.../entity/<table>.rs, separate from repositories");
         }
     }
     fn repository(&mut self, name: &str) {
@@ -236,22 +236,22 @@ mod tests {
     #[test]
     fn rejects_combined_or_misplaced_orm_mappings() {
         for source in [
-            "#[derive(DeriveEntityModel)] struct Model {} struct UserRepository {}",
-            "mod user { #[derive(sea_orm::DeriveEntityModel)] struct Model {} }",
+            "#[derive(DeriveEntityModel)] struct Model {} struct SampleRepository {}",
+            "mod sample { #[derive(sea_orm::DeriveEntityModel)] struct Model {} }",
             "#[cfg_attr(feature = \"sql\", derive(DeriveEntityModel))] struct Model {}",
             "#[cfg_attr(unix, cfg_attr(feature = \"sql\", derive(DeriveModel)))] struct Model {}",
             "impl sea_orm::EntityTrait for Entity {}",
         ] {
             assert!(
-                !check("modules/users/store/mysql.rs", source).is_empty(),
+                !check("modules/samples/store/mysql.rs", source).is_empty(),
                 "{source}"
             );
         }
         let source = "#[derive(DeriveEntityModel)] struct Model {}";
         for path in [
-            "modules/users/types.rs",
-            "entity/user.rs",
-            "modules/users/store/mysql/entity/mod.rs",
+            "modules/samples/types.rs",
+            "entity/sample.rs",
+            "modules/samples/store/mysql/entity/mod.rs",
         ] {
             assert!(!check(path, source).is_empty(), "{path}");
         }
@@ -260,14 +260,14 @@ mod tests {
     #[test]
     fn rejects_repositories_or_inline_models_in_entity_files() {
         for source in [
-            "struct UserRepository {}",
-            "trait UserRepository {}",
-            "impl UserRepository {}",
-            "impl UserRepository for MySqlUsers {}",
+            "struct SampleRepository {}",
+            "trait SampleRepository {}",
+            "impl SampleRepository {}",
+            "impl SampleRepository for MySqlSamples {}",
             "mod nested { #[derive(DeriveEntityModel)] struct Model {} }",
         ] {
             assert!(
-                !check("modules/users/store/mysql/entity/user.rs", source).is_empty(),
+                !check("modules/samples/store/mysql/entity/sample.rs", source).is_empty(),
                 "{source}"
             );
         }
@@ -275,35 +275,35 @@ mod tests {
 
     #[test]
     fn recognizes_sqlx_table_decoders_in_their_module_scope() {
-        let repository = "modules/users/store/repository.rs";
-        let entity = "modules/users/store/entity/user.rs";
+        let repository = "modules/samples/store/repository.rs";
+        let entity = "modules/samples/store/entity/sample.rs";
         for source in [
-            "#[derive(sqlx::FromRow)] struct UserEntity { id: i64 }",
-            "use sqlx::FromRow as Decode; #[cfg_attr(test, derive(Decode))] struct UserEntity;",
-            "use sqlx::FromRow; impl<'r> FromRow<'r, sqlx::postgres::PgRow> for UserEntity {}",
-            "use sqlx::mysql::MySqlRow as R; impl UserEntity { fn from_row(r: &R) -> Self { todo!() } }",
-            "impl UserEntity { fn from_row(r: &sqlx::sqlite::SqliteRow) -> Self { todo!() } }",
-            "use sqlx::postgres::{self, PgRow}; impl UserEntity { fn from_row(r: &postgres::PgRow) -> Self { todo!() } }",
+            "#[derive(sqlx::FromRow)] struct SampleEntity { id: i64 }",
+            "use sqlx::FromRow as Decode; #[cfg_attr(test, derive(Decode))] struct SampleEntity;",
+            "use sqlx::FromRow; impl<'r> FromRow<'r, sqlx::postgres::PgRow> for SampleEntity {}",
+            "use sqlx::mysql::MySqlRow as R; impl SampleEntity { fn from_row(r: &R) -> Self { todo!() } }",
+            "impl SampleEntity { fn from_row(r: &sqlx::sqlite::SqliteRow) -> Self { todo!() } }",
+            "use sqlx::postgres::{self, PgRow}; impl SampleEntity { fn from_row(r: &postgres::PgRow) -> Self { todo!() } }",
         ] {
             assert!(!check(repository, source).is_empty(), "{source}");
             assert!(check(entity, source).is_empty(), "{source}");
             assert!(!check(entity, &format!("mod nested {{ {source} }}")).is_empty());
         }
-        let source = "use driver::FromRow; #[derive(FromRow)] struct UserEntity;";
+        let source = "use driver::FromRow; #[derive(FromRow)] struct SampleEntity;";
         let aliases = BTreeMap::from([("driver".into(), "sqlx".into())]);
         assert!(!violations(repository, &syn::parse_file(source).unwrap(), &aliases).is_empty());
     }
 
     #[test]
     fn leaves_query_projections_scalar_reads_and_unrelated_types_in_place() {
-        let repository = "modules/users/store/repository.rs";
+        let repository = "modules/samples/store/repository.rs";
         for source in [
-            "#[derive(sqlx::FromRow)] struct UserSummary { total: i64 }",
-            "use sqlx::any::AnyRow; impl UserSummary { fn from_row(r: &AnyRow) -> Self { todo!() } }",
+            "#[derive(sqlx::FromRow)] struct SampleSummary { total: i64 }",
+            "use sqlx::any::AnyRow; impl SampleSummary { fn from_row(r: &AnyRow) -> Self { todo!() } }",
             "use sqlx::{any::AnyRow, Row}; fn count(row: &AnyRow) -> i64 { row.get(0) }",
-            "impl UserRepository { fn find(r: &sqlx::any::AnyRow) { UserEntity::from_row(r); } }",
-            "use other::{FromRow, AnyRow}; #[derive(FromRow)] struct UserEntity; impl UserEntity { fn from_row(r: &AnyRow) -> Self { todo!() } }",
-            "use sqlx::FromRow; mod inner { use other::FromRow; #[derive(FromRow)] struct UserEntity; }",
+            "impl SampleRepository { fn find(r: &sqlx::any::AnyRow) { SampleEntity::from_row(r); } }",
+            "use other::{FromRow, AnyRow}; #[derive(FromRow)] struct SampleEntity; impl SampleEntity { fn from_row(r: &AnyRow) -> Self { todo!() } }",
+            "use sqlx::FromRow; mod inner { use other::FromRow; #[derive(FromRow)] struct SampleEntity; }",
         ] {
             assert!(check(repository, source).is_empty(), "{source}");
         }
@@ -311,22 +311,26 @@ mod tests {
 
     #[test]
     fn accepts_separate_mapping_and_repository_files() {
-        assert!(check("modules/users/store/mysql/entity/user.rs",
+        assert!(check("modules/samples/store/mysql/entity/sample.rs",
             "#[derive(DeriveEntityModel)] struct Model {} impl ActiveModelBehavior for ActiveModel {}"
         ).is_empty());
         assert!(check(
-            "modules/users/store/mysql/user_repository.rs",
-            "use super::entity::user; struct UserRepository {} impl UserRepository {}"
+            "modules/samples/store/mysql/sample_repository.rs",
+            "use super::entity::sample; struct SampleRepository {} impl SampleRepository {}"
         )
         .is_empty());
         assert!(check(
-            "modules/users/store/mysql/entity/mod.rs",
-            "pub(super) mod user;"
+            "modules/samples/store/mysql/entity/mod.rs",
+            "pub(super) mod sample;"
         )
         .is_empty());
-        assert!(check("modules/users/types.rs", "struct User {} impl User {}").is_empty());
         assert!(check(
-            "modules/users/store/mysql/user_repository.rs",
+            "modules/samples/types.rs",
+            "struct Sample {} impl Sample {}"
+        )
+        .is_empty());
+        assert!(check(
+            "modules/samples/store/mysql/sample_repository.rs",
             "// #[derive(DeriveEntityModel)]\nfn note() { let _ = \"struct Model\"; }"
         )
         .is_empty());

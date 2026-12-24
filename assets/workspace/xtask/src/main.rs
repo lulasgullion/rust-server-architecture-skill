@@ -415,7 +415,7 @@ fn check_module_layout(src: &Path, errors: &mut Vec<String>) -> Result<()> {
                 errors,
                 "A004",
                 &path.display().to_string(),
-                "business modules must use modules/<name>/mod.rs",
+                "application modules must use modules/<name>/mod.rs",
             );
         }
     }
@@ -467,19 +467,19 @@ fn check_source(
     {
         diagnostic(errors, "A008", display, "use service/infra layer names");
     }
-    let business = app && parts.len() >= 3 && parts[0] == "modules";
+    let in_module = app && parts.len() >= 3 && parts[0] == "modules";
     if app {
         for message in persistence::violations(relative, tree, aliases) {
             diagnostic(errors, "A010", display, message);
         }
     }
-    let facade = business && parts.len() == 3 && parts[2] == "mod.rs";
-    let layer = if business {
+    let facade = in_module && parts.len() == 3 && parts[2] == "mod.rs";
+    let layer = if in_module {
         parts[2].trim_end_matches(".rs")
     } else {
         ""
     };
-    if business && relative.ends_with("/http/dto.rs") {
+    if in_module && relative.ends_with("/http/dto.rs") {
         for item in &tree.items {
             if let Item::Struct(dto) = item {
                 if dto.ident.to_string().ends_with("Request") {
@@ -500,7 +500,7 @@ fn check_source(
     for (rule, message) in http_contract::violations(
         tree,
         app && parts.iter().any(|p| p.trim_end_matches(".rs") == "http"),
-        business && layer == "types",
+        in_module && layer == "types",
     ) {
         diagnostic(errors, rule, display, message);
     }
@@ -514,7 +514,7 @@ fn check_source(
                     for path in paths {
                         let first = path.iter().find(|p| p.as_str() != "self").map(String::as_str).unwrap_or("");
                         if !matches!(first, "types" | "error" | "config" | "service" | "queries" | "http") || path.iter().any(|p| p == "*") {
-                            diagnostic(errors, "A005", display, "facade must explicitly re-export business API or HTTP composition entry, never store/infra/globs");
+                            diagnostic(errors, "A005", display, "facade must explicitly re-export module API or HTTP composition entry, never store/infra/globs");
                         }
                     }
                 }
@@ -526,7 +526,7 @@ fn check_source(
         display,
         aliases,
         errors,
-        business_layer: matches!(
+        core_layer: matches!(
             layer,
             "service" | "queries" | "types" | "error" | "config" | "audit"
         ),
@@ -539,7 +539,7 @@ struct SourceChecker<'a> {
     display: &'a str,
     aliases: &'a BTreeMap<String, String>,
     errors: &'a mut Vec<String>,
-    business_layer: bool,
+    core_layer: bool,
     pure: bool,
 }
 
@@ -566,8 +566,8 @@ impl SourceChecker<'_> {
         ];
         for part in parts {
             let resolved = self.aliases.get(part).map(String::as_str).unwrap_or(part);
-            if self.business_layer && (ADAPTERS.contains(&resolved) || part == "bootstrap") {
-                diagnostic(self.errors, "A006", self.display, &format!("business layer references adapter {resolved}; move protocol/persistence logic to http/store/infra"));
+            if self.core_layer && (ADAPTERS.contains(&resolved) || part == "bootstrap") {
+                diagnostic(self.errors, "A006", self.display, &format!("core layer references adapter {resolved}; move protocol/persistence logic to http/store/infra"));
             }
             if self.pure
                 && matches!(
@@ -667,8 +667,8 @@ mod tests {
     #[test]
     fn accepts_private_facade_and_explicit_exports() {
         assert!(check(
-            "modules/cart/mod.rs",
-            "mod service; mod store; pub use service::CartService;",
+            "modules/sample/mod.rs",
+            "mod service; mod store; pub use service::SampleService;",
             &[]
         )
         .is_empty());
@@ -677,7 +677,7 @@ mod tests {
     fn rejects_public_implementation_modules() {
         for visibility in ["pub", "pub(crate)", "pub(super)"] {
             assert!(check(
-                "modules/cart/mod.rs",
+                "modules/sample/mod.rs",
                 &format!("{visibility} mod store;"),
                 &[]
             )
@@ -688,10 +688,10 @@ mod tests {
     #[test]
     fn rejects_nested_reexport_and_glob() {
         for source in [
-            "pub use self::{store::CartRow as Item};",
+            "pub use self::{store::SampleRow as Item};",
             "pub use service::*;",
         ] {
-            assert!(check("modules/cart/mod.rs", source, &[])
+            assert!(check("modules/sample/mod.rs", source, &[])
                 .iter()
                 .any(|e| e.starts_with("A005")));
         }
@@ -699,39 +699,39 @@ mod tests {
     #[test]
     fn request_dto_fields_must_declare_validation() {
         assert!(check(
-            "modules/cart/http/dto.rs",
+            "modules/sample/http/dto.rs",
             "struct CreateRequest { name: String }",
             &[]
         )
         .iter()
         .any(|e| e.starts_with("A009")));
         assert!(check(
-            "modules/cart/http/dto.rs",
+            "modules/sample/http/dto.rs",
             "struct CreateRequest { #[garde(length(min = 1))] name: String }",
             &[]
         )
         .is_empty());
         assert!(check(
-            "modules/cart/http/dto.rs",
-            "struct UserResponse { name: String }",
+            "modules/sample/http/dto.rs",
+            "struct SampleResponse { name: String }",
             &[]
         )
         .is_empty());
     }
     #[test]
-    fn rejects_http_and_orm_in_business_layers() {
+    fn rejects_http_and_orm_in_core_layers() {
         for path in [
-            "modules/cart/service.rs",
-            "modules/cart/queries/mod.rs",
-            "modules/cart/types.rs",
-            "modules/cart/error.rs",
+            "modules/sample/service.rs",
+            "modules/sample/queries/mod.rs",
+            "modules/sample/types.rs",
+            "modules/sample/error.rs",
         ] {
             assert!(check(path, "use axum::{http::StatusCode};", &[])
                 .iter()
                 .any(|e| e.starts_with("A006")));
         }
         assert!(check(
-            "modules/cart/service.rs",
+            "modules/sample/service.rs",
             "use database::{EntityTrait as E};",
             &[("database", "sea_orm")]
         )
@@ -740,13 +740,13 @@ mod tests {
     }
     #[test]
     fn permits_adapters_in_http_and_store() {
-        assert!(check("modules/cart/http.rs", "use axum::Router;", &[]).is_empty());
-        assert!(check("modules/cart/store.rs", "use sea_orm::EntityTrait;", &[]).is_empty());
+        assert!(check("modules/sample/http.rs", "use axum::Router;", &[]).is_empty());
+        assert!(check("modules/sample/store.rs", "use sea_orm::EntityTrait;", &[]).is_empty());
     }
     #[test]
     fn ignores_comments_and_strings() {
         assert!(check(
-            "modules/cart/service.rs",
+            "modules/sample/service.rs",
             "// use axum::Router;\nfn explain() { let _ = \"sqlx::query\"; }",
             &[]
         )
@@ -755,7 +755,7 @@ mod tests {
     #[test]
     fn rejects_implementation_import_in_domain_types() {
         assert!(
-            check("modules/cart/types.rs", "use super::store::Row;", &[])
+            check("modules/sample/types.rs", "use super::store::Row;", &[])
                 .iter()
                 .any(|e| e.starts_with("A007"))
         );
@@ -769,7 +769,7 @@ mod tests {
             "include!(\"generated.rs\");",
             "std::include!(\"generated.rs\");",
         ] {
-            assert!(check("modules/cart/service.rs", source, &[])
+            assert!(check("modules/sample/service.rs", source, &[])
                 .iter()
                 .any(|e| e.starts_with("A008")));
         }

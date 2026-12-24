@@ -10,7 +10,7 @@ import tempfile
 
 def generate(destination: Path, name: str) -> None:
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name):
-        raise ValueError("Use a lowercase Cargo package name such as inventory-api.")
+        raise ValueError("Use a lowercase Cargo package name such as example-api.")
     template = Path(__file__).resolve().parents[1] / "assets" / "workspace"
     destination = destination.resolve()
     if destination == template or template in destination.parents:
@@ -68,7 +68,7 @@ def generate(destination: Path, name: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path, help="New or empty project directory (may contain .git)")
-    parser.add_argument("--name", required=True, help="Cargo application name, e.g. inventory-api")
+    parser.add_argument("--name", required=True, help="Cargo application name, e.g. example-api")
     args = parser.parse_args()
     try:
         generate(args.destination, args.name)

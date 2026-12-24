@@ -291,14 +291,14 @@ class Audit:
         passed_fields = (cov["status"] == "NO_FIELDS" or
                          (cov["status"] == "TRACKED" and "G14" in passed and
                           not cov["executions"]["G14"]["passed"]["missing"]))
-        business = runtime.coverage(self)
+        operations = runtime.coverage(self)
         complete = not blocked and not self.release_blockers
         return dict(project=self.project, gates=self.report, field_coverage=cov, complete=complete,
-                    business_coverage=business, case_history=self.history, open_items=self.open_items,
+                    business_coverage=operations, case_history=self.history, open_items=self.open_items,
                     release_blockers=self.release_blockers,
                     highest=passed[-1] if passed else None, digest=self.parent,
                     scope_complete=complete, ready_for_release=(complete and passed_fields and
-                        business["status"] == "VERIFIED" and "G14" in passed),
+                        operations["status"] == "VERIFIED" and "G14" in passed),
                     rollout_observed=not blocked and "G15" in passed)
 
 

@@ -19,14 +19,14 @@ from gate_contracts import PACKAGES, UNITS
 from gate_policy import CARDS, CONTROLS, COVERAGE, ENGINEERING, GATES, LIMITS, PHASES, ROLES, ZERO
 from refactor import Audit, authority, initialize, route
 
-OP = "reserve.event.v2"
+OP = "process.event.v2"
 DISABLED = "delete.v1"
 CASES = [
-    dict(id="C1", subject=OP, input="event-22", rule="stock", environment="worker-a",
+    dict(id="C1", subject=OP, input="event-22", rule="result", environment="worker-a",
          variant="normal", op="eq", expected=7),
     dict(id="C2", subject=DISABLED, input="event-18", rule="removed", environment="worker-b",
          variant="anonymous", op="eq", expected={"rejected": True, "effects": []}),
-    dict(id="C3", subject=OP, input="event-22", rule="stock", environment="worker-b",
+    dict(id="C3", subject=OP, input="event-22", rule="result", environment="worker-b",
          variant="normal", op="eq", expected=7),
 ]
 
@@ -296,7 +296,7 @@ def observation(root, gate, phase, obj):
     if not final:
         if gate == "G15":
             obj["checkpoint"] = dict.fromkeys(obj["checkpoint"], 5)
-        obj["counterexample"] = "wrong stock"
+        obj["counterexample"] = "wrong result"
     else:
         obj["independent_method"] = "read ledger"
         if gate in LIMITS:
@@ -733,7 +733,7 @@ class ShortRun(unittest.TestCase):
                 obj[key] = "fixture"
         obj["inputs"] = "evidence/input.txt"
         (self.root / obj["inputs"]).write_text("cargo metadata")
-        obj["cases"][0].update(id="sku", subject="POST", rule="reject", input="abc", expected=400,
+        obj["cases"][0].update(id="reject-input", subject="POST", rule="reject", input="abc", expected=400,
                                environment="runtime", variant="invalid")
         ctx = Audit(self.root)
         ctx.project["rust_workspace"] = True

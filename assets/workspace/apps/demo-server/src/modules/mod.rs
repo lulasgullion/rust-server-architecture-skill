@@ -1,1 +1,1 @@
-pub(crate) mod catalog;
+//! Declare application modules here as they are added.

@@ -28,7 +28,7 @@ allow = ["tokio"]
 name = "demo-server"
 path = "apps/demo-server"
 role = "app"
-allow = ["axum", "tokio", "serde", "serde_json", "uuid", "tower", "garde", "thiserror", "server-validation", "server-infra", "server-web", "server-runtime"]
+allow = ["axum", "tokio", "serde", "serde_json", "uuid", "tower", "garde", "server-validation", "server-web", "server-runtime"]
 
 [[crates]]
 name = "xtask"

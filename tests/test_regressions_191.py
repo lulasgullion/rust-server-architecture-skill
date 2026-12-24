@@ -1,4 +1,4 @@
-"""Adversarial acceptance controls for 1.9.1. No business data or external services."""
+"""Adversarial acceptance controls for 1.9.1. Synthetic data only, no external services."""
 
 import shutil
 import tempfile
@@ -16,7 +16,7 @@ from runtime_fixture import engine
 class Protocol(unittest.TestCase):
     def test_success_on_versioned_http(self):
         for protocol in ("http", "HtTpS", "HTTP/1.1", "HTTP/2", "HTTP/3", "h2", "H2C", "h3"):
-            r = dict(protocol=protocol, entry="GET /order")
+            r = dict(protocol=protocol, entry="GET /probe")
             with self.subTest(protocol=protocol):
                 rt.http_success(r, 201, "created", {"metadata": {"status": 201}})
                 for status in (404, 503, "302", "2xx", True):
@@ -28,7 +28,7 @@ class Protocol(unittest.TestCase):
                     rt.http_success(r, 200, "ok", {"metadata": {"status": 404}})
         for proto in ("HTTP/99", "HTTP+JSON", "unknown"):
             with self.assertRaisesRegex(ValueError, "protocol"):
-                rt.http_entry(dict(protocol=proto, entry="GET /order"))
+                rt.http_entry(dict(protocol=proto, entry="GET /probe"))
         rt.http_success(dict(protocol="queue", entry="topic"), "delivered", "done", {})
 
     def test_field_ranges_are_not_codes(self):

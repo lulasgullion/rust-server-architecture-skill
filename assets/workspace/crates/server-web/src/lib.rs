@@ -1,4 +1,4 @@
-//! HTTP errors and request extraction; field policies belong to business DTOs.
+//! HTTP errors and request extraction; field policies belong to request DTOs.
 mod validation;
 use axum::{
     http::StatusCode,

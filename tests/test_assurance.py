@@ -140,16 +140,16 @@ class Assurance(unittest.TestCase):
         verify_value(r, "unknown", dict(value={"a": 1, "b": 2}, present=True, context={}), False)
 
     def test_interacting_limits_and_chain(self):
-        rules = {k: dict(subject="purchase", slot="s", direction="request", constraint=k, path="$",
+        rules = {k: dict(subject="process", slot="s", direction="request", constraint=k, path="$",
                          value=3, variants={"above": k == "minLength"},
                          source=dict(kind="schema", environments=["dev"])) for k in ("minLength", "maxLength")}
         case = dict(rule="minLength", variant="above")
-        contracts = {"purchase": {"fields": {"s": {"order": list(rules)}}}}
+        contracts = {"process": {"fields": {"s": {"order": list(rules)}}}}
         result = dict(accepted=False, field="$", normalized="abcd", state=dict(rule_accepted=True),
                       code="bad", effects=[])
         events = [dict(rule=k, field="$", normalized="abcd", accepted=k == "minLength") for k in rules]
         validate_chain(rules, contracts, case, events, result)
-        key = ("purchase", "minLength", "dev", "above")
+        key = ("process", "minLength", "dev", "above")
         row = dict(branch=requirement(key), input=dict(value="abcd", present=True, context={}), expected=result)
         matrix(rules, {key: True}, {identity(key): row})
         for seq in (events[:1], events[1:], events[::-1], events * 2):

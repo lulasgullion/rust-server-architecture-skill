@@ -220,7 +220,7 @@ mod tests {
         ] {
             assert!(check(code).iter().any(|e| e.0 == "A009"), "{code}");
         }
-        assert!(check("async fn x(v: Result<ValidatedJson<LoginRequest>, E>) -> Json<ResponseDto> { todo!() }").is_empty());
+        assert!(check("async fn x(v: Result<ValidatedJson<InputRequest>, E>) -> Json<ResponseDto> { todo!() }").is_empty());
     }
     #[test]
     fn typed_api_and_domain_records_are_enforced() {
