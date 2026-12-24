@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import hashlib
 import sys
 from pathlib import Path
 
@@ -9,7 +10,9 @@ from gate_checks import (
     AssertionFailure, Evidence, digest, fields, read, require, safe_path, string, texts,
     validate_observation, validate_plan, validate_receipt,
 )
-from gate_policy import CARDS, GATES, PHASES, STATES, VERSION, draft, plan_template
+from gate_contracts import (check_contract, failed_snapshot, inspect_observation, outside,
+                            package, same, trust_templates)
+from gate_policy import ROLES, TASKS, CARDS, GATES, PHASES, STATES, VERSION, draft, plan_template
 
 ERRORS = (ValueError, KeyError, OSError, TypeError, OverflowError, RecursionError, AttributeError)
 
@@ -24,29 +27,56 @@ def route(through):
     return GATES[:GATES.index(through) + 1] + ("G16",)
 
 
-def initialize(root, through, scope, source, target, rust_workspace=False):
+def authority(root, trust=None):
+    path = (trust or root.with_name(root.name + ".policy")).resolve()
+    require(path != root and root not in path.parents, "policy must be outside the record")
+    return path
+
+
+def initialize(root, through, scope, source, target, rust_workspace=False, *,
+               baseline="baseline-v1", environment="isolated", trust=None, revision="1"):
+    root = root.resolve()
+    policy = authority(root, trust)
+    require(through in TASKS.values(), "unsupported scope")
     project = dict(version=VERSION, scope=scope, source=source, target=target,
-                   through=through, rust_workspace=rust_workspace)
-    texts(project, "scope source target")
+                   through=through, rust_workspace=rust_workspace, baseline=baseline,
+                   environment=environment, revision=revision, package=package(through))
+    texts(project, "scope source target baseline environment revision")
+    require(not root.exists() or not any(root.iterdir()), "use a new or empty record directory")
+    require(not policy.exists() or not any(policy.iterdir()), "use an empty policy directory")
     root.mkdir(parents=True, exist_ok=True)
-    require(not any(root.iterdir()), "use a new or empty record directory")
+    policy.mkdir(parents=True, exist_ok=True)
     (root / "evidence").mkdir()
     write(root / "project.json", project)
+    for name, spec in trust_templates(project).items():
+        write(policy / (name + ".json"), spec)
     for gate in route(through):
         (root / gate).mkdir()
-        write(root / gate / "plan.json", plan_template(gate))
+        draft_plan = plan_template(gate)
+        draft_plan.update(scope=scope, environment=environment)
+        if gate == "G01":
+            draft_plan["version"] = baseline
+        write(root / gate / "plan.json", draft_plan)
 
 
 class Audit:
-    def __init__(self, root):
+    def __init__(self, root, trust=None, expected=None):
         self.root = root.resolve()
+        self.trust = authority(self.root, trust)
         p = self.project = read(safe_path(self.root, "project.json"))
-        fields(p, "version scope source target through rust_workspace".split())
-        texts(p, "scope source target")
-        require(p["version"] == VERSION and p["through"] in GATES[:-1]
+        fields(p, ("version scope source target through rust_workspace baseline environment "
+                   "revision package").split())
+        texts(p, "scope source target baseline environment revision")
+        require(p["version"] == VERSION and p["through"] in TASKS.values()
                 and type(p["rust_workspace"]) is bool, "invalid project")
+        same(p, outside(self, "mandate"), "external mandate")
+        if expected is not None:
+            require(p["through"] == expected, "task endpoint mismatch")
+        same(p["package"], package(p["through"]), "required delivery grade")
         self.route = route(p["through"])
-        self.parent = digest({"project": p, "cards": CARDS})
+        self.parent = digest({"project": p, "cards": CARDS, "roles": ROLES})
+        self.last_verified = None
+        self.input_digest = {}
         self.plans = {}
         self.report = {}
         self.seen_runs = set()
@@ -72,8 +102,11 @@ class Audit:
         prefix = f"{gate}/{phase}"
         record = read(safe_path(self.root, prefix + ".json"))
         proof = Evidence(self.root)
+        external = None
         if phase == "plan":
             validate_plan(self, gate, record, proof)
+            external = check_contract(self, gate, record)
+            self.input_digest[gate] = proof.files[record["inputs"]]
             self.plans[gate] = record
             row.update({k: record[k] for k in ("version", "environment", "mode", "exclusions")
                         if k in record})
@@ -81,8 +114,9 @@ class Audit:
             plan = self.plans[gate]
             fields(record, draft(gate, phase, plan, self.index()))
             if phase == "collect":
-                validate_receipt(gate, record, proof)
+                validate_receipt(gate, record, proof, self)
                 if gate == "G16":
+                    same(record["receiver"], self.receiver, "handoff receiver")
                     pending = {g for g, r in self.index().items()
                                if r["status"] not in ("PASS", "OUT_OF_SCOPE")}
                     missing = pending - {item["id"] for item in record["open_items"]}
@@ -92,15 +126,30 @@ class Audit:
                 stats = row[phase] = {}
                 validate_observation(self, gate, phase, plan, record,
                                      row.get("_interim"), proof, stats)
+                try:
+                    inspect_observation(self, gate, phase, plan, record, proof)
+                except ERRORS:
+                    # A PASS is provisional until independently sourced evidence matches.
+                    stats.clear()
+                    raise
                 self.seen_runs.add(record["run_id"])
                 if phase == "interim":
                     row["_interim"] = record
-        lock = dict(parent=self.parent, record=digest(record), evidence=proof.files)
+        lock = dict(parent=self.parent, record=digest(record), evidence=proof.files,
+                    external=digest(external))
         seal = digest({"stage": prefix, "lock": lock})
         name = prefix + ".lock.json"
         lock_path = self.root / name
         if commit and not lock_path.exists():
             if phase == "plan":
+                form = self.root / gate / "deliveries.template.json"
+                if not form.exists():
+                    write(form, {
+                        role: dict(gate=gate, scope=record["scope"], version=record["version"],
+                                   cases=[c["id"] for c in record["cases"]], source="",
+                                   content=dict.fromkeys(ROLES[role]["fields"].split(), ""))
+                        for role in CARDS[gate]["roles"]
+                    })
                 for later in PHASES[1:]:
                     path = self.root / gate / (later + ".json")
                     if not path.exists():
@@ -122,7 +171,9 @@ class Audit:
                 # Even a stopped run may collect evidence. Never erase an upstream failure.
                 self.parent = digest({"chain": self.parent, "index": self.index()})
             elif blocked:
-                self.report[gate] = {"status": "BLOCKED", "error": "upstream gate incomplete"}
+                snapshot = failed_snapshot(self, gate, "upstream", "BLOCKED", {})
+                self.report[gate] = {"status": "BLOCKED", "error": "upstream gate incomplete",
+                                     "incomplete": digest(snapshot), "snapshot": snapshot["files"]}
                 if stop and stop[0] == gate:
                     raise ValueError(f"{gate}: upstream gate incomplete")
                 continue
@@ -141,6 +192,8 @@ class Audit:
                                  "BLOCKED" if row.get("sealed") else "NOT_RUN")
                     if isinstance(exc, AssertionFailure):
                         state = "FAIL"
+                    if "PARTIAL" in str(exc) and state != "FAIL":
+                        state = "PARTIAL"
                     if sealed or "STALE" in str(exc):
                         state = "STALE"
                         stats.clear()
@@ -152,7 +205,9 @@ class Audit:
                                                   results={c["id"]: fallback for c in cases})
                     row.update(status=state, phase=phase, error=str(exc))
                     if gate != "G16":
-                        row["incomplete"] = digest({"status": state, "phase": phase, "stats": stats})
+                        snapshot = failed_snapshot(self, gate, phase, state, stats)
+                        row["incomplete"] = digest(snapshot)
+                        row["snapshot"] = snapshot["files"]
                     break
                 if commit:
                     return dict(gate=gate, sealed=phase, digest=self.parent,
@@ -164,42 +219,78 @@ class Audit:
         require(not stop, "gate outside this scope")
         passed = [g for g in self.route[:-1] if self.report[g]["status"] == "PASS"]
         return dict(project=self.project, gates=self.report, complete=not blocked,
-                    highest=passed[-1] if passed else None, digest=self.parent)
+                    highest=passed[-1] if passed else None, digest=self.parent,
+                    scope_complete=not blocked, ready_for_release=not blocked and "G14" in passed,
+                    rollout_observed=not blocked and "G15" in passed)
+
+
+def discover(directory):
+    """Compute read-only discovery hints. The G01 protected manifest covers actual source."""
+    names = {"Cargo.toml": "Rust", "go.mod": "Go", "package.json": "Node.js",
+             "pyproject.toml": "Python", "requirements.txt": "Python", "pom.xml": "JVM",
+             "build.gradle": "JVM", "build.gradle.kts": "JVM", "composer.json": "PHP",
+             "Gemfile": "Ruby", "CMakeLists.txt": "C/C++", "mix.exs": "Elixir"}
+    fingerprints = {}
+    stacks = set()
+    for file in directory.iterdir():
+        label = names.get(file.name)
+        if file.suffix in (".csproj", ".fsproj", ".sln"):
+            label = ".NET"
+        if label and file.is_file() and not file.is_symlink():
+            stacks.add(label)
+            fingerprints[file.name] = hashlib.sha256(file.read_bytes()).hexdigest()
+    template = ("Rust" in stacks and (directory / "architecture.toml").is_file()
+                and (directory / "xtask" / "Cargo.toml").is_file())
+    return "+".join(sorted(stacks)) or "backend", digest(fingerprints), template
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    init = sub.add_parser("init", help="create plans in an empty directory")
+    init = sub.add_parser("start", aliases=["init"], help="create a record and separate policy")
     init.add_argument("directory", type=Path)
-    init.add_argument("--through", choices=GATES[:-1], required=True)
-    for key in ("scope", "source", "target"):
-        init.add_argument("--" + key, required=True)
+    init.add_argument("--project", type=Path, default=Path.cwd())
+    for key in ("scope", "source", "target", "baseline", "environment"):
+        init.add_argument("--" + key)
+    init.add_argument("--revision", default="1")
     init.add_argument("--rust-workspace", action="store_true")
     seal = sub.add_parser("seal", help="verify and freeze a phase and its evidence")
     seal.add_argument("directory", type=Path)
     seal.add_argument("gate", choices=GATES)
     seal.add_argument("phase", choices=PHASES)
-    report = sub.add_parser("report", help="read-only audit, including G16")
+    report = sub.add_parser("report", help="read-only audit against the caller's task")
     report.add_argument("directory", type=Path)
-    report.add_argument("--pin", help="trusted digest from a previous complete run")
-    sub.add_parser("catalog", help="show required checks and deliverables")
+    report.add_argument("--pin", help="trusted digest from a previous run")
+    for command in (init, seal, report):
+        command.add_argument("--task", choices=TASKS, default="full")
+        command.add_argument("--policy", type=Path, help="external trusted input directory")
+    sub.add_parser("catalog", help="list controls and required delivery fields")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     try:
         if args.command == "catalog":
-            result = CARDS
-        elif args.command == "init":
-            initialize(args.directory, args.through, args.scope, args.source,
-                       args.target, args.rust_workspace)
-            result = {"created": str(args.directory), "route": route(args.through)}
-        elif args.command == "seal":
-            result = Audit(args.directory).run((args.gate, args.phase))
+            result = {g: dict(card, requirements={r: ROLES[r] for r in card["roles"]})
+                      for g, card in CARDS.items()}
+        elif args.command in ("init", "start"):
+            through = TASKS[args.task]
+            source, baseline, rust = discover(args.project.resolve())
+            initialize(args.directory, through, args.scope or args.directory.resolve().name,
+                       args.source or source, args.target or args.source or source,
+                       args.rust_workspace or rust, baseline=args.baseline or baseline,
+                       environment=args.environment or "isolated",
+                       trust=args.policy, revision=args.revision)
+            result = {"created": str(args.directory), "route": route(through),
+                      "policy": str(authority(args.directory.resolve(), args.policy))}
         else:
-            result = Audit(args.directory).run()
-            if args.pin is not None and args.pin != result["digest"]:
-                result.update(complete=False, error="untrusted digest")
+            audit = Audit(args.directory, args.policy, TASKS[args.task])
+            if args.command == "seal":
+                result = audit.run((args.gate, args.phase))
+            else:
+                result = audit.run()
+                if args.pin is not None and args.pin != result["digest"]:
+                    result.update(complete=False, scope_complete=False, ready_for_release=False,
+                                  rollout_observed=False, error="untrusted digest")
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return int(not result.get("complete", True))
     except ERRORS as exc:

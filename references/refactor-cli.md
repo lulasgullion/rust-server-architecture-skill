@@ -1,100 +1,137 @@
-# 存量后端门禁检查器 1.3.0
+# 1.4.0 通用后端重构检查器
 
-先按[执行规范](backend-refactor.md)选择本次终点和逐门核验内容。工具只使用 Python 3.10+ 标准库。可在任何工作目录运行，输入、输出均为 UTF-8。项目不需要安装 Rust。下例在 PowerShell 7 中假设 `$skillPath` 指向本 Skill 根目录。
+## 一句话委托和自动执行
 
-## 一次记录的生命周期
+> 使用 $rust-server-architecture 重构当前项目。
+
+Skill 负责发现、规划、调用门禁、复验、回收。默认任务为 full，目标是完成 G14 就绪评估并在 G16 收件。没有实际发布授权不得选 rollout。用户无需知道门号、脚本或版本号。检查器只读证据、创建模板和封存文件，不执行记录里的命令，不启动业务，不批准发布。
+
+以下是供 Skill 和维护人员复验的操作说明。Python 3.10+，仅标准库。在业务工作区使用 PowerShell，`$skillPath` 是已安装目录。
 
 ```powershell
 $gate = Join-Path $skillPath 'scripts/refactor.py'
-$run = './reviews/stock-v1'
+$run = './review-v1'
+python -B $gate start $run
 python -B $gate catalog
-python -B $gate init $run --through G04 --scope stock-v1 --source 'Python MQ' --target 'Go worker'
 python -B $gate report $run
 ```
 
-初次报告应返回 1，指出未完成的门。只做分析选 G03，方案选 G04，候选就绪选 G14，获准实际发布才选 G15。使用本仓库 Rust 工程模板时在 init 命令加 `--rust-workspace`。范围从 G00 至终点，始终追加 G16。一个目录对应一个范围版本和批次。按依赖关系可并行取证，封存依序进行。跨批复用时导入已验证的输入和原始记录并复算，最终候选要覆盖计划启用的全集。禁止只拿最后一批报告代替全集。
+首次报告应为未完成。start 只接收空目录或新路径。默认扫描当前项目根目录常见的构建清单，推测技术栈，以清单摘要作为发现提示。未知时标为 backend，不能用这个提示证明源码、配置或生产版本一致。自动检测本模板的 Cargo、architecture.toml 和 xtask。Skill 在启动前需要读项目指令和真实结构，必要时显式传 `--project`、`--source`、`--target`、`--scope`、`--baseline`、`--environment`、`--revision`、`--rust-workspace`。基线应优先用可复查的源码与工作树快照。目标默认沿用源栈，环境默认隔离。非本模板项目不强制 Rust、HTTP、存储类型或目录结构。
 
-`init` 只接受新目录或空目录。生成 project.json、evidence/ 和各门的 plan.json。填写 G00 计划后，分四次执行，命令之间必须完成指定工作。
+| 用户要求 | --task | 终点 |
+|---|---|---|
+| 现状调查、仅方案、仅契约 | analysis、plan、contract | G03、G04、G05 |
+| 用例复核、试点、批次 | tests、pilot、batch | G07、G08、G09 |
+| 依赖验收、差分、联调、质量专项 | dependencies、compare、integration、quality | G10、G11、G12、G13 |
+| 完整重构、迁移、就绪 | full，默认 | G14 |
+| 明确委托并授权实际灰度 | rollout | G15 |
+
+以上每条路线都追加 G16。非默认任务在 start、seal、report 上都带同一个 `--task`。任务必须来自用户的实际委托。一个工作目录对应一个范围修订和候选组合。继续时先使用既有策略和摘要 report。调整范围必须新建修订，保留原委托、差集、替代原因和原始失败。不能将短任务的完成解释为全量通过。
+
+## 执行顺序与独立策略
+
+start 生成记录目录和旁边的 `<目录名>.policy`。可用 `--policy` 指定其他外部目录，三种命令保持一致。策略由委托方、受控业务仓库或 CI 保管。**CI 必须从可信配置传入任务及策略目录，不得使用待验包附带的策略副本**。首次建立的文件是待补齐的计划框架，按下表逐门核实，再冻结并保护。默认相邻目录便于单机独立存放，不提供操作系统权限隔离。无法确认外部来源时只报告本地检查，不宣布具备真实发布授权。
+
+| 策略文件 | 何时定稿 | 来源与强制校验 |
+|---|---|---|
+| mandate.json | 启动 | 与 project.json 逐字段匹配，委托终点另与调用参数核对。包含范围、修订、基线、环境和交付等级。 |
+| G02.json | 盘点完成、执行 G02 计划封存前 | sources 是来源到 ID 数组的映射。operations 为 enable、retain、later、disable、pending 五类互斥清单。多来源并集必须与完整处置集合相等，项目计划必须一致。别名消歧证据附在来源快照。 |
+| G04.json | 复核批次方案后、冻结用例前 | 固定变更依赖图、最少分支与变体、比较等级、依赖清单、原生工程命令和指标，不允许到执行门临时降级。 |
+| G08.json、G09.json | 对应试点、候选产生后，开始该轮验收前 | 由受控构建产出六项实际指纹。冻结后换构建要开新记录。 |
+| G15.json | 计划实际发布前 | 独立匹配实际授权、有效期和档位。无此文件或缺任何必要条件时禁止发布。 |
+
+每门先按[阶段卡](backend-refactor.md)制定方案，准备输入快照与独立判据，依次执行四步。中间的工作不能跳过。
 
 ```powershell
-# 冻结计划，生成余下三张空表
+# 填 G00/plan.json，先验证并封存计划
 python -B $gate seal $run G00 plan
-# 执行反例与首条路径，填写 interim.json
+# 首条路径与反例完成，填 interim.json
 python -B $gate seal $run G00 interim
-# 按原计划独立复算全量结果，填写 final.json
+# 对冻结集合独立全量复核，填 final.json
 python -B $gate seal $run G00 final
-# 审阅交付物、登记收件与遗留项，填写 collect.json
+# 按角色核实实物、收件与未完成项，填 collect.json
 python -B $gate seal $run G00 collect
 ```
 
-其余门重复上述四步。每步均检查上游封存记录和文件。G16 允许在受阻时单独做完这四步。单次 seal 退出 0 仅说明这一阶段的记录已封存，不能据此推断整次委托通过。只把最终 `report` 的退出码作为 CI 判断。
+其余门依此顺序。每一步重算全部上游，seal 成功只证明该步。计划封存自动生成三张草稿和 `deliveries.template.json`，空值无法通过。扩大范围、修改共享能力或从故障恢复时重复中验，分批留存原始记录。每门按最终批准的冻结版本验收。
+
+## 记录格式
+
+UTF-8 JSON。路径均为当前记录目录下的 `evidence/相对路径`，用正斜线。禁止跨目录、绝对路径、符号链接、目录联接、重复 JSON 键、非有限数、空文件、占位结论。不要归档原始敏感信息。机密原件留在受控系统，用本地脱敏快照提供复验依据。换行转换会改变文件摘要。
+
+### 计划与断言
+
+按生成的字段填写 owner、scope、environment、version、inputs、method、budget、stop_action、cases、exclusions。inputs 指向输入快照，附工具版本、参数、计划依据、截止时间和关联的旧结论。exclusions 是客观不存在的能力 ID 到依据文件的映射，不能排除必测键。缺凭据、时间短或没有环境均按受阻处理。
+
+每个 cases 项含 id、subject、rule、environment、variant、input、op、expected。id 是稳定且唯一的执行编号，subject 是操作或受验对象。environment 是该执行键所在的具体环境，顶层 environment 是总体交付环境。支持 eq 严格 JSON 相等、set 唯一字符串集合双向比较、>= 或 <= 有限数字。不能用 null 代表采集完成，空值断言可用带键对象。
+
+```json
+{"id":"C-7","subject":"job.run","rule":"deduplicate","environment":"replica-b",
+ "variant":"redelivery","input":"batch-42","op":"eq","expected":{"writes":1}}
+```
+
+G04.json 的 graph.components 记录组件到直接依赖组件数组，changed 列变更根，operations 为每个已发现操作到组件数组。求所有直接和间接使用者的闭包，G09 计划的 affected 必须把受影响操作完整列出。requirements 对每一条适用分支填写 subject、rule、environment、variant。其对象集合恰好覆盖启用、停用及所有受影响操作。comparison 为每个相应操作指定最低 static、replay 或 paired。dependencies 为必需依赖 ID 数组，确无外部依赖时留空并保留依据。
+
+G06 顶层 cases 验收用例设计。另填 matrix，每行在上例基础上增加 gate，取 G08 至 G14。其复合键必须与 G04 逐条相等。停用操作的每种身份或变体都用 eq 和 `{"rejected":true,"effects":[]}`，同时记录拒绝行为及无副作用读回。保留底层逻辑的正向测试另列。矩阵行在指定门必须出现，在 G09、G11、G12、G14 还须全量原样出现，去掉 gate 即为对应 cases 项。一个执行门允许多个环境。重复、改预期、换 ID、少测均阻断。矩阵更新保留旧 ID 与修订关系，建立新范围并按受影响集合重跑。
+
+### 观测、原始记录与独立导出
+
+interim 允许只保留本轮抽查的非空 runs 子集，必须写 counterexample。final 独立复算全部，用新的 run_id、独立的 evidence 文件和不同的 independent_method。每行 runs 填 id、status、actual、evidence。允许 PASS、FAIL、BLOCKED、PARTIAL、NOT_RUN、SKIPPED、STALE，缺项保留在原分母。只有所有应通过的项实际满足断言才能封存。counts 是本门缺陷数量，须逐项有来源并为整数 0。运行编号跨门唯一。
+
+at、verified_at 分别为采集和本轮复验时间，ISO 8601 带时区。复验不得早于采集或前一复验。旧证据复用时 reuse 填含 basis 文件、reviewer、version、inputs（计划输入文件 SHA-256）的对象，其他时候为 null。不能复用历史灰度替代实际观察。
+
+**行内 evidence** 指向采集端的 JSON，以用例 ID 为键。每项最少含 run_id、version、environment、variant、actual，必须对应实测。业务实证门的附加字段见下表。独立工具按实际输入导出，禁止从预期自动填充观测。
+
+```json
+{"C-7":{"run_id":"check-21","version":"build-8","environment":"replica-b",
+        "variant":"redelivery","actual":{"writes":1}}}
+```
+
+**顶层 evidence** 指向独立汇总 JSON。含 run_id、version、environment、counts、values（ID 到实测值）。阶段记录有 mode、measurements、checkpoint、reachable、mapped_operations、rejected 时一并提供这些字段。工程门终验还要提供 commands，每项含 command、exit_code、executed、failed、ignored。不能添加无关字段。验证器核对原始值、导出和阶段卡。原生格式不一致时，由项目的采集脚本转换，保留原始日志、转换命令、版本与对应关系。缺少可信采集能力时保持受阻，禁止伪造适配结果。
+
+### 各门专项数据
+
+- G02–G04 的 mapped_operations 等于发现全集，G05–G06 等于 enable 与 disable 的并集。待定操作不能进入 G14。
+- G07 终验 rejected 至少含 missing、duplicate、wrong-version、empty-observation、wrong-value、extra-effect、out-of-order、early-stop。detail 文件以这八项及 positive 为键，每项有 input 文件、expected、actual、log 文件。反例要求按对应码拒绝，positive 要求 accepted。log 以同名键记录 input_sha256 与 reason，必须对应真实输入与命中原因。
+- G08、G09 的 composition 和对应策略文件包含 source、artifact、configuration、dependencies、instances、flags 六个小写 SHA-256 指纹。分别摘要源码及本地变更、制品字节、实际配置、依赖清单、实例和开关快照。即使某类为空也要摘要真实空清单。version 为 composition 的标准 JSON 摘要，可用下列命令生成。G09 到 G15 使用同一候选和总体环境。
+- G08、G09、G14 的 commands 与 G04 同名门的命令表完全一致，至少有 tests，使用本 Rust 模板须含 cargo xtask verify。终验逐条记录 exit_code、executed、failed、ignored、log。log 指向结构化原生结果，含 command、run_id、version、exit_code、results。results 为实际测试或检查目标 ID 到状态的非空映射，所有值必须为 PASS，执行数由条目数重算，退出码、失败和忽略数必须为 0。未执行或被过滤的必测项不可当作命中。
+- G08 采用 runtime。G09 允许 runtime 或 simulation，模拟结果不够发布就绪。
+- G10 采用 real-dependency。原始行增加 mode、instances，后者按依赖 ID 记录 id、version、receipt。receipt 文件按用例 ID、依赖 ID 两级索引到 id、version、run_id、mode。无依赖时用 no-dependency，instances 为空对象，exclusions.dependencies 须附依据。
+- G11 的 mode 满足所有操作最低等级。原始行增加 level、reference、source。独立来源文件按用例 ID 给出 level、input、value。按冻结规则比较归一化后的值，审批变化和双方原始数据另存。static 不够 G14。禁止擅自启动不允许访问的旧端。
+- G12 的 mode 取 consumer 或 equivalent-replay。原始行增加 journey、consumer、terminal 布尔真、readback、forbidden_effects 空数组。独立读回文件按用例 ID 记录 journey、run_id、state 为 completed、value、forbidden_effects 空数组。仅受理、入队或模拟未完成不得冒充终态。等效回放不够 G14。
+- G12、G14、G15 终验 reachable 为实际可达 ID，按环境与身份拆分操作。重算计划与可达双向差、计划漏测、禁用误开。对消息、任务和数据管道同样按真实调度与订阅核验。
 
 ```powershell
-python -B $gate report $run
-# 将成功报告最外层的 digest 存入受控 CI 或交接记录，再在干净副本核验
-python -B $gate report ./clean-copy --pin $trustedDigest
-if ($LASTEXITCODE -ne 0) { throw '门禁未完成或归档发生变化' }
+python -c "import hashlib,json,sys; d=json.load(open(sys.argv[1],encoding='utf-8-sig')); print(hashlib.sha256(json.dumps(d,sort_keys=True,ensure_ascii=False).encode()).hexdigest())" ./review-v1.policy/G09.json
 ```
 
-report 输出 JSON，0 表示约定范围和 G16 全部通过，1 表示未完成、失效或摘要不符，2 表示参数或项目无效。seal 校验失败退出 2。按 highest、每门 status、sealed、phase、error、files、results、counts 和未达标 ID 定位问题。分母 required 包含漏测项，执行率用 executed / required，通过率用 passed / required。只统计各自门和阶段，不跨门相加。OUT_OF_SCOPE 不得计入通过。
+### 质量、就绪与灰度
 
-## 按表录入真实证据
+G04 的 limits 为每个适用门保存指标名到 op、unit、target 的映射，各门计划原样引用，终验 measurements 填同名实测值。时长单位 s，样本与损失单位 count，流量单位 %。其余指标由项目定义，阈值来自合同、业务基线或批准的质量目标。不得为缩短运行而修改原计划。
 
-所有文件路径以本次记录目录为根，使用 `evidence/子路径`，禁止绝对路径、反斜线、上级引用、符号链接和目录联接。使用非空、脱敏的本地快照，控制访问权限。敏感原件保留在受控系统，快照给出来源、版本、原件摘要及复验权限说明。保留原始字节，换行转换也会影响证据摘要。不要把业务证据提交进公共 Skill 仓库。
+1. G13 采用 runtime。必须包含 duration_seconds、samples 下限及 quality_metric 上限或下限。detail 包含 complete 布尔真、stop 为 completed、target_source、units 和 windows。每个窗口有 start、end、samples、metrics，时段连续，样本正整数。metrics 覆盖除时长和样本外全部硬指标，每窗单验，汇总填各指标最差窗口值。全局分位数按原始样本另算。提前终止保持 PARTIAL，保留失败和未执行尾项。
+2. G14 采用 rehearsal。必须有 recovery_seconds 和 lost_units 上限及实测。核对同一组合上的全部必测键、原生命令、启用清单、依赖实证和回退结果。就绪通过不构成发布授权。
+3. G15 采用 live。外部 G15.json 包含 approval、starts、expires、bands。approval 与计划 authorization 文件完全一致，字段为 approved 布尔真、authority、reference、scope、version、environment、traffic_percent。先核对真实授权、有效期和动作边界。bands 至少包括中验与终档，按样本 samples、时长 duration_seconds、流量百分比 traffic_percent 逐档定标。首档等于 checkpoint，末档等于三个登记目标，流量递增。中验和终验 detail 文件均含 bands，前者只记首档，后者保留原首档并完整列出所有档位。实测行含 start、end、eligible、served、version、decision、breaches。按 served / eligible 重算百分比，核对样本、时长、授权时间与候选。通过要求 decision 为 continue 且 breaches 为空。越线时按预案停止并保留事实，禁止将演练写成真实运行。
 
-### 1. 计划
+### 收件与 G16
 
-填写负责人 owner、范围 scope、实际环境 environment、基线或制品指纹 version、输入快照路径 inputs、核验方法 method、成本与时间窗口 budget、失败动作 stop_action。inputs 包括选择依据、命令目录、工具版本、样本和环境配置标识。exclusions 是冻结前就认定不适用的 ID 到依据文件路径的映射。未知、没账号、没运行均不得排除。不得将同一个 ID 同时写入 cases 和 exclusions。
+每门按 [75 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。content 按角色的 fields 逐项填写有实际意义的文字和定位，至少两个字符，不能各项重复同一占位词。不适用的业务事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，原始业务语义需人工或项目原生工具核验。
 
-每门至少一个可观察断言。每一条 cases 用独立 ID 描述一个对象、规则、输入标识、比较方式和预期。多环境或多变体使用复合 ID，环境组写在 environment，同组各条件以输入快照和 ID 区分。比较方式 eq 对 JSON 值严格比较，set 对不重复的字符串 ID 数组双向比较，>= 和 <= 只接受有限数值。禁止以 null 代表已观测，验证空值可用带字段的对象。下面是 G00 的示意计划，须替换为本项目事实。
+collect.json 填 receiver、reproduce、next_action。blockers 不能有未决阻断项。open_items 每项含 id、owner、impact、resume。提前停止时 G16 按原目标保留所有未通过门，每门用门号作为未完成事项 ID，给出恢复步骤。G16 自身收件完成不会让原任务变成成功。recovered 索引由工具生成，失败草稿、引用文件、缺件及未执行项也纳入摘要。禁止覆盖旧记录，重新验证请另建版本。
 
-```json
-{
-  "owner": "inventory-team", "scope": "stock-v1 只交付方案",
-  "environment": "offline", "version": "requirements-r3",
-  "inputs": "evidence/requirements.md", "method": "逐项核对委托与权限清单",
-  "budget": "本轮 2 小时", "stop_action": "归属冲突则停止相关设计",
-  "cases": [{"id":"Q1","subject":"reserve.v2","rule":"唯一执行者",
-             "input":"requirements-r3#Q1","op":"eq","expected":"warehouse"}],
-  "exclusions": {}
-}
-```
+G16 采用 clean-copy。终验 detail 文件含 kind、files、revision、receiver 和 verification 文件路径。files 为下列角色到实际独立文件的映射。收件类型由委托自动确定，受阻时收资料与恢复包。
 
-### 2. 中验与终验
-
-运行编号 run_id 全记录唯一，at 为带时区的 ISO 8601 实测时间，collector 为真实采集者。版本、环境与模式须匹配计划。中验写 counterexample，说明反例如何暴露错误。可只提交本次抽查的非空 runs 子集，移除尚未选中的中验行，保留计划和全量终验。已提交的中验行必须通过。每次扩批、修复、窗口结束均执行中验，多窗口保留每次输出与缺口，汇总进本批证据，需分开冻结时另建批次。终验使用不同的运行、观测文件和独立方法 independent_method，时间不得早于中验。
-
-- counts 是逐门固定的缺陷数量，必须有观测依据且均为整数 0。具体字段由脚本生成，含义和应构造的反例见[逐门规则](backend-refactor.md)。采集不到就保留缺项并报告阻断。
-- runs 每行包含 id、status、actual、evidence。行内 evidence 指向该断言的原始日志、读回或可复核记录。status 使用 PASS、FAIL、BLOCKED、PARTIAL、NOT_RUN、SKIPPED、STALE。缺行保留在分母，重复、多余、跳过、伪造 PASS 均无法封存。检查器独立比较 actual 和冻结预期。
-- 表顶层 evidence 指向独立采集端的 JSON 导出。必含 run_id、version、environment、counts、values。values 是用例 ID 到实测值的对象。阶段表有 mode、checkpoint、measurements、mapped_operations、reachable、rejected 时也须在导出中包含同名实测字段，在 G08、G09、G14 的终验导出中，额外提供 commands，每项含实际执行的 command 字符串和 exit_code、executed、failed、ignored 四个整数，与计划及终验表匹配。除此不加字段。不要从待验证的阶段卡反向生成观测。静态分析可用独立复核记录，标明局限。
-
-上述 G00 中验的原始核对记录可保存到 `evidence/review.log`，对应 runs 为 `[{"id":"Q1","status":"PASS","actual":"warehouse","evidence":"evidence/review.log"}]`。另将采集端的结果保存为 `evidence/g00-mid.json`，并将此路径填入顶层 evidence。
-
-```json
-{"run_id":"scope-mid-01","version":"requirements-r3","environment":"offline",
- "counts":{"conflicting_decisions":0},"values":{"Q1":"warehouse"}}
-```
-
-### 3. 各门追加校验
-
-| 门 | 计划、观测和阻断条件 |
+| 等级 | 最低实物清单 |
 |---|---|
-| G00–G01 | 对委托处置、权限冲突和基线漂移分别取证。以输入快照封存来源和受保护对象清单，将逐项差异写入 cases。 |
-| G02–G05 | G02 的 operations 将全集互斥分到 enable、retain、later、disable、pending。G02–G04 的 mapped_operations 必须恰为全集，G05–G06 恰为本批 enable 与 disable 的并集。 |
-| G06 | matrix 每行包含 cases 的六个字段加 gate 和 environment。指定 G08–G14 中的实际执行门，subject 覆盖全部启用操作，允许停用反例。指定门的 cases 必须原样包含该行的六个断言字段，环境一致。G06 自身 cases 验证用例设计，不能提前当作运行通过。 |
-| G07 | rejected 至少列出 missing、duplicate、wrong-version、empty-observation、wrong-value、extra-effect、out-of-order、early-stop 八种已实测拦截的反例。保留各自失败原因。 |
-| G08、G09、G14 | commands 为名称到原生命令的映射，至少有 tests。模板项目须含 cargo xtask verify。终验逐条登记 exit_code、executed、failed、ignored、log。执行数必须大于零，其他三个数字必须为零，日志必须存在。非测试命令按实际检查目标计数。 |
-| G08–G11 | G08 试点用 runtime，G09 选 runtime 或 simulation。G10 用 real-dependency，确无依赖时用 no-dependency 并在 exclusions.dependencies 给依据。G11 选 paired、replay 或 static。G10–G15 必须匹配 G09 候选指纹。 |
-| G12、G14、G15 | 在 cases.subject 覆盖每个启用操作，在终验 reachable 填实际可达 ID。重算计划、可达、有效通过、禁用的差集和交集。G12 选 consumer 或 equivalent-replay。 |
-| G13 | runtime 模式。limits 至少含 duration_seconds、samples 下限和 quality_metric 目标，填写 op、target、unit。可加具名指标。终验 measurements 逐项填同量纲实测值，原始窗口与分位数计算过程另附。 |
-| G14 | rehearsal 模式。冻结恢复时间 recovery_seconds 和数据损失 lost_units 上限并实测。pending、G09 模拟、G11 纯静态、G12 等效回放均阻断发布就绪。 |
-| G15 | live 模式。limits 预设 duration_seconds、samples、traffic_percent 下限，流量必须等于批准档位且不超过 100。checkpoint 预设中验同三项数值，样本和时长达到下限、流量匹配才可继续。多档逐档记录。authorization 指向授权快照 JSON，字段为 approved 布尔真、authority、reference、scope（project.json 的范围 ID）、version、environment、traffic_percent。必须另核对真实授权与截止条件。 |
-| G16 | clean-copy 模式。自动生成 recovered 索引，逐门核对状态和摘要。已受阻的每个门都须在本门 open_items 用对应门号登记恢复步骤。上游未通过时收齐记录仍返回整体未完成。 |
+| documents，至 G07 | documents |
+| runnable，G08–G13 | 上述及 source、dependencies、startup |
+| release，G14–G15 | 上述及 artifact、restore。制品须与 G09 摘要一致 |
 
-### 4. 收件、复验和恢复
+verification 含 hashes（各角色实物的 SHA-256）、revision、clean_copy 布尔真、checks。checks 按相同角色逐项记录 method、exit_code 为 0、observed 为正整数和 log 文件。按等级在干净环境实际复算资料、重建启动、核验候选与恢复流程。接收人与 collect 一致。报告输出 scope_complete、ready_for_release、rollout_observed，分别表达委托完成、候选就绪、真实发布观察。只在对应声明和 report 退出码均满足时接受。
 
-collect.json 必填 receiver、reproduce、next_action。blockers 有未解决项不得放行。open_items 各含 id、owner、impact、resume。deliveries 的键必须与本门全部交付物名称相符。每项提供 file 和 anchor，锚点为 UTF-8 文件中的独立定位标记，例如 `{"file":"evidence/scope.md","anchor":"[scope]"}`，同一行还须有实质内容。共享文件需不同锚点。逐项核对规范要求的业务字段，文件存在和锚点命中不能证明事实正确。
+```powershell
+python -B $gate report ./clean-copy --task full --policy $trustedPolicy --pin $trustedDigest
+if ($LASTEXITCODE -ne 0) { throw '任务未达标或归档失效' }
+```
 
-封存文件 `*.lock.json` 链接父摘要、阶段内容摘要和证据 SHA-256。失败时保留每次失败记录、原始输出、复现条件与复测对应关系，未封存的草稿修正后重试。暂停时保留原目录，先 report，再按 G16 收件。已封存的证据有误、计划或候选改变时保留旧目录，建立新版本，从最早失效门复核，重新封存上游仍有效的证据。不得删除锁、覆盖原始失败或手改摘要。完整目录与独立保存的成功摘要一起交接。
-
-工具不会执行计划内命令、连接生产、授予权限或自动识别任意语言的业务入口。它验证结构、数值、集合、文件和前后关联。人工或受信 CI 仍须负责采集真实性、独立性、样本完整性、授权真伪、阈值合理性及复核业务语义。摘要没有签名，能重写整份目录的人也可以重建记录，务必从目录外取得可信 pin。
+0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。原 1.3.0 记录请保留，用对应版本只读查阅。1.4.0 按新范围重新导入原始证据和复核结果，不自动补造新字段或新结论。

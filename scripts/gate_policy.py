@@ -1,9 +1,10 @@
-"""Fixed controls for the 1.3.0 backend refactoring workflow."""
+"""Fixed controls for the 1.4.0 backend refactoring workflow."""
 
+import json
 import re
 from pathlib import Path
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 GATES = tuple(f"G{i:02}" for i in range(17))
 PHASES = ("plan", "interim", "final", "collect")
 STATES = ("FAIL", "BLOCKED", "PARTIAL", "STALE", "SKIPPED", "NOT_RUN", "PASS")
@@ -27,6 +28,15 @@ def catalog():
 
 
 CARDS = catalog()
+ROLES = json.loads(GUIDE.with_name("deliverables.json").read_text(encoding="utf-8"))
+if set(ROLES) != {r for card in CARDS.values() for r in card["roles"]}:
+    raise ValueError("delivery schema and gate catalog disagree")
+TASKS = {"analysis": "G03", "plan": "G04", "contract": "G05", "tests": "G07",
+         "pilot": "G08", "batch": "G09", "dependencies": "G10", "compare": "G11",
+         "integration": "G12", "quality": "G13", "full": "G14", "rollout": "G15"}
+CONTROLS = ("missing", "duplicate", "wrong-version", "empty-observation",
+            "wrong-value", "extra-effect", "out-of-order", "early-stop")
+
 # Each observation must include these measured counts, in addition to case assertions.
 # All counts are nonnegative integers. The named defects must be absent.
 ZERO = {
@@ -70,15 +80,20 @@ DISPOSITIONS = ("enable", "retain", "later", "disable", "pending")
 def plan_template(gate):
     plan = dict(owner="", scope="", environment="", version="", inputs="", method="",
                 budget="", stop_action="", cases=[case_template()], exclusions={})
+    if gate in ("G08", "G09"):
+        plan["composition"] = dict.fromkeys(("source", "artifact", "configuration",
+                                             "dependencies", "instances", "flags"), "")
     if gate in LIMITS:
         plan["limits"] = {k: {"op": op or "", "target": None, "unit": ""}
                           for k, op in LIMITS[gate].items()}
     if gate in ENGINEERING:
         plan["commands"] = {"tests": ""}
+    if gate == "G09":
+        plan["affected"] = []
     if gate == "G02":
         plan["operations"] = {k: [] for k in DISPOSITIONS}
     if gate == "G06":
-        plan["matrix"] = [dict(case_template(), gate="G09", environment="")]
+        plan["matrix"] = [dict(case_template(), gate="G09")]
     if gate == "G15":
         plan["authorization"] = ""
         plan["checkpoint"] = dict(samples=None, duration_seconds=None, traffic_percent=None)
@@ -88,18 +103,21 @@ def plan_template(gate):
 
 
 def case_template():
-    return dict(id="", subject="", rule="", input="", op="eq", expected=None)
+    return dict(id="", subject="", rule="", input="", environment="", variant="", op="eq", expected=None)
 
 
 def draft(gate, phase, plan, previous):
     if phase == "collect":
         return dict(receiver="", reproduce="", next_action="", open_items=[], blockers=[],
-                    deliveries={r: {"file": "", "anchor": ""} for r in CARDS[gate]["roles"]})
+                    deliveries={r: {"file": f"evidence/{gate}-deliveries.json", "anchor": r}
+                                for r in CARDS[gate]["roles"]})
     counts = ZERO[gate][int(phase == "final")].split()
-    result = dict(run_id="", at="", collector="", evidence="", version=plan["version"],
+    result = dict(run_id="", at="", verified_at="", reuse=None, collector="", evidence="", version=plan["version"],
                   environment=plan["environment"], counts=dict.fromkeys(counts),
                   runs=[dict(id=c["id"], status="NOT_RUN", actual=None, evidence="")
                         for c in plan["cases"]])
+    if gate == "G15" or (phase == "final" and gate in ("G07", "G13", "G16")):
+        result["detail"] = ""
     if "mode" in plan:
         result["mode"] = plan["mode"]
     if phase == "interim":

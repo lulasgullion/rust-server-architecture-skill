@@ -10,7 +10,7 @@ from collections import Counter
 from pathlib import Path, PureWindowsPath
 
 from gate_policy import (
-    CARDS, COVERAGE, DISPOSITIONS, ENGINEERING, LIMITS, MODES, STATES, ZERO,
+    CARDS, COVERAGE, ROLES, DISPOSITIONS, ENGINEERING, LIMITS, MODES, STATES, ZERO,
     case_template, plan_template,
 )
 
@@ -123,16 +123,13 @@ class Evidence:
         self.root = root
         self.files = {}
 
-    def add(self, rel, anchor=None):
+    def add(self, rel):
         require(string(rel).startswith("evidence/"), "use evidence/<relative-file>")
+        if rel in self.files:
+            return self.root / rel
         path = safe_path(self.root, rel)
         raw = path.read_bytes()
         require(bool(raw.strip()), f"empty evidence: {rel}")
-        if anchor is not None:
-            line = string(anchor)
-            require(any(line in row and len(row.strip().lstrip("# ").strip()) > len(line)
-                        for row in raw.decode("utf-8-sig").splitlines()),
-                    f"missing anchor or empty deliverable: {rel} / {line}")
         self.files[rel] = hashlib.sha256(raw).hexdigest()
         return path
 
@@ -145,7 +142,7 @@ def validate_case(c, matrix=False):
                 "invalid execution gate")
         string(c["environment"])
     fields(c, keys)
-    texts(c, "id subject rule input")
+    texts(c, "id subject rule input environment variant")
     target = c["expected"]
     if isinstance(target, str):
         string(target)
@@ -179,16 +176,6 @@ def validate_plan(ctx, gate, plan, proof):
         for row in matrix:
             validate_case(row, True)
         ids([r["id"] for r in matrix], "matrix")
-        subjects = {r["subject"] for r in matrix}
-        require(ctx.enabled <= subjects <= ctx.enabled | set(ctx.groups["disable"]),
-                "matrix operations outside frozen scope or missing")
-    if "G08" <= gate <= "G14":
-        indexed = {c["id"]: c for c in cases}
-        for row in ctx.matrix:
-            if row["gate"] == gate:
-                original = {k: row[k] for k in case_template()}
-                require(encode(indexed.get(row["id"])) == encode(original)
-                        and plan["environment"] == row["environment"], f"changed frozen case {row['id']}")
     if gate in COVERAGE:
         require(ctx.enabled <= {c["subject"] for c in cases}, "untested enabled operations")
     if gate in ENGINEERING:
@@ -280,15 +267,21 @@ def validate_final(ctx, gate, plan, record, proof):
     if gate in LIMITS:
         measured = record["measurements"]
         fields(measured, plan["limits"])
+        shortfalls = []
         for name, limit in plan["limits"].items():
             actual = measured[name]
-            passed(compare(actual, limit["op"], limit["target"]), f"missed threshold {name}")
+            ok = compare(actual, limit["op"], limit["target"])
+            if not ok and name in ("duration_seconds", "samples"):
+                shortfalls.append(name)
+            else:
+                passed(ok, f"missed threshold {name}")
             if name in LIMITS[gate] and name != "quality_metric":
                 require(actual >= 0, f"invalid measurement {name}")
             if name == "samples":
                 require(count(actual, 1), "invalid sample count")
             if name == "traffic_percent":
                 require(actual == limit["target"], "unauthorized traffic")
+        require(not shortfalls, f"PARTIAL missed threshold {shortfalls}")
     if gate in ENGINEERING:
         fields(record["commands"], plan["commands"])
         for key, cmd in record["commands"].items():
@@ -359,7 +352,7 @@ def validate_observation(ctx, gate, phase, plan, record, interim, proof, stats):
     require(encode(observation) == encode(measured), "STALE observation export mismatch")
 
 
-def validate_receipt(gate, receipt, proof):
+def validate_receipt(gate, receipt, proof, ctx=None):
     texts(receipt, "receiver reproduce next_action")
     require(receipt["blockers"] == [], "unresolved blockers")
     require(type(receipt["open_items"]) is list, "invalid open items")
@@ -368,10 +361,27 @@ def validate_receipt(gate, receipt, proof):
         texts(item, "id owner impact resume")
     ids([i["id"] for i in receipt["open_items"]], "open items")
     fields(receipt["deliveries"], CARDS[gate]["roles"])
-    seen = set()
+    documents = {}
     for role, entry in receipt["deliveries"].items():
         fields(entry, ("file", "anchor"))
-        proof.add(entry["file"], entry["anchor"])
-        key = (proof.files[entry["file"]], entry["anchor"].strip())
-        require(key not in seen, f"repeated receipt: {role}")
-        seen.add(key)
+        rel = string(entry["file"])
+        require(entry["anchor"] == role, "wrong role anchor")
+        if rel not in documents:
+            documents[rel] = read(proof.add(rel))
+        item = documents[rel][role]
+        fields(item, "gate scope version cases source content".split())
+        require(item["gate"] == gate, "wrong delivery gate")
+        linked = ids(item["cases"], "receipt cases")
+        require(linked, "unlinked delivery")
+        if ctx is not None:
+            plan = ctx.plans[gate]
+            require(item["scope"] == ctx.project["scope"] and item["version"] == plan["version"],
+                    "STALE delivery scope or version")
+            equal_sets({c["id"] for c in plan["cases"]}, linked, "unknown case reference")
+        require(item["source"] != rel, "self-referencing delivery")
+        proof.add(item["source"])
+        content = item["content"]
+        fields(content, ROLES[role]["fields"].split())
+        for key, description in content.items():
+            require(len(string(description).strip()) >= 2, f"{role}.{key} missing content")
+        require(len(set(content.values())) > 1, f"repeated placeholder in {role}")

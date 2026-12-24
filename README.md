@@ -1,6 +1,6 @@
 # rust-server-architecture
 
-**1.3.0** 支持任意技术栈的存量后端重构、迁移和阶段验收，也保留独立 Rust API 的开发与评审能力。随包提供 Cargo workspace、可运行的 Axum 示例、接口约定和架构检查器。生成的项目拥有自己的源码、文档、锁文件和检查器，可以独立构建、提交和运行 CI。
+**1.4.0** 支持任意技术栈的存量后端重构、迁移和阶段验收，也保留独立 Rust API 的开发与评审能力。随包提供 Cargo workspace、可运行的 Axum 示例、接口约定和架构检查器。生成的项目拥有自己的源码、文档、锁文件和检查器，可以独立构建、提交和运行 CI。
 
 ## 安装与调用
 
@@ -20,24 +20,33 @@ git clone $repoUrl $skillPath
 
 ## 重构已有后端
 
-在业务仓库打开 Codex，说明本次允许的范围与交付终点。例如：
+打开目标仓库后只需说一句。
 
-> 使用 $rust-server-architecture 分析这个消息消费服务，从实际注册和调用方还原入口、状态与副作用，做分批替换方案。只到 G04，按 G16 回收，不改业务代码，不发布。
+> 使用 $rust-server-architecture 重构当前项目。
 
-> 使用 $rust-server-architecture 继续当前批次，先复核上次记录。按真实协议、依赖、消费方和项目原生工具做验证，做到 G14 就绪演练，列出阻断项和恢复方式。
+默认先识别实际技术栈、入口、依赖和责任边界，按 G00–G14 做完整重构和就绪评估，最后 G16 回收。每门都要封存计划、中验、终验、收件。G15 仅适用于明确授权的实际发布。本次只要分析、方案、契约或试点时，直接说出较小目标即可。暂停和失败会保留原计划分母与恢复条件。
 
-按[17 阶段执行规范](references/backend-refactor.md)选择委托终点。每门都有计划、实施、中验、终验、必交物和失败处置。G00–G15 依范围推进，G16 负责每次停止后的回收。全流程共 75 项交付物，允许多人共用带不同定位标记的文件。G14 就绪与 G15 实际发布分开授权。
+适用于同栈重构、跨语言替换、同步接口、消息、批处理、调度、数据管道及混合服务。各项目使用自己的构建和验收工具。只有使用本仓库 Rust 模板的工程才强制 Cargo 门禁。
 
-通用检查器只需 Python 3.10+。以下示例沿用安装步骤中的 `$skillPath`。
+### 自动化检查
+
+需要 Python 3.10+ 标准库。在业务目录中，Skill 负责调用检查器。以下是维护人员独立复验用的 PowerShell 例子。
 
 ```powershell
 $gate = Join-Path $skillPath 'scripts/refactor.py'
+python -B $gate start ./review-v1
 python -B $gate catalog
-python -B $gate init ./reviews/worker-v1 --through G04 --scope worker-v1 --source 'Python MQ' --target 'Go worker'
-python -B $gate report ./reviews/worker-v1
+python -B $gate report ./review-v1
 ```
 
-新记录尚未验收，首次 report 预期退出 1。按[逐步操作与 JSON 示例](references/refactor-cli.md)填写并依次封存 plan、interim、final、collect。最后用 report 的退出码和独立保存的摘要验收。工具检查证据与断言，不执行部署，也不替代目标项目原生测试。采用本 Rust 模板重构时加 `--rust-workspace`。在 Skill 仓库根目录运行 `python -B -m unittest discover -s tests -v` 回归检查器，测试数据均为隔离夹具。
+启动生成记录目录和独立的 `review-v1.policy` 目录，默认任务 full。首次 report 尚未收件，预期退出 1。部署流水线须从受控来源提供 `--policy` 和预期任务，禁止从待验材料反推。初始计划、环境指标、验证结果和交付证据须来自该项目。不得将记录和规则文件打包后一起当成可信输入。涉及敏感材料时使用授权位置的脱敏快照。
+
+- [17 阶段规范](references/backend-refactor.md)规定各门如何规划、验证、处理异常和回收。
+- [操作手册](references/refactor-cli.md)说明受控输入、按阶段执行、报告格式和旧记录迁移。
+- [75 项收件字段](references/deliverables.json)由检查器直接加载。
+- 在 Skill 仓库执行 `python -B -m unittest discover -s tests -v` 检查通用门禁，另在模板及新建工程运行 `cargo xtask verify`。测试夹具使用合成数据，禁止用于验收。
+
+1.4.0 改变了记录格式。原有业务工程无需覆盖。保留 1.3.0 的项目与证据目录，新建范围版本重算。检查器能验证内容结构、引用、实测数据和受控计划的一致性，采集来源与授权仍需由项目方或受控 CI 保证。
 
 ## 从零运行 Rust 服务
 

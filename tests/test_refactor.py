@@ -1,6 +1,7 @@
 """Synthetic gate records. Never use these as project acceptance evidence."""
 
 import datetime as dt
+import hashlib
 import json
 import shutil
 import subprocess
@@ -12,83 +13,209 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from gate_checks import Evidence, read, validate_receipt
-from gate_policy import CARDS, COVERAGE, ENGINEERING, GATES, LIMITS, PHASES, ZERO
-from refactor import Audit, initialize, route
+from gate_checks import Evidence, digest, read, validate_receipt
+from gate_contracts import PACKAGES, UNITS
+from gate_policy import CARDS, CONTROLS, COVERAGE, ENGINEERING, GATES, LIMITS, PHASES, ROLES, ZERO
+from refactor import Audit, authority, initialize, route
+
+OP = "reserve.event.v2"
+DISABLED = "delete.v1"
+CASES = [
+    dict(id="C1", subject=OP, input="event-22", rule="stock", environment="worker-a",
+         variant="normal", op="eq", expected=7),
+    dict(id="C2", subject=DISABLED, input="event-18", rule="removed", environment="worker-b",
+         variant="anonymous", op="eq", expected={"rejected": True, "effects": []}),
+    dict(id="C3", subject=OP, input="event-22", rule="stock", environment="worker-b",
+         variant="normal", op="eq", expected=7),
+]
 
 
 def save(path, obj):
     path.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
 
 
+def iso(seconds):
+    return (dt.datetime(2020, 1, 1, tzinfo=dt.timezone.utc) + dt.timedelta(seconds=seconds)).isoformat()
+
+
+def content_hash(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def prepare_plan(root, gate, obj):
+    policy = authority(root)
+    for k, v in obj.items():
+        if v == "":
+            obj[k] = "fixture-" + k
+    obj["inputs"] = f"evidence/{gate}-input.txt"
+    (root / obj["inputs"]).write_text(f"{gate} event-22")
+    obj["cases"] = CASES[:1]
+    if gate == "G02":
+        obj["operations"].update(enable=[OP], disable=[DISABLED])
+        save(policy / "G02.json", dict(sources={"dispatcher": [OP, DISABLED]}, operations=obj["operations"]))
+    if gate == "G04":
+        spec = read(policy / "G04.json")
+        graph = dict(components={"core": [], "task": ["core"]}, changed=["core"],
+                     operations={OP: ["task"], DISABLED: ["core"]})
+        spec.update(graph=graph, comparison={OP: "paired", DISABLED: "replay"},
+                    dependencies=["store"], requirements=[
+                        {k: c[k] for k in ("subject", "rule", "environment", "variant")} for c in CASES])
+        for commands in spec["commands"].values():
+            commands["tests"] = "go test ./..."
+        for metrics in spec["limits"].values():
+            for key, m in metrics.items():
+                m.update(op=m["op"] or "<=", unit=UNITS.get(key, "ms"), target=10)
+        save(policy / "G04.json", spec)
+    if gate == "G06":
+        obj["matrix"] = [dict(c, gate="G09") for c in CASES]
+    if gate == "G09":
+        obj["affected"] = [OP, DISABLED]
+    if gate in ("G08", "G09"):
+        obj["composition"] = {k: content_hash(k + gate) for k in obj["composition"]}
+        obj["version"] = digest(obj["composition"])
+        save(policy / (gate + ".json"), obj["composition"])
+    if "G10" <= gate <= "G15":
+        obj["version"] = digest(read(policy / "G09.json"))
+    if gate in ("G09", "G11", "G12", "G14"):
+        obj["cases"] = CASES
+    if gate in ENGINEERING:
+        obj["commands"] = read(policy / "G04.json")["commands"][gate]
+    if gate in LIMITS:
+        obj["limits"] = read(policy / "G04.json")["limits"][gate]
+    if gate == "G15":
+        obj["checkpoint"] = dict.fromkeys(obj["checkpoint"], 5)
+        obj["authorization"] = "evidence/auth.json"
+        approval = dict(approved=True, authority="fixture-owner", reference="ticket",
+                        scope=obj["scope"], version=obj["version"],
+                        environment=obj["environment"], traffic_percent=10)
+        save(root / obj["authorization"], approval)
+        save(policy / "G15.json", dict(approval=approval, starts=iso(0), expires=iso(5000),
+                                     bands=[obj["checkpoint"], dict.fromkeys(obj["checkpoint"], 10)]))
+
+
+def receipt(root, gate, obj):
+    obj.update(receiver="operator", reproduce="compare clean copy", next_action="read resume")
+    if gate == "G16":
+        obj["open_items"] = [dict(id=g, owner="fixture", impact="blocked", resume="check inputs")
+                             for g, row in read(root / gate / "final.json")["recovered"].items()
+                             if row["status"] not in ("PASS", "OUT_OF_SCOPE")]
+    plan = read(root / gate / "plan.json")
+    report = f"evidence/{gate}-deliveries.json"
+    entries = {}
+    for role in obj["deliveries"]:
+        obj["deliveries"][role] = {"file": report, "anchor": role}
+        entries[role] = dict(gate=gate, scope=plan["scope"], version=plan["version"],
+                             cases=[c["id"] for c in plan["cases"]], source=plan["inputs"],
+                             content={k: f"{role} fixture {k}" for k in ROLES[role]["fields"].split()})
+    save(root / report, entries)
+
+
+def detail(root, gate, phase, obj, log):
+    if gate == "G07":
+        log = "evidence/G07-controls.json"
+        save(root / log, {k: dict(input_sha256=content_hash("G07 event-22"),
+                                  reason="accepted" if k == "positive" else k)
+                          for k in (*CONTROLS, "positive")})
+        return {k: dict(input="evidence/G07-input.txt", log=log, expected=v, actual=v)
+                for k, v in [(x, x) for x in CONTROLS] + [("positive", "accepted")]}
+    if gate == "G13":
+        return dict(complete=True, stop="completed", target_source="service goal",
+                    units={k: UNITS.get(k, "ms") for k in obj["measurements"]},
+                    windows=[dict(start=iso(t), end=iso(t+5), samples=5, metrics={"quality_metric": 10})
+                             for t in (1300, 1305)])
+    if gate == "G15":
+        rows = [dict(start=iso(t), end=iso(t+n), eligible=100, served=n, decision="continue",
+                     version=obj["version"], breaches=[]) for t, n in [(1500, 5), (1510, 10)]]
+        return dict(bands=rows[:1] if phase == "interim" else rows)
+    pending = any(r["status"] not in ("PASS", "OUT_OF_SCOPE") for r in obj["recovered"].values())
+    kind = "documents" if pending else read(root / "project.json")["package"]
+    files = {name: "evidence/package-" + name for name in PACKAGES[kind]}
+    result = dict(kind=kind, files=files, revision="build-1", receiver="operator",
+                  verification="evidence/replica.json")
+    hashes = {}
+    for name, rel in files.items():
+        (root / rel).write_bytes((name + "G09").encode())
+        hashes[name] = content_hash(name + "G09")
+    save(root / result["verification"], dict(
+        hashes=hashes, clean_copy=True, revision="build-1",
+        checks={k: dict(method="native verification", exit_code=0, observed=1, log=log) for k in files}))
+    return result
+
+
+def observation(root, gate, phase, obj):
+    final = phase == "final"
+    log = f"evidence/{gate}-{phase}.txt"
+    when = iso(int(gate[1:])*100 + (40 if final else 5))
+    obj.update(run_id=f"{gate}-{phase}", collector="fixture-runner", at=when, verified_at=when)
+    obj["counts"] = dict.fromkeys(obj["counts"], 0)
+    plan = read(root / gate / "plan.json")
+    emitted = {}
+    sources = {}
+    source_path = f"evidence/{gate}-{phase}-source.json"
+    if not final:
+        obj["runs"] = obj["runs"][:1]
+    for row, case in zip(obj["runs"], plan["cases"]):
+        row.update(status="PASS", actual=case["expected"], evidence=log)
+        raw = dict(run_id=obj["run_id"], version=obj["version"], actual=row["actual"],
+                   environment=case["environment"], variant=case["variant"])
+        if gate == "G10":
+            raw.update(mode=plan["mode"], instances={
+                "store": dict(id="store-1", version="v2", receipt=source_path)})
+            sources[case["id"]] = {"store": dict(id="store-1", version="v2", run_id=obj["run_id"],
+                                                  mode=plan["mode"])}
+        if gate == "G11":
+            raw.update(level=plan["mode"], source=source_path, reference=row["actual"])
+            sources[case["id"]] = dict(input=case["input"], level=plan["mode"], value=row["actual"])
+        if gate == "G12":
+            raw.update(consumer="client-v2", journey=case["id"], terminal=True,
+                       readback=source_path, forbidden_effects=[])
+            sources[case["id"]] = dict(journey=case["id"], run_id=obj["run_id"], state="completed",
+                                       value=row["actual"], forbidden_effects=[])
+        emitted[case["id"]] = raw
+    if sources:
+        save(root / source_path, sources)
+    save(root / log, emitted)
+    if not final:
+        if gate == "G15":
+            obj["checkpoint"] = dict.fromkeys(obj["checkpoint"], 5)
+        obj["counterexample"] = "wrong stock"
+    else:
+        obj["independent_method"] = "read ledger"
+        if gate in LIMITS:
+            obj["measurements"] = dict.fromkeys(obj["measurements"], 10)
+        if gate in ENGINEERING:
+            native = f"evidence/{gate}-native.json"
+            obj["commands"]["tests"].update(exit_code=0, executed=1, failed=0, ignored=0, log=native)
+            save(root / native, dict(command="go test ./...", exit_code=0, run_id=obj["run_id"],
+                                    version=obj["version"], results={"integration": "PASS"}))
+        if gate in COVERAGE:
+            obj["reachable"] = [OP]
+        if "G02" <= gate <= "G06":
+            obj["mapped_operations"] = [OP, DISABLED]
+        if gate == "G07":
+            obj["rejected"] = list(CONTROLS)
+    if "detail" in obj:
+        obj["detail"] = f"evidence/{gate}-{phase}-detail.json"
+        save(root / obj["detail"], detail(root, gate, phase, obj, log))
+    obj["evidence"] = f"evidence/{gate}-{phase}.json"
+    measured = {key: obj[key] for key in ("run_id", "environment", "version", "counts", "mode",
+                "measurements", "checkpoint", "mapped_operations", "reachable", "rejected") if key in obj}
+    measured["values"] = {k: v["actual"] for k, v in emitted.items()}
+    if gate in ENGINEERING and final:
+        measured["commands"] = {"tests": dict(command="go test ./...", exit_code=0,
+                                               executed=1, failed=0, ignored=0)}
+    save(root / obj["evidence"], measured)
+
+
 def fill(root, gate, phase):
     path = root / gate / (phase + ".json")
     obj = read(path)
-    op = "reserve.event.v2"
     if phase == "plan":
-        for k, v in obj.items():
-            if v == "":
-                obj[k] = "fixture-" + k
-        obj["inputs"] = f"evidence/{gate}-input.txt"
-        (root / obj["inputs"]).write_text(f"{gate} event-22")
-        obj["cases"][0].update(id="C1", subject=op, input="event-22", rule="stock after hold", expected=7)
-        if gate == "G02":
-            obj["operations"].update(enable=[op], disable=["delete.v1"])
-        if gate == "G06":
-            obj["matrix"] = [dict(obj["cases"][0], gate="G09", environment=obj["environment"])]
-        if gate in ENGINEERING:
-            obj["commands"]["tests"] = "go test ./..."
-        if gate in LIMITS:
-            for k, limit in obj["limits"].items():
-                limit.update(op=limit["op"] or "<=", unit=k, target=10)
-        if gate == "G15":
-            obj["checkpoint"] = dict.fromkeys(obj["checkpoint"], 5)
-            obj["authorization"] = "evidence/auth.json"
-            save(root / obj["authorization"], dict(approved=True, authority="fixture-owner", reference="ticket",
-                 scope="scope-v1", version=obj["version"], environment=obj["environment"], traffic_percent=10))
+        prepare_plan(root, gate, obj)
     elif phase == "collect":
-        obj.update(receiver="operator", reproduce="compare clean copy", next_action="read resume")
-        if gate == "G16":
-            obj["open_items"] = [dict(id=g, owner="fixture", impact="blocked", resume="check inputs")
-                                 for g, row in read(root / gate / "final.json")["recovered"].items()
-                                 if row["status"] not in ("PASS", "OUT_OF_SCOPE")]
-        report = f"evidence/{gate}.txt"
-        (root / report).write_text("".join(f"[{r}] reviewed for {op}\n" for r in CARDS[gate]["roles"]))
-        for role in obj["deliveries"]:
-            obj["deliveries"][role] = {"file": report, "anchor": f"[{role}]"}
+        receipt(root, gate, obj)
     else:
-        evidence = f"evidence/{gate}-{phase}.txt"
-        (root / evidence).write_text(f"{op} {gate} {phase} stock=7\n")
-        obj.update(run_id=f"{gate}-{phase}", collector="fixture-runner", evidence=evidence,
-                   at=dt.datetime.now(dt.timezone.utc).isoformat())
-        obj["counts"] = dict.fromkeys(obj["counts"], 0)
-        obj["runs"][0].update(status="PASS", actual=7, evidence=evidence)
-        if phase == "interim":
-            if gate == "G15":
-                obj["checkpoint"] = dict.fromkeys(obj["checkpoint"], 5)
-            obj["counterexample"] = "wrong stock"
-            obj["runs"] = obj["runs"][:1]
-        else:
-            obj["independent_method"] = "read ledger"
-            if gate in LIMITS:
-                obj["measurements"] = dict.fromkeys(obj["measurements"], 10)
-            if gate in ENGINEERING:
-                obj["commands"]["tests"].update(exit_code=0, executed=1, failed=0, ignored=0, log=evidence)
-            if gate in COVERAGE:
-                obj["reachable"] = [op]
-            if "G02" <= gate <= "G06":
-                obj["mapped_operations"] = [op, "delete.v1"]
-            if gate == "G07":
-                obj["rejected"] = ["missing", "duplicate", "wrong-version", "empty-observation",
-                                   "wrong-value", "extra-effect", "out-of-order", "early-stop"]
-        obj["evidence"] = f"evidence/{gate}-{phase}.json"
-        measured = {key: obj[key] for key in ("run_id", "environment", "version", "counts", "mode",
-                    "measurements", "checkpoint", "mapped_operations", "reachable", "rejected") if key in obj}
-        measured["values"] = {"C1": 7}
-        if gate in ENGINEERING and phase == "final":
-            measured["commands"] = {"tests": dict(command="go test ./...", exit_code=0,
-                                                   executed=1, failed=0, ignored=0)}
-        save(root / obj["evidence"], measured)
+        observation(root, gate, phase, obj)
     save(path, obj)
 
 
@@ -120,13 +247,112 @@ class Workflow(unittest.TestCase):
         finally:
             path.write_bytes(saved)
 
+    def edited_file(self, gate, phase, rel, change, message):
+        path = self.root / rel
+        before = path.read_bytes()
+        try:
+            data = read(path)
+            change(data)
+            save(path, data)
+            with self.assertRaisesRegex(ValueError, message):
+                Audit(self.root).run((gate, phase))
+        finally:
+            path.write_bytes(before)
+
+    def test_f02_final_regression_is_derived(self):
+        self.mutate("G14", "plan", lambda p: p["cases"].pop(), "missing regression")
+        self.mutate("G14", "plan", lambda p: p["cases"][0].update(expected=8), "frozen case")
+        self.mutate("G09", "plan", lambda p: p["cases"][0].update(id="new"), "frozen case")
+
+    def test_f03_field_deletion_and_marker_only(self):
+        from unittest.mock import patch
+        from gate_checks import validate_receipt
+        for gate in GATES:
+            receipt_data = read(self.root / gate / "collect.json")
+            content = read(self.root / f"evidence/{gate}-deliveries.json")
+            proof = Evidence(self.root)
+            with patch("gate_checks.read", return_value=content):
+                for role, item in content.items():
+                    for key in list(item["content"]):
+                        with self.subTest(role=role, key=key):
+                            value = item["content"].pop(key)
+                            with self.assertRaisesRegex(ValueError, key):
+                                validate_receipt(gate, receipt_data, proof)
+                            item["content"][key] = value
+                    original = item["content"]
+                    item["content"] = dict.fromkeys(original, "x")
+                    with self.assertRaisesRegex(ValueError, "missing content"):
+                        validate_receipt(gate, receipt_data, proof)
+                    item["content"] = original
+        self.edited_file("G00", "collect", "evidence/G00-deliveries.json",
+                         lambda d: d["scope"].update(cases=["absent"]), "reference")
+
+    def test_f04_observations_not_just_claims(self):
+        self.edited_file("G07", "final", "evidence/G07-controls.json",
+                         lambda d: d["duplicate"].update(reason="missing"), "counterexample")
+        self.edited_file("G08", "final", "evidence/G08-native.json",
+                         lambda d: d.update(results={}), "native observations")
+        self.edited_file("G10", "final", "evidence/G10-final.txt",
+                         lambda d: d["C1"].update(mode="simulation"), "dependency mode")
+        self.edited_file("G12", "final", "evidence/G12-final-source.json",
+                         lambda d: d["C1"].update(state="accepted"), "terminal readback")
+
+    def test_f05_original_limits_and_partial_window(self):
+        self.mutate("G13", "plan", lambda p: p["limits"]["duration_seconds"].update(target=1),
+                    "committed limits")
+        self.edited_file("G13", "final", "evidence/G13-final-detail.json",
+                         lambda d: d.update(complete=False), "PARTIAL")
+        self.edited_file("G13", "final", "evidence/G13-final-detail.json",
+                         lambda d: d["windows"][1].update(start=iso(1306)), "discontinuous")
+        self.edited_file("G13", "final", "evidence/G13-final-detail.json",
+                         lambda d: d["windows"][1].update(samples=4), "window totals")
+
+    def test_f07_disabled_probes_and_f08_multiple_environments(self):
+        self.mutate("G06", "plan", lambda p: p["matrix"].pop(1), "missing")
+        self.mutate("G06", "plan", lambda p: p["matrix"][1].update(expected=True), "disabled probe")
+        self.mutate("G06", "plan", lambda p: p["matrix"][2].update(environment="worker-a"),
+                    "duplicate execution")
+        self.mutate("G09", "plan", lambda p: p["cases"].pop(), "missing regression")
+        self.assertEqual(Audit(self.root).run()["gates"]["G09"]["final"]["passed"], 3)
+
+    def test_f09_temporal_order_and_f10_level(self):
+        self.mutate("G05", "interim", lambda r: r.update(at=iso(1)), "out-of-order")
+        self.mutate("G11", "plan", lambda p: p.update(mode="replay"), "level too low")
+        self.edited_file("G11", "final", "evidence/G11-final-source.json",
+                         lambda d: d["C1"].update(value=4), "independent reference")
+
+    def test_f11_rollout_bands(self):
+        self.edited_file("G15", "final", "evidence/G15-final-detail.json",
+                         lambda d: d["bands"].pop(), "incomplete rollout")
+        self.edited_file("G15", "final", "evidence/G15-final-detail.json",
+                         lambda d: d["bands"][1].update(eligible=200), "outside policy")
+        self.edited_file("G15", "final", "evidence/G15-final-detail.json",
+                         lambda d: d["bands"][1].update(end=iso(1510)), "overlapping")
+
+    def test_f12_graph_and_f13_composition(self):
+        from gate_contracts import scope_graph
+        graph = dict(components={"base": [], "shared": ["base"], "service": ["shared"]},
+                     changed=["base"], operations={"remote": ["service"]})
+        self.assertEqual(scope_graph({"retain": ["remote"]}, graph), {"remote"})
+        graph["operations"].clear()
+        with self.assertRaises(ValueError):
+            scope_graph({"retain": ["remote"]}, graph)
+        self.mutate("G09", "plan", lambda p: p["affected"].pop(), "affected operations")
+        self.mutate("G09", "plan", lambda p: p["composition"].update(flags="1"*64), "fingerprint")
+
+    def test_f14_delivery_grade(self):
+        self.edited_file("G16", "final", "evidence/G16-final-detail.json",
+                         lambda d: d.update(kind="documents"), "delivery grade")
+        self.edited_file("G16", "final", "evidence/replica.json",
+                         lambda d: d.update(clean_copy=False), "clean copy")
+
     def test_full_workflow_and_inventory(self):
         report = Audit(self.root).run()
         self.assertTrue(report["complete"], report)
         self.assertEqual(len(report["gates"]), 17)
         self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 75)
         self.assertEqual(report["highest"], "G15")
-        self.assertEqual(report["gates"]["G12"]["final"]["passed"], 1)
+        self.assertEqual(report["gates"]["G12"]["final"]["passed"], 3)
         self.assertEqual(report["gates"]["G16"]["status"], "PASS")
 
     def test_every_gate_rejects_defects_and_missing_receipt(self):
@@ -217,7 +443,8 @@ class Workflow(unittest.TestCase):
             pin = Audit(self.root).run()["digest"]
             for expected, code in ((pin, 0), ("tampered", 1)):
                 result = subprocess.run([sys.executable, "-B", str(SCRIPTS / "refactor.py"),
-                                         "report", str(dest), "--pin", expected], capture_output=True)
+                                         "report", str(dest), "--task", "rollout",
+                                         "--policy", str(authority(self.root)), "--pin", expected], capture_output=True)
                 self.assertEqual(result.returncode, code, result.stderr)
                 self.assertEqual(json.loads(result.stdout)["complete"], code == 0)
 
@@ -226,8 +453,72 @@ class ShortRun(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
-        self.root = Path(work.name)
+        self.root = Path(work.name) / "record"
         initialize(self.root, "G03", "scope-v1", "Node HTTP", "C# RPC")
+
+    def test_f01_default_invocation_and_caller_scope(self):
+        cli = [sys.executable, "-B", str(SCRIPTS / "refactor.py")]
+        full = self.root.parent / "full"
+        result = subprocess.run(cli + ["start", str(full)], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["route"], list(route("G14")))
+        complete(self.root, route("G03"))
+        wrong = subprocess.run(cli + ["report", str(self.root)], capture_output=True)
+        self.assertNotEqual(wrong.returncode, 0)
+        self.assertIn(b"endpoint mismatch", wrong.stderr)
+        proper = subprocess.run(cli + ["report", str(self.root), "--task", "analysis"], capture_output=True)
+        self.assertEqual(proper.returncode, 0)
+        self.assertFalse(json.loads(proper.stdout)["ready_for_release"])
+        with self.assertRaisesRegex(ValueError, "outside"):
+            Audit(self.root, self.root / "evidence")
+
+    def test_f06_failure_snapshot_changes(self):
+        for phase in PHASES[:3]:
+            fill(self.root, "G00", phase)
+            if phase != "final":
+                Audit(self.root).run(("G00", phase))
+        path = self.root / "G00/final.json"
+        obj = read(path)
+        obj["runs"][0].update(actual=9, status="FAIL")
+        save(path, obj)
+        complete(self.root, ["G16"])
+        before = Audit(self.root).run()
+        self.assertFalse(before["complete"])
+        self.assertEqual(before["gates"]["G16"]["status"], "PASS")
+        for file in (path, self.root / "evidence/G00-final.txt"):
+            original = file.read_bytes()
+            file.write_bytes(original + b" ")
+            after = Audit(self.root).run()
+            self.assertNotEqual(before["digest"], after["digest"])
+            self.assertEqual(after["gates"]["G16"]["status"], "STALE")
+            file.write_bytes(original)
+        obj["runs"][0].update(actual=999)
+        save(path, obj)
+        self.assertNotEqual(before["digest"], Audit(self.root).run()["digest"])
+
+    def test_standalone_project_inference_and_templates(self):
+        from refactor import discover
+        project = self.root.parent / "other"
+        project.mkdir()
+        (project / "go.mod").write_text("module sample")
+        (project / "pyproject.toml").write_text("[project]")
+        source, baseline, rust = discover(project)
+        self.assertEqual(source, "Go+Python")
+        self.assertFalse(rust)
+        (project / "go.mod").write_text("module changed")
+        self.assertNotEqual(discover(project)[1], baseline)
+        fill(self.root, "G00", "plan")
+        Audit(self.root).run(("G00", "plan"))
+        template = read(self.root / "G00/deliveries.template.json")
+        self.assertEqual(set(template), set(CARDS["G00"]["roles"]))
+        self.assertFalse(Audit(self.root).run()["complete"])
+
+    def test_external_mandate_cannot_be_replaced_inside_record(self):
+        project = read(self.root / "project.json")
+        project["scope"] = "alternative"
+        save(self.root / "project.json", project)
+        with self.assertRaisesRegex(ValueError, "mandate"):
+            Audit(self.root)
 
     def test_early_stop(self):
         complete(self.root, route("G03"))
@@ -254,6 +545,10 @@ class ShortRun(unittest.TestCase):
                 save(path, plan)
             if phase != "final":
                 Audit(self.root).run(("G00", phase))
+        final = self.root / "G00/final.json"
+        record = read(final)
+        record["runs"].pop()
+        save(final, record)
         stats = Audit(self.root).run()["gates"]["G00"]["final"]
         self.assertEqual(stats["required"], 2)
         self.assertEqual(stats["passed"], 1)
@@ -268,7 +563,8 @@ class ShortRun(unittest.TestCase):
                 obj[key] = "fixture"
         obj["inputs"] = "evidence/input.txt"
         (self.root / obj["inputs"]).write_text("cargo metadata")
-        obj["cases"][0].update(id="sku", subject="POST", rule="reject", input="abc", expected=400)
+        obj["cases"][0].update(id="sku", subject="POST", rule="reject", input="abc", expected=400,
+                               environment="runtime", variant="invalid")
         ctx = Audit(self.root)
         ctx.project["rust_workspace"] = True
         ctx.plans["G06"] = dict(matrix=[])
@@ -279,7 +575,7 @@ class ShortRun(unittest.TestCase):
         validate_plan(ctx, "G08", obj, Evidence(self.root))
 
     def test_invalid_input(self):
-        with self.assertRaisesRegex(ValueError, "empty"):
+        with self.assertRaisesRegex(ValueError, "scope|empty"):
             initialize(self.root, "G00", "scope", "Ruby", "PHP")
         for raw in ('{"v": 1, "v": 2}', '{"bad": NaN}', '[]', '{'):
             (self.root / "project.json").write_text(raw)

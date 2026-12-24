@@ -1,0 +1,302 @@
+{
+  "scope": {
+    "fields": "requirements disposition allowed target exclusions",
+    "requirement": "需求 ID、当前处置、允许范围、终点、非目标"
+  },
+  "decisions": {
+    "fields": "decision source revision supersedes impact",
+    "requirement": "决定 ID、来源、版本、替代关系、未决影响"
+  },
+  "authority-map": {
+    "fields": "resource action operator forbidden expiry revocation",
+    "requirement": "资源、动作、执行方、禁令、到期与撤回"
+  },
+  "baseline": {
+    "fields": "revision changes artifact parameters observed_at",
+    "requirement": "提交、工作树差异、实际制品、运行参数、对照时间"
+  },
+  "protected-manifest": {
+    "fields": "paths before after allowed_diff reviewer",
+    "requirement": "保护路径、前后摘要、允许差异、复核人"
+  },
+  "reproduce": {
+    "fields": "environment toolchain rebuild probe output",
+    "requirement": "环境、工具链、重建及最短探针命令、复验输出"
+  },
+  "sample-index": {
+    "fields": "source redaction coverage fingerprint gaps",
+    "requirement": "来源、脱敏规则、覆盖类别、内容摘要、缺口"
+  },
+  "operations": {
+    "fields": "unit protocol version operation flag owner",
+    "requirement": "部署单元、协议、版本、操作 ID、开关和唯一归属"
+  },
+  "callers": {
+    "fields": "consumer version evidence transfer",
+    "requirement": "调用方版本、真实调用证据、责任转移或退出"
+  },
+  "discovery-diff": {
+    "fields": "sources differences aliases jobs blindspots",
+    "requirement": "多来源集合及双向差异、别名、隐藏任务、盲区"
+  },
+  "rules": {
+    "fields": "rules entry condition outcome source",
+    "requirement": "规则 ID、入口、条件、最终对外结果、证据位置"
+  },
+  "state-transitions": {
+    "fields": "before trigger allowed forbidden unknown recovery_owner",
+    "requirement": "前态、触发、允许与禁止终态、未知态、恢复者"
+  },
+  "effects": {
+    "fields": "commit failure counts forbidden window",
+    "requirement": "提交点、失败点、预期次数、禁止副作用、读回窗口"
+  },
+  "data-dictionary": {
+    "fields": "fields precision units legacy mapping",
+    "requirement": "表或消息字段、精度、单位、历史异常与兼容映射"
+  },
+  "dependencies": {
+    "fields": "provider mode timeout retry uncertainty",
+    "requirement": "实际提供者、调用模式、超时、重试、受理后断连处置"
+  },
+  "architecture": {
+    "fields": "topology trust writers responsibilities",
+    "requirement": "前后拓扑、信任边界、唯一写入者与替换责任"
+  },
+  "waves": {
+    "fields": "wave operations dependencies entry exit rollback",
+    "requirement": "批次 ID、所含操作、依赖闭包、准入准出、回退"
+  },
+  "risk-register": {
+    "fields": "risk likelihood impact owner mitigation trigger",
+    "requirement": "风险、概率与影响、负责人、拦截措施、触发器"
+  },
+  "decision-log": {
+    "fields": "rationale constraints alternatives invalidated",
+    "requirement": "决策依据、约束、替代项及需作废的旧结论"
+  },
+  "review-diff": {
+    "fields": "revision counterexample before after unresolved",
+    "requirement": "复核版本、反证、变更前后、未消解矛盾"
+  },
+  "contracts": {
+    "fields": "operations positive negative outcome compatibility",
+    "requirement": "操作 ID、成功及拒绝契约、最终状态、兼容策略"
+  },
+  "examples": {
+    "fields": "origin synthetic missing errors boundaries",
+    "requirement": "原始样本来源、合成标识、缺省、错误与边界"
+  },
+  "compatibility-diff": {
+    "fields": "difference semantics consumers exception expiry",
+    "requirement": "差异 ID、语义变化、适用客户端、例外及失效条件"
+  },
+  "contract-check": {
+    "fields": "schema binding conflicts observations",
+    "requirement": "结构检查、绑定试验、冲突与最终业务观察分列"
+  },
+  "cases": {
+    "fields": "cases execution_keys rules input assertions recovery",
+    "requirement": "用例 ID、复合执行键、规则、输入、断言、恢复"
+  },
+  "trace-map": {
+    "fields": "operations branches assertions runs evidence",
+    "requirement": "操作到分支到断言到运行到证据的双向关系"
+  },
+  "fixtures": {
+    "fields": "source revision reset fingerprint environments",
+    "requirement": "来源、版本、复位方式、样本摘要、可用环境"
+  },
+  "oracles": {
+    "fields": "oracle comparator normalization forbidden",
+    "requirement": "独立预期、比较器、归一化白名单、禁止副作用"
+  },
+  "test-plan": {
+    "fields": "denominator gates environments variants levels commands skip_policy",
+    "requirement": "冻结分母、门、环境、变体、证据等级、命令、跳过规则"
+  },
+  "case-audit": {
+    "fields": "old_ids changes lineage expectations",
+    "requirement": "旧 ID、保留修订新增撤销、追溯依据、新旧预期"
+  },
+  "tool-selftest": {
+    "fields": "inputs expected_reasons actual_reasons logs positive",
+    "requirement": "反例输入、预期拒绝码、实得码、命中日志与正例"
+  },
+  "frozen-manifest": {
+    "fields": "versions fingerprints dependencies source",
+    "requirement": "全部冻结对象版本、摘要、依赖图、受信来源"
+  },
+  "gaps": {
+    "fields": "branches identifiers severity recovery",
+    "requirement": "未覆盖分支与 ID、阻断级别、恢复责任"
+  },
+  "build-recipe": {
+    "fields": "commands lockfile profile tools environment",
+    "requirement": "干净构建命令、锁文件、构建类型、工具链与环境"
+  },
+  "artifact-id": {
+    "fields": "source artifact process configuration",
+    "requirement": "源指纹、制品摘要、启动进程指纹、配置摘要"
+  },
+  "pilot-results": {
+    "fields": "journey input rejection readback counterexample",
+    "requirement": "最小业务链、真实输入、拒绝、写入读回与反证"
+  },
+  "engineering-checks": {
+    "fields": "commands matches exits failures ignored logs",
+    "requirement": "原生命令、实际匹配数、退出码、失败、忽略、原始日志"
+  },
+  "rollback-check": {
+    "fields": "restore_point steps readback pending",
+    "requirement": "恢复点、演练步骤、恢复后读回及未清任务"
+  },
+  "batch-manifest": {
+    "fields": "batch scope upstream candidate remaining",
+    "requirement": "批次、范围、上批状态、候选、剩余集合"
+  },
+  "change-map": {
+    "fields": "files components rules affected",
+    "requirement": "文件、共享组件、规则、直接间接受影响操作"
+  },
+  "test-runs": {
+    "fields": "runs plan_keys environments builds values logs",
+    "requirement": "每次执行 ID、计划键、环境、制品、实测值、日志定位"
+  },
+  "defects": {
+    "fields": "failure confidence fix retest regression",
+    "requirement": "初次失败、原因置信、修复、同条件复测、影响回归"
+  },
+  "scope-diff": {
+    "fields": "planned actual violations omissions invalidated",
+    "requirement": "计划与实际变更、超界、遗漏及旧证据失效"
+  },
+  "dependency-results": {
+    "fields": "instances versions modes receipts failures",
+    "requirement": "实例标识、真实版本、模式、受理凭证与依赖故障"
+  },
+  "snapshot-manifest": {
+    "fields": "scope snapshot environment restoration",
+    "requirement": "历史数据范围、快照摘要、环境与恢复记录"
+  },
+  "data-reconciliation": {
+    "fields": "business_keys before after ownership totals differences cleanup",
+    "requirement": "逐业务键前后值、归属、总计、差异和清理"
+  },
+  "fault-timeline": {
+    "fields": "injection acceptance unknown recovery",
+    "requirement": "故障注入点、受理时间、未知状态、恢复时间线"
+  },
+  "comparison-plan": {
+    "fields": "level builds inputs groups",
+    "requirement": "对照等级、双侧制品、同输入上下文、计划分组"
+  },
+  "paired-results": {
+    "fields": "raw normalized keys outcomes effects",
+    "requirement": "双方原始值、规范化前后、业务键、终态及副作用"
+  },
+  "diff-register": {
+    "fields": "differences operations cases resolution approval retest",
+    "requirement": "差异 ID 到操作和用例、裁定、获准范围与复验"
+  },
+  "compatibility-verdict": {
+    "fields": "denominators unfinished grade limitations",
+    "requirement": "分组分母、早停余项、兼容等级、禁推结论"
+  },
+  "consumer-matrix": {
+    "fields": "consumers versions roles entries modification limitations",
+    "requirement": "真实客户端及版本、角色、入口、是否改包、约束"
+  },
+  "journey-results": {
+    "fields": "journeys steps keys intermediate outcomes",
+    "requirement": "旅程 ID、逐步请求、业务键、中间与最终状态"
+  },
+  "enabled-vs-tested": {
+    "fields": "environment identities planned reachable tested disabled",
+    "requirement": "按环境身份列计划、实际可达、有效验收、禁用集合"
+  },
+  "terminal-evidence": {
+    "fields": "receipt authority readback timeout forbidden_effects",
+    "requirement": "受理、权威完成、用户读回、超时与重复无副作用"
+  },
+  "quality-plan": {
+    "fields": "metrics units candidate targets duration samples windows stop",
+    "requirement": "指标单位、候选组合、目标来源、时长、窗口与停止条件"
+  },
+  "load-results": {
+    "fields": "loads windows denominator latency failures",
+    "requirement": "负载档、计划及完整窗口、分子分母、尾延迟和失败"
+  },
+  "fault-results": {
+    "fields": "fault injection recovery deviation residual",
+    "requirement": "故障类型、注入位置、恢复、误差与残留"
+  },
+  "resource-series": {
+    "fields": "series clock interval gaps bounds",
+    "requirement": "原始时间序列、时钟、采样间隔、缺口与资源上限"
+  },
+  "ledger": {
+    "fields": "outcomes balances pending",
+    "requirement": "互斥请求结果、按键账务守恒、待确认项"
+  },
+  "retest": {
+    "fields": "failure fix repeat regression unknown",
+    "requirement": "原失败、修复、同条件复验、跨批回归、仍未知根因"
+  },
+  "release-manifest": {
+    "fields": "artifact config dependencies migrations flags suite",
+    "requirement": "制品、配置、依赖、迁移版本、开关、回归清单摘要"
+  },
+  "readiness": {
+    "fields": "gates pending exceptions expiry",
+    "requirement": "所有适用门有效性、未决、例外、失效时刻"
+  },
+  "rollback-runbook": {
+    "fields": "triggers order transfer operator review",
+    "requirement": "回退触发、操作顺序、在途交接、执行人和复核点"
+  },
+  "rehearsal-results": {
+    "fields": "fault duration loss reconciliation",
+    "requirement": "故障注入、实测恢复时间与数据损失、回退后对账"
+  },
+  "final-checks": {
+    "fields": "candidate reruns independent digest",
+    "requirement": "最终同候选重跑集合、独立验收与可信摘要"
+  },
+  "rollout-log": {
+    "fields": "bands authorization intervals operator decisions",
+    "requirement": "实际档位链、授权范围、每档起止、执行者、决策"
+  },
+  "live-reconciliation": {
+    "fields": "samples owners outcomes transfers",
+    "requirement": "逐档样本、真实运行方、关键终态、在途归属"
+  },
+  "incident-log": {
+    "fields": "events stop rollback owner",
+    "requirement": "越线时间、停止动作、回退结果、事件接管方"
+  },
+  "observation-report": {
+    "fields": "windows targets stop remaining",
+    "requirement": "原始窗口、达标和缺口、终止原因、后续责任"
+  },
+  "handoff-index": {
+    "fields": "kind files revision receiver reproduction",
+    "requirement": "交付类型、清单、提交或包摘要、接收方、干净副本复验"
+  },
+  "gate-results": {
+    "fields": "states locks failures logs",
+    "requirement": "逐门逐项状态、封存和未封存失败快照、原日志指纹"
+  },
+  "open-items": {
+    "fields": "items impact owner conditions next_action",
+    "requirement": "事项 ID、影响项、负责人、恢复条件、下一动作"
+  },
+  "cleanup": {
+    "fields": "resources result authorization owner shutdown",
+    "requirement": "临时资源、实际清理结果、保留授权、接管及关闭办法"
+  },
+  "resume": {
+    "fields": "earliest dependencies command expectation limitations",
+    "requirement": "最早失效门、依赖、确切命令与预期、不可推断结论"
+  }
+}
