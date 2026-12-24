@@ -6,7 +6,9 @@ import os
 from pathlib import Path
 
 from gate_checks import safe_path
-from gate_policy import GUIDE, VERSION
+from gate_policy import GUIDE
+
+REFERENCE_VERSION = "1.9.1"
 
 
 def resolve(spec, roots):
@@ -32,7 +34,7 @@ def resolve(spec, roots):
 def assistants(gates, http=None, roots=None):
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     if roots is None:
-        roots = [home / "skill-resources" / "rust-server-architecture" / VERSION,
+        roots = [home / "skill-resources" / "rust-server-architecture" / REFERENCE_VERSION,
                  home / "skills", Path.home() / ".agents" / "skills"]
     routes = []
     for spec in json.loads(GUIDE.with_name("assistants.json").read_text(encoding="utf-8")):

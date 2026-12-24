@@ -36,7 +36,7 @@ class ApiContract(unittest.TestCase):
                   "422": {"description": "error", "content": {"application/json": {"schema": {
                       "type": "object", "properties": {"code": {"enum": ["bad", "denied"]}}}}}},
                   "204": {"description": "no content"}}}
-        source(self.root, {"openapi": "3.1.0", "paths": {"/contacts": {"post": op}}}, "openapi")
+        source(self.root, {"openapi": "3.1.0", "paths": {"/probe": {"post": op}}}, "openapi")
         policy = read(self.policy / "fields.json")
         item = policy[OP][0]
         del item["direction"], item["outcome"]
@@ -46,6 +46,29 @@ class ApiContract(unittest.TestCase):
         rules = inventory(policy, self.groups, self.proof)
         spec = draft(policy, rules)
         return rules, policy, spec
+
+    def test_names_do_not_define_semantics_and_secrets_remain_protected(self):
+        from api_contracts import expand
+        source(self.root, {"type": "object", "properties": {
+            "email": {"type": "string"}, "fileId": {"type": "string"},
+            "mobile": {"type": "integer"}, "newPassword": {"type": "string"},
+            "key": {"type": "string", "format": "uuid"},
+        }})
+        policy = read(self.policy / "fields.json")
+        policy[OP][0]["semantics"] = dict(engine="validator", version="1", flags=[],
+                                          matching="assertion", unit="codepoints", normalization="none")
+        rules = inventory(policy, self.groups, self.proof)
+        spec = draft(policy, rules)
+        fields = {f["path"].split("/")[-1]: f for f in spec[OP]["fields"].values()}
+        for key in ("email", "fileId", "mobile"):
+            self.assertEqual(fields[key]["profiles"], [])
+            self.assertIn("preconditions", fields[key])
+        self.assertEqual(fields["key"]["profiles"], ["id"])
+        self.assertEqual(fields["newPassword"]["profiles"], ["password"])
+        fields["mobile"]["profiles"] = ["integer"]
+        expand(spec, rules)
+        self.assertIn("fractional", fields["mobile"]["checks"])
+        self.assertNotIn("fractional", fields["fileId"]["checks"])
 
     def test_response_headers_nested_arrays_and_statuses(self):
         rules, _, spec = self.http()
@@ -88,11 +111,11 @@ class ApiContract(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "422"):
             bind(policy, dict(rules), spec, self.proof)
 
-    def test_additional_domain_and_competing_errors(self):
+    def test_additional_profile_and_competing_errors(self):
         from api_contracts import expand
         rules, _, spec = self.http()
         field = next(item for item in spec[OP]["fields"].values() if "email" in item["profiles"])
-        field["profiles"].append("username")
+        field["profiles"].append("name")
         field["conflicts"]["limits"] = ["maxLength", "format"]
         expand(spec, rules)
         self.assertIsNone(field["checks"]["reserved-name"])
@@ -120,7 +143,11 @@ class ApiContract(unittest.TestCase):
                 probe(name, value)
         probe("unicode-address", "甲@x.test")
         probe("domain-case", "a@X.test")
-        probe("zero", "0.00", "amount")
+        for value in ("0.00", "0.000000"):
+            probe("zero", value, "decimal")
+        for value in ("0.", "0.001", " 0", False):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                probe("zero", value, "decimal")
         for value, ok in [(0.3, True), (0.31, False)]:
             r = dict(constraint="multipleOf", value=0.1, source=dict(kind="schema"))
             verify_value(r, "valid" if ok else "invalid", dict(present=True, value=value, context={}), ok)
@@ -146,7 +173,7 @@ class ApiContract(unittest.TestCase):
 
     def test_each_profile_expands(self):
         self.assertEqual(set(PROFILES), set(
-            "email phone username password amount quantity datetime id enum url file array object boolean".split()))
+            "email phone name password decimal integer datetime id enum url file array object boolean".split()))
         for name, probes in PROFILES.items():
             actual = scenarios(["string"], [name], {})
             self.assertTrue(set(probes.split()) <= set(actual))

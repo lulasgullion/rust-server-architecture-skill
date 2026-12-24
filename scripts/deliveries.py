@@ -178,4 +178,4 @@ def bundle(ctx):
     if "G05" in ctx.delivered:
         api = safe_path(ctx.root, "evidence/field-api.md").read_text(encoding="utf8")
     return dict(project=ctx.project, gates=ctx.index(), deliveries={g: d for g, d in ctx.delivered.items() if g != "G16"},
-                history=ctx.history, business_coverage=coverage(ctx), api=api)
+                history=ctx.history, operation_coverage=coverage(ctx), api=api)

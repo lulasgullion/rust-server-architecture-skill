@@ -1,4 +1,4 @@
-# 1.9.1 运行证据
+# 运行证据
 
 完整重构默认强制执行。缩小委托仍执行到对应终点，提前终止照常回收，未执行的层次不能报通过。继续执行[内容验收](acceptance.md)和[字段、事件链与回收规则](assurance.md)。本页补充八项检查，未修改 17 个阶段、75 项交付角色或上线授权边界。
 
@@ -24,7 +24,7 @@
 1. start 的 workspace 默认取已解析项目绝对目录字符串的 digest。跨目录构建可用 --workspace-id 指定受控仓库与工作区的稳定标识，写入 project 和 mandate。启动提示不能代替 G01 源码清单。冻结独立发现的全部操作、分支、环境和依赖。按 [CLI 手册](refactor-cli.md)建立外部策略。
 2. G05 单项反例的 code 必须是一个精确值。通配、候选列表、空白分隔和区间占位不得代替唯一预期。固定非目标上下文，拒绝样本关联相同环境和坐标的正例。拒绝码限单个十进制整数或以英文字母或下划线开始的机器标识。标识可以用点、短横线或冒号分隔非空的字母数字下划线段。范围、中文并列值和通配符不得当作机器标识。优先级组合另列，用实际冲突、获胜规则及顺序验证。
 3. HTTP、HTTPS 的常见版本标记和 h2、h2c、h3 按同一协议族判断。HTTP 请求行须有可识别的协议。G06 逐项核对具体 2xx 与独立判据，执行阶段再核对真实输出、终态和读回。元数据 status 与数值型 outcome 不能冲突。
-4. G06 策略 execution.json 使用下表。成功用例必须是 business.json 中独立审核的普通 eq 用例，每个启用操作和矩阵环境至少一个。字段变异、拒绝探针和停用操作不能抵扣。试点计划包含选中操作的真实成功用例。完整矩阵在 G09、G11、G12、G14 回归。G15 仅在授权范围内观察冻结的成功用例。
+4. G06 策略 execution.json 使用下表。成功用例必须是 case_oracles.json 中独立审核的普通 eq 用例，每个启用操作和矩阵环境至少一个。字段变异、拒绝探针和停用操作不能抵扣。试点计划包含选中操作的真实成功用例。完整矩阵在 G09、G11、G12、G14 回归。G15 仅在授权范围内观察冻结的成功用例。
 
 | 键 | 内容 |
 |---|---|
@@ -49,7 +49,7 @@ runner 指向实际测试执行器文件或完整执行器清单。entrypoint �
 | 键 | 取值与来源 |
 |---|---|
 | run_id、at | 对应本轮阶段观测 |
-| before、after | 分别从启动前和执行后采集，均含 workspace、revision、version、composition、runner、contracts、tests。runner 为执行器文件字节摘要，contracts 为 digest(api.json 对象)，tests 为 digest([G06.matrix, business.json 对象, execution.json 对象, G04.commands])。各来源实际重算，不能复制计划冒充采集 |
+| before、after | 分别从启动前和执行后采集，均含 workspace、revision、version、composition、runner、contracts、tests。runner 为执行器文件字节摘要，contracts 为 digest(api.json 对象)，tests 为 digest([G06.matrix, case_oracles.json 对象, execution.json 对象, G04.commands])。各来源实际重算，不能复制计划冒充采集 |
 | processes | 实际进程实例 ID 到 {workspace, image, started, entrypoint}，image 为实载部署产物 SHA-256，started 是含时区的启动时间。托管平台使用可追溯的执行实例标识 |
 | calls | 逐一对应 runs 的用例 ID。每行含唯一子调用 id、process 实例 ID、raw_sha256 即 digest(对应单条原始实测行)。额外键按下节添加 |
 | native | 工程门终验按命令对账，其他场合填空对象 |
@@ -89,6 +89,6 @@ G08–G15 终验按冻结清单逐项核对，整表为空、少行或缺原生�
 
 ## G16 回收
 
-report 与 bundle 的 business_coverage 从已通过阶段独立重算。分母为 G02 的 enable，其他处置单列。每层报告 required、verified、ids 和 missing。documented 来自 G05 契约，implemented 来自 G09 构建注册，reachable 要求 G09 和 G12 的成功分发，successful 再要求 G14 对同一候选的成功与读回，equivalent 再要求 G11 非静态对照。每项须覆盖冻结的全部成功用例。试点阶段未取得的层次不外推，失败或失效门不计分。executions 保存已封存的观测指针、完成用例、原生补跑和已解决失败索引。
+report 与 bundle 的 operation_coverage 从已通过阶段独立重算。分母为 G02 的 enable，其他处置单列。每层报告 required、verified、ids 和 missing。documented 来自 G05 契约，implemented 来自 G09 构建注册，reachable 要求 G09 和 G12 的成功分发，successful 再要求 G14 对同一候选的成功与读回，equivalent 再要求 G11 非静态对照。每项须覆盖冻结的全部成功用例。试点阶段未取得的层次不外推，失败或失效门不计分。executions 保存已封存的观测指针、完成用例、原生补跑和已解决失败索引。
 
-交付可运行包时 source、dependencies 对齐对应候选实物，发布包额外核对 artifact。短任务和受阻回收不能授予发布资格。最终必须检查 ready_for_release、field_coverage、business_coverage、未决项和所有阶段状态。
+交付可运行包时 source、dependencies 对齐对应候选实物，发布包额外核对 artifact。短任务和受阻回收不能授予发布资格。最终必须检查 ready_for_release、field_coverage、operation_coverage、未决项和所有阶段状态。

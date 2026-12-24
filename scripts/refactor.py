@@ -15,7 +15,7 @@ from gate_checks import (
 )
 from gate_contracts import (check_contract, failed_snapshot, inspect_observation, outside,
                             package, same, trust_templates)
-from gate_policy import ROLES, TASKS, CARDS, GATES, PHASES, STATES, VERSION, draft, plan_template
+from gate_policy import ROLES, TASKS, CARDS, GATES, PHASES, STATES, RECORD_VERSION, draft, plan_template
 
 ERRORS = (ValueError, KeyError, OSError, TypeError, OverflowError, IndexError, RecursionError, AttributeError)
 
@@ -41,7 +41,7 @@ def initialize(root, through, scope, source, target, rust_workspace=False, *,
     root = root.resolve()
     policy = authority(root, trust)
     require(through in TASKS.values(), "unsupported scope")
-    project = dict(version=VERSION, workspace=workspace or digest(str(root.parent)), scope=scope, source=source, target=target,
+    project = dict(version=RECORD_VERSION, workspace=workspace or digest(str(root.parent)), scope=scope, source=source, target=target,
                    through=through, rust_workspace=rust_workspace, baseline=baseline,
                    environment=environment, revision=revision, package=package(through))
     texts(project, "scope source target baseline environment revision")
@@ -70,7 +70,9 @@ class Audit:
         fields(p, ("version workspace scope source target through rust_workspace baseline environment "
                    "revision package").split())
         texts(p, "workspace scope source target baseline environment revision")
-        require(p["version"] == VERSION and p["through"] in TASKS.values()
+        require(p["version"] == RECORD_VERSION,
+                f"unsupported record version, expected {RECORD_VERSION}. Use the original checker for archived records.")
+        require(p["through"] in TASKS.values()
                 and type(p["rust_workspace"]) is bool, "invalid project")
         same(p, outside(self, "mandate"), "external mandate")
         if expected is not None:
@@ -294,7 +296,7 @@ class Audit:
         operations = runtime.coverage(self)
         complete = not blocked and not self.release_blockers
         return dict(project=self.project, gates=self.report, field_coverage=cov, complete=complete,
-                    business_coverage=operations, case_history=self.history, open_items=self.open_items,
+                    operation_coverage=operations, case_history=self.history, open_items=self.open_items,
                     release_blockers=self.release_blockers,
                     highest=passed[-1] if passed else None, digest=self.parent,
                     scope_complete=complete, ready_for_release=(complete and passed_fields and
@@ -354,7 +356,7 @@ def main():
     for command in (init, seal, report, field, pack, view):
         command.add_argument("--task", choices=TASKS, default="full")
         command.add_argument("--policy", type=Path, help="external trusted input directory")
-    sub.add_parser("profiles", help="list mandatory type and domain scenarios")
+    sub.add_parser("profiles", help="list available type and format scenarios")
     sub.add_parser("catalog", help="list controls and required delivery fields")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):

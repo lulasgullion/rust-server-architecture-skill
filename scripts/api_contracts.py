@@ -11,10 +11,10 @@ from field_sources import TYPES
 PROFILES = {
     "email": "address malformed local-characters domain domain-case unicode-address",
     "phone": "national international country-code separators wrong-digits",
-    "username": "allowed-name reserved-name mixed-case disallowed-character duplicate-name",
+    "name": "allowed-name reserved-name mixed-case disallowed-character duplicate-name",
     "password": "valid-secret weak-secret forbidden-character preserve-spaces no-echo",
-    "amount": "zero negative precision scale rounding currency overflow",
-    "quantity": "zero negative fractional overflow",
+    "decimal": "zero negative precision scale rounding overflow",
+    "integer": "zero negative fractional overflow",
     "datetime": "valid-date invalid-date timezone leap-day range-order",
     "id": "valid-id malformed-id missing-id wrong-owner unauthorized",
     "enum": "unknown-member case-variant deprecated-member",
@@ -33,13 +33,10 @@ FIXED = {"explicit-null": None, "empty": "", "spaces": "   ", "single-space": " 
          "zero": 0}
 OP_TEXT = "protocol entry summary authentication permissions idempotency effects"
 FIELD_TEXT = ("label description presence default normalization unit characters precision "
-              "relations business security error_policy basis")
+              "relations preconditions security error_policy basis")
 FORMAT = {"email": "email", "idn-email": "email", "date": "datetime", "date-time": "datetime",
           "time": "datetime", "uuid": "id", "uri": "url", "url": "url", "password": "password",
           "binary": "file"}
-ALIASES = {"email": "email", "phone": "phone", "mobile": "phone", "username": "username",
-           "password": "password", "amount": "amount", "quantity": "quantity", "qty": "quantity",
-           "datetime": "datetime", "date": "datetime", "id": "id", "url": "url", "file": "file"}
 
 
 def profile_catalog():
@@ -83,11 +80,12 @@ def inferred(group):
         kind = FORMAT.get(parameter(group["format"]))
         if kind:
             profiles.add(kind)
+    # Protect credentials even when the source omits a format. Other meanings
+    # come from the schema and the independently reviewed field contract.
     name = re.split(r"[/.]", next(iter(group.values()))["path"])[-1]
     tokens = re.sub(r"([a-z])([A-Z])", r"\1_\2", name).lower()
-    for token in re.split("[_-]", tokens):
-        if token in ALIASES:
-            profiles.add(ALIASES[token])
+    if "password" in re.split("[_-]", tokens):
+        profiles.add("password")
     return sorted(types), sorted(profiles)
 
 
@@ -241,7 +239,7 @@ def verify_profile(meta, variant, sample):
     require(sample["present"] == (variant != "omitted"), "wrong presence scenario")
     profiles = set(meta["profiles"])
     specific = {p for p in profiles if variant in PROFILES[p].split()}
-    if specific & {"email", "phone", "username", "password", "url"} and "string" in types:
+    if specific & {"email", "phone", "name", "password", "url"} and "string" in types:
         require(type(value) is str and value, "specialist string sample required")
     if variant in ("address", "domain", "local-characters", "domain-case", "unicode-address"):
         require(type(value) is str and value.count("@") == 1 and all(value.split("@")) and not any(c.isspace() for c in value),
@@ -253,7 +251,7 @@ def verify_profile(meta, variant, sample):
     if variant == "malformed" and "email" in profiles:
         require(not re.fullmatch(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+", value),
                 "malformed probe looks like an ordinary address")
-    if variant in ("precision", "scale", "rounding", "overflow") and specific & {"amount", "quantity"}:
+    if variant in ("precision", "scale", "rounding", "overflow") and specific & {"decimal", "integer"}:
         from decimal import Decimal, InvalidOperation
         try:
             n = Decimal(str(value))
@@ -303,7 +301,7 @@ def verify_profile(meta, variant, sample):
     if variant == "order":
         require(len(value) > 1, "array order needs at least two elements")
     if variant == "zero" and "string" in types:
-        require(value in ("0", "0.0", "0.00"), "string zero required")
+        require(type(value) is str and re.fullmatch(r"0(?:\.0+)?", value), "string zero required")
     elif variant in FIXED:
         same(value, FIXED[variant], "specialist literal " + variant)
     if variant in ("present", "wrong-kind"):
@@ -355,7 +353,7 @@ def verify_contract_case(contracts, rule, variant, sample, expected):
             else:
                 require(set(shape["required"] or shape["properties"]) - keys, "missing-key sample")
     if expected.get("accepted") is False and expected.get("code", "").upper() in ("OK", "SUCCESS"):
-        require(state.get("business_error") is True, "rejection with success code requires business_error")
+        require(state.get("application_error") is True, "rejection with success code requires application_error")
     if variant == "malformed" and "email" in meta.get("profiles", []):
         require(not expected["accepted"], "malformed email must reject")
     if meta["security"] == "secret":
@@ -439,9 +437,9 @@ def summary(contracts, rules, rows, cell):
                 lines.append("| " + " | ".join(map(cell, values)) + " |")
                 constraints = {k: r["value"] for k, r in grouped[slot].items() if k != "profile"}
                 details.append([meta["path"], constraints, meta["checks"], meta["normalization"], meta["unit"],
-                                meta["characters"], meta["precision"], meta["relations"], meta["business"],
+                                meta["characters"], meta["precision"], meta["relations"], meta["preconditions"],
                                 meta["security"], meta["order"], meta["conflicts"], meta["error_policy"], meta["basis"]])
-            labels = "路径 约束 场景与判定 归一化 单位 字符集 精度 关联条件 项目约束 敏感处理 校验顺序 冲突组合 错误策略 原始依据".split()
+            labels = "路径 约束 场景与判定 归一化 单位 字符集 精度 关联条件 前置条件 敏感处理 校验顺序 冲突组合 错误策略 原始依据".split()
             for detail in details:
                 lines.extend(["", "#### " + cell(detail[0]), "", "| 属性 | 契约 |", "|---|---|"])
                 lines += ["| " + k + " | " + cell(v) + " |" for k, v in zip(labels, detail)]

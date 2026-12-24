@@ -149,7 +149,7 @@ def check_contract(ctx, gate, plan):
         return strategy
     if gate == "G06":
         validate_matrix(ctx, plan)
-        ctx.case_oracles = outside(ctx, "business")
+        ctx.case_oracles = outside(ctx, "case_oracles")
         ordinary = {r["id"]: r for r in plan["matrix"]
                     if r["id"] not in ctx.cases and r["subject"] in ctx.contracts}
         fields(ctx.case_oracles, ordinary)
@@ -560,7 +560,7 @@ def trust_templates(project):
                 role: dict.fromkeys(("reviewer", "basis", "source_sha256", "content_sha256"), "")
                 for role in card["roles"]}
     if through >= "G06":
-        spec["business"] = {}
+        spec["case_oracles"] = {}
     if through >= "G02":
         spec["G02"] = dict(sources={}, operations={k: [] for k in
                                                 ("enable", "disable", "later", "retain", "pending")})

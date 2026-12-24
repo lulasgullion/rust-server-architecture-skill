@@ -14,7 +14,7 @@ def prepare(root, gate, plan):
         entry = dict(protocol=api["protocol"], entry=api["entry"], handler="listener.process")
         tests = {g: {"tests": ["integration"]} for g in read(policy / "G04.json")["commands"]}
         goals = {k: dict(code="delivered", effects={"store": dict(before=6, after=7)},
-                         basis="terminal output") for k in read(policy / "business.json")}
+                         basis="terminal output") for k in read(policy / "case_oracles.json")}
         save(policy / "execution.json", dict(workspace=read(root / "project.json")["workspace"], tests=tests,
              entries={OP: entry}, positives=goals,
              checks={g: {"tests": {"integration": dict(rerun="go test -run ^integration$ ./...",
@@ -55,7 +55,7 @@ def capture(root, gate, phase, record):
     rules = read(root / "evidence/field-inventory.json")
     samples = read(root / "evidence/field-examples.json")
     commands = read(policy / "G04.json")["commands"]
-    tests = digest([matrix, read(policy / "business.json"), spec, commands])
+    tests = digest([matrix, read(policy / "case_oracles.json"), spec, commands])
     g = "G08" if gate == "G08" else "G09"
     build = read(policy / f"build-{g}.json")
     runner = hashlib.sha256((root / build["runner"]).read_bytes()).hexdigest()

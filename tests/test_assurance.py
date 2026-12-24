@@ -71,7 +71,7 @@ class Assurance(unittest.TestCase):
         with self.assertRaises(ValueError):
             no_echo("synthetic-marker", ["synthetic-", "marker"])
         for group, variant, value in (("datetime", "timezone", "2020-10-20T12:00:00"),
-                                      ("amount", "overflow", "1"), ("email", "address", "a@ ")):
+                                      ("decimal", "overflow", "1"), ("email", "address", "a@ ")):
             with self.assertRaises(ValueError):
                 verify_profile(dict(types=["string"], profiles=[group]), variant,
                                dict(value=value, present=True, context=dict(condition=variant, range=[0, 10])))
@@ -111,7 +111,7 @@ class Assurance(unittest.TestCase):
 
     def test_specialist_mislabels(self):
         for profile, variant, value in [("datetime", "invalid-date", "2024-02-29"),
-                                        ("amount", "precision", {}), ("email", "malformed", "a@b.test"),
+                                        ("decimal", "precision", {}), ("email", "malformed", "a@b.test"),
                                         ("enum", "unknown-member", "A")]:
             with self.subTest(variant=variant), self.assertRaises(ValueError):
                 verify_profile(dict(types=["string"], profiles=[profile], members=["A"]), variant,
@@ -163,6 +163,16 @@ class Assurance(unittest.TestCase):
                            dict(rule="r", variant="is-string"),
                            [dict(rule="r", field="$", accepted=True, normalized="ok")],
                            dict(accepted=True, state={}, field="$", normalized="ok"))
+
+    def test_application_rejection_is_explicit(self):
+        contracts = {OP: dict(fields={"s": {"security": "public"}}, outcomes={"200": "ok"})}
+        rule = dict(subject=OP, slot="s", direction="request", constraint="maximum")
+        state = dict(outcome="200", message="rejected", readback={}, application_error=True)
+        expected = dict(accepted=False, code="OK", state=state)
+        verify_contract_case(contracts, rule, "above", {}, expected)
+        state["application_error"] = False
+        with self.assertRaisesRegex(ValueError, "application_error"):
+            verify_contract_case(contracts, rule, "above", {}, expected)
 
     def test_outcome_tuple(self):
         with self.assertRaisesRegex(ValueError, "success code"):

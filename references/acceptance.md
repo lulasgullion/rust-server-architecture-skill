@@ -1,6 +1,6 @@
-# 1.9.1 内容验收与执行对账
+# 内容验收与执行对账
 
-同时执行[1.9.1 运行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
+同时执行[运行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
 
 适用于 HTTP、RPC、消息、定时、批处理和其他后端。委托范围内所有规则默认生效。按[操作手册](refactor-cli.md)创建新修订。旧版封存、失败尝试与证据保留在原位置。复用原始观测前核对版本和来源，禁止直接改旧记录的版本号。
 
@@ -33,7 +33,7 @@ OpenAPI 3.0/3.1 支持本地引用、无冲突 allOf、仅含互斥简单类型�
 
 1. 每个字段样本按[判定报告](assurance.md)记录。每行额外带 native 和 control。检查器复算类型、必填、枚举、常量、精确数值界限、倍数、长度、集合唯一性、闭合对象、简单字面模式等。未内置的原生条件由独立引擎报告。在 native 以 `digest([slot, constraint, [], present, value])` 为键，值为该条件的布尔实测，缺失和多余均阻断。没有此类条件时填 `{}`。overflow 样本另在 context.range 填判据中的数值下界与上界。
 2. 接受时 control 为 null。拒绝时填 positive、rule、peers、code。positive 指向同坐标同环境的已接受用例，rule 是本次目标规则 ID，code 是准确的错误码。保持其余字段和运行前提不变，放入 input.context，peers 为去除场景标签 condition 与冲突说明 conflicts 后的 context 摘要。只改变目标的存在性或值。优先级组合使用独立分支，不能替代单项反例。
-3. G06 的外部 `business.json` 按普通矩阵用例 ID 建表，范围为有操作契约的非字段用例。每行含 case_sha256、outcome、emission、basis、reviewer，摘要覆盖包括 gate 的完整矩阵行。无适用行时填 `{}`。停用探针仍按 G06 矩阵验证不可达及副作用。
+3. G06 的外部 `case_oracles.json` 按普通矩阵用例 ID 建表，范围为有操作契约的非字段用例。每行含 case_sha256、outcome、emission、basis、reviewer，摘要覆盖包括 gate 的完整矩阵行。无适用行时填 `{}`。停用探针仍按 G06 矩阵验证不可达及副作用。
 4. emission 含 document 和 metadata。无体用空对象，有体用 `{"value": ...}`，显式 null 不能代替无体。声明无响应时两项均为空对象。多种媒体必须用 metadata.media 指定所选模型。状态段或 default 在 metadata.status 记录实际三位状态码字符串，按具体码、区间、默认的顺序匹配。声明响应头时在 metadata.headers 放完整映射。原生响应条件在 metadata.native 记录，键公式中的空数组替换成实际索引数组。验证所有数组元素和必需子字段。负向响应变异只隔离被测坐标，其他位置继续检查。
 
 摘要函数为 scripts/gate_checks.py 中的 digest。对象按键排序，以标准库 json.dumps 的默认分隔符、ensure_ascii=False、allow_nan=False 编码为 UTF-8 后计算小写 SHA-256。文件摘要直接使用原始字节。

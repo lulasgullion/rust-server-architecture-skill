@@ -493,10 +493,10 @@
     }
   },
   "data-reconciliation": {
-    "fields": "business_keys before after ownership totals differences cleanup",
+    "fields": "correlation_keys before after ownership totals differences cleanup",
     "requirement": "逐个关联键前后值、归属、总计、差异和清理",
     "checks": {
-      "business_keys": "rows",
+      "correlation_keys": "rows",
       "before": "rows",
       "after": "rows",
       "ownership": "rows",
@@ -652,11 +652,11 @@
     }
   },
   "ledger": {
-    "fields": "outcomes balances pending",
+    "fields": "outcomes reconciliation pending",
     "requirement": "互斥请求结果、按键核对总量守恒、待确认项",
     "checks": {
       "outcomes": "@actual",
-      "balances": "rows",
+      "reconciliation": "rows",
       "pending": "zero"
     }
   },

@@ -1,6 +1,6 @@
-# 1.9.1 独立证据与发布资格
+# 独立证据与发布资格
 
-同时执行[1.9.1 运行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
+同时执行[运行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
 
 本页与[通用契约](api-contracts.md)、[基础格式](field-rules.md)配合使用。这里的新增字段和检查默认生效。目录由 `refactor.py start` 建立，外部策略由调用方或独立 CI 管理。示例均为结构说明，不能作为验收记录。用 `python -B scripts/refactor.py profiles` 查看全部专项。
 
@@ -57,7 +57,7 @@ OpenAPI 接受 3.0 与 3.1 JSON 的受支持子集。3.0 的 nullable 需要显�
 
 ## G05–G06 冻结样本语义和完整预期
 
-每条规则变体保留独立样本、触发前提、原生执行记录、单条决定、最终决定、状态、消息、副作用与读回。条件不同的候选终态拆行，禁止用任一结果成立替代条件判断。字段说明只描述线上类型，内部转换写 normalization。对字符串约束在来源 semantics 对象的 unit 指定 codepoints、bytes、utf8 或 utf16。简写时直接写上述单位之一，未识别的长度单位阻断。非整数边界必须在 semantics 指定正数 step，按精确有理数计算相邻值。金额、时区、别名、跨字段和专用正则按项目引擎复核。仅对安全的简单字面表达式做内置匹配。项目正则始终由独立引擎运行。
+每条规则变体保留独立样本、触发前提、原生执行记录、单条决定、最终决定、状态、消息、副作用与读回。条件不同的候选终态拆行，禁止用任一结果成立替代条件判断。字段说明只描述线上类型，内部转换写 normalization。对字符串约束在来源 semantics 对象的 unit 指定 codepoints、bytes、utf8 或 utf16。简写时直接写上述单位之一，未识别的长度单位阻断。非整数边界必须在 semantics 指定正数 step，按精确有理数计算相邻值。小数精度、时区、别名、跨字段和专用正则按项目引擎复核。仅对安全的简单字面表达式做内置匹配。项目正则始终由独立引擎运行。
 
 在 oracles.json 之外，`judgments.json` 保存一个文件引用。无字段用例时该策略为 `{}`。对于每个 G05 用例，原生判定报告均须提供以下各项，缺行、多行、输入变化或判定不一致均会阻断。input 是整个样本对象摘要，branch 与样例中的分支对象一致。predicate 写可追溯的判据位置。matched 表示样本确实触发指定场景，合法样本和反例都要为 true。
 
@@ -85,7 +85,7 @@ OpenAPI 接受 3.0 与 3.1 JSON 的受支持子集。3.0 的 nullable 需要显�
 }
 ```
 
-- decision 为完整 expected。局部判定不同于整体结果时填 `state.rule_accepted`，例如长度 4 满足最小 3、违反最大 3。多错误收集器要把按实际顺序拒绝的规则 ID 数组填入 `state.error_rules`，一般短路不填。返回成功码但应用拒绝时须记录 `state.business_error=true` 和真实读回。
+- decision 为完整 expected。局部判定不同于整体结果时填 `state.rule_accepted`，例如长度 4 满足最小 3、违反最大 3。多错误收集器要把按实际顺序拒绝的规则 ID 数组填入 `state.error_rules`，一般短路不填。返回成功码但应用拒绝时须记录 `state.application_error=true` 和真实读回。
 - output.document 包含完整脱敏输出，形如 `{"value":...}`。无体为 `{}`，显式 null 为 `{"value":null}`。metadata 是响应头、媒体或消息属性等其余可观察数据。响应头放 metadata.headers，emission.document 始终是响应体。响应头探针另在 raw.output.document.value 给出完整头映射。动态值用预先冻结的确定性映射处理，保留对应关系。数组按从外到内的顺序在 input.context.indices 冻结每个索引。原始响应和预期必须使用相同索引。
 - G06 按环境和变体核对矩阵。测试函数共享时分别记录参数实例、断言及证据 ID。同一请求涉及多个字段只给实际到达且有对应证据的目标记功。
 

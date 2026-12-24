@@ -1,8 +1,8 @@
 # 通用 API 契约与字段专项验收
 
-同时执行[1.9.1 运行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
+同时执行[运行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
 
-1.9.1 必须同时执行[内容验收与执行对账](acceptance.md)和[独立证据与发布资格](assurance.md)，按该页补全来源复核、独立判定、实测事件与回收字段。
+必须同时执行[内容验收与执行对账](acceptance.md)和[独立证据与发布资格](assurance.md)，按该页补全来源复核、独立判定、实测事件与回收字段。
 
 本规范补充[字段操作流程](field-rules.md)。操作可以是 HTTP 请求、RPC、消息、文件导入、定时任务或流水线。request 表示输入，response 表示可观察的输出，包括结果事件、错误记录和调用方读回。使用项目自己的状态与应用码。所有命令默认由 Skill 调用，策略由受控来源保管。
 
@@ -43,13 +43,13 @@ discover 生成 `api.template.json`。用它定位字段，从独立依据填写
 | types、profiles | 线上传输类型列表与专项类别列表。原生字段没有声明类型时补填实际类型。 |
 | presence、default | 必填条件、缺失和显式 null 的区别、默认值及触发方式 |
 | normalization、unit、characters | 转换顺序、长度或数值单位、允许字符和禁止字符 |
-| precision、relations、business | 精度、舍入、依赖互斥、操作状态和权限。没有对应限制时写清已核对的事实。 |
+| precision、relations、preconditions | 精度、舍入、依赖互斥、操作前置状态和权限。没有对应限制时写清已核对的事实。 |
 | security | 脱敏、回显及日志约束。密码必须为 secret。其他秘密字段也选 secret。 |
 | order、conflicts、error_policy | order 依次列出真实约束名，每项一次。conflicts 指定可能共同失败的组合。error_policy 写明首错或聚合、优先级及错误映射。 |
 | basis | 代码版本、定义位置、配置或观测依据 |
 | checks | 逐个场景填写布尔值，表示目标契约是否接受。未定值、缺项或额外场景均阻断。 |
 
-字段名、声明格式、类型和枚举可触发专项。例如 email、userId、createdDate、amount 和 format 为 uuid 的字段。自动规则无法判断所有字段别名，需将隐含语义对应的类别追加到 profiles。类型或专项有调整时运行 `python -B $gate fields $run expand`，复核生成的 `api.expanded.json`，把新增场景及判据纳入外部契约。可重复生成到新记录，命令不会覆盖已有文件。无公开响应字段的事件示例如下。
+检查器根据明确的类型、枚举和格式生成必测场景，例如数组、布尔值和声明为 uuid 的字段。含独立 password 词段的字段仍自动启用密码保护。其他字段名不触发专项。在受控契约的 profiles 中声明额外类别，并由独立来源复核。类型或专项有调整时运行 `python -B $gate fields $run expand`，复核生成的 `api.expanded.json`，把新增场景及判据纳入外部契约。可重复生成到新记录，命令不会覆盖已有文件。无公开响应字段的事件示例如下。
 
 ```json
 {"subject":"scheduler.tick","direction":"response","reason":"任务只更新内部计数，无返回值或结果事件","anchor":"dispatcher@v2#tick"}
@@ -63,10 +63,10 @@ discover 生成 `api.template.json`。用它定位字段，从独立依据填写
 |---|---|
 | email | 有效和畸形地址、本地部分、域名、域名大小写、Unicode 地址 |
 | phone | 本地和国际号码、国家区号、分隔符、位数 |
-| username | 可用名、保留名、大小写、字符、重复 |
+| name | 可用名、保留名、大小写、字符、重复 |
 | password | 强弱、禁止字符、保留空格、禁止回显 |
-| amount | 零、负数、精度、标度、舍入、币种、溢出 |
-| quantity | 零、负数、小数、溢出 |
+| decimal | 零、负数、精度、标度、舍入、溢出 |
+| integer | 零、负数、小数、溢出 |
 | datetime | 合法和非法日期、时区、闰日、范围先后 |
 | id | 合法性、格式、存在性、归属与权限 |
 | enum | 集合外值、大小写、废弃成员，声明的枚举另测每一项 |

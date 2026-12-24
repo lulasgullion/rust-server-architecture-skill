@@ -156,15 +156,15 @@ class Runtime(unittest.TestCase):
         result = Audit(self.root).run()
         self.assertTrue(result["ready_for_release"])
         for dim in ("documented", "implemented", "reachable", "successful", "equivalent"):
-            self.assertEqual(result["business_coverage"][dim]["ids"], [fx.OP])
+            self.assertEqual(result["operation_coverage"][dim]["ids"], [fx.OP])
         file = self.root / "evidence/G09-source.bin"
         data = file.read_bytes()
         try:
             file.write_bytes(b"new candidate")
             result = Audit(self.root).run()
             self.assertFalse(result["ready_for_release"])
-            self.assertEqual(result["business_coverage"]["documented"]["verified"], 1)
-            self.assertEqual(result["business_coverage"]["equivalent"]["verified"], 0)
+            self.assertEqual(result["operation_coverage"]["documented"]["verified"], 1)
+            self.assertEqual(result["operation_coverage"]["equivalent"]["verified"], 0)
             self.assertEqual(result["gates"]["G09"]["status"], "STALE")
         finally:
             file.write_bytes(data)

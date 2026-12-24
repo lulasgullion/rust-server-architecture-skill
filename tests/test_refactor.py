@@ -134,7 +134,7 @@ def prepare_plan(root, gate, obj):
     if gate == "G06":
         obj["matrix"] = [dict(c, gate="G09") for c in CASES]
         has_model = "response" not in read(policy / "api.json")[OP]["absent"]
-        save(policy / "business.json", {c["id"]: dict(case_sha256=digest(c), outcome="done",
+        save(policy / "case_oracles.json", {c["id"]: dict(case_sha256=digest(c), outcome="done",
              emission=dict(document={"value": True} if has_model else {}, metadata={}),
              basis="producer:2", reviewer="peer") for c in obj["matrix"] if c["subject"] == OP
              and not c["rule"].startswith("field-")})
@@ -468,7 +468,9 @@ class Workflow(unittest.TestCase):
         self.assertEqual({r["id"] for r in proposed["operations"]["owner"]}, {OP, DISABLED})
         self.assertIsNone(proposed["operations"]["owner"][0]["finding"])
         path = read(self.root / "evidence/G16-final-detail.json")["files"]["documents"]
-        self.assertEqual(bundle(audit), read(self.root / path))
+        handoff = bundle(audit)
+        self.assertEqual(handoff, read(self.root / path))
+        self.assertEqual(handoff["operation_coverage"], Audit(self.root).run()["operation_coverage"])
 
     def test_alternating_filler_and_wrong_semantic_content(self):
         def fill_all(data):
@@ -656,6 +658,20 @@ class ShortRun(unittest.TestCase):
         obj["runs"][0].update(actual=999)
         save(path, obj)
         self.assertNotEqual(before["digest"], Audit(self.root).run()["digest"])
+
+    def test_record_format_and_case_oracles(self):
+        self.assertFalse((authority(self.root) / "case_oracles.json").exists())
+        full = self.root.parent / "full"
+        initialize(full, "G14", "scope", "source", "target")
+        self.assertEqual(read(authority(full) / "case_oracles.json"), {})
+        self.assertEqual(Audit(full).run()["operation_coverage"], {"status": "UNKNOWN"})
+        project = read(full / "project.json")
+        self.assertEqual(project["version"], "2")
+        project["version"] = "1.9.1"
+        save(full / "project.json", project)
+        save(authority(full) / "mandate.json", project)
+        with self.assertRaisesRegex(ValueError, "unsupported record version"):
+            Audit(full)
 
     def test_standalone_project_inference_and_templates(self):
         from refactor import discover
