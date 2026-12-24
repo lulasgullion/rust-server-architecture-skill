@@ -1,4 +1,4 @@
-# 1.9.0 业务执行证据
+# 1.9.1 业务执行证据
 
 完整重构默认强制执行。缩小委托仍执行到对应终点，提前终止照常回收，未执行的层次不能报通过。继续执行[内容验收](acceptance.md)和[字段、事件链与回收规则](assurance.md)。本页补充八项检查，未修改 17 个阶段、75 项交付角色或上线授权边界。
 
@@ -22,8 +22,9 @@
 ## G00–G06 冻结范围
 
 1. start 的 workspace 默认取已解析项目绝对目录字符串的 digest。跨目录构建可用 --workspace-id 指定受控仓库与工作区的稳定标识，写入 project 和 mandate。启动提示不能代替 G01 源码清单。冻结独立发现的全部操作、分支、环境和依赖。按 [CLI 手册](refactor-cli.md)建立外部策略。
-2. G05 单项反例的 code 必须是一个精确值。通配、候选列表、空白分隔和区间占位不得代替唯一预期。固定非目标上下文，拒绝样本关联相同环境和坐标的正例。优先级组合另列，用实际冲突、获胜规则及顺序验证。
-3. G06 策略 execution.json 使用下表。业务成功用例必须是 business.json 中独立审核的普通 eq 用例，每个启用操作和矩阵环境至少一个。字段变异、拒绝探针和停用操作不能抵扣。试点计划包含选中操作的真实成功用例。完整矩阵在 G09、G11、G12、G14 回归。G15 仅在授权范围内观察冻结的成功用例。
+2. G05 单项反例的 code 必须是一个精确值。通配、候选列表、空白分隔和区间占位不得代替唯一预期。固定非目标上下文，拒绝样本关联相同环境和坐标的正例。拒绝码限单个十进制整数或以英文字母或下划线开始的机器标识。标识可以用点、短横线或冒号分隔非空的字母数字下划线段。范围、中文并列值和通配符不得当作机器标识。优先级组合另列，用实际冲突、获胜规则及顺序验证。
+3. HTTP、HTTPS 的常见版本标记和 h2、h2c、h3 按同一协议族判断。HTTP 请求行须有可识别的协议。G06 逐项核对具体 2xx 与独立判据，执行阶段再核对真实输出、终态和读回。元数据 status 与数值型 outcome 不能冲突。
+4. G06 策略 execution.json 使用下表。业务成功用例必须是 business.json 中独立审核的普通 eq 用例，每个启用操作和矩阵环境至少一个。字段变异、拒绝探针和停用操作不能抵扣。试点计划包含选中操作的真实成功用例。完整矩阵在 G09、G11、G12、G14 回归。G15 仅在授权范围内观察冻结的成功用例。
 
 | 键 | 内容 |
 |---|---|
@@ -31,6 +32,7 @@
 | entries | 所有启用操作 ID 到 {protocol, entry, handler}。前两项逐值对应 api.json，handler 来自可定位的实际实现。HTTP 使用动词和路径，其他协议使用方法、主题、调度标识或任务入口 |
 | positives | 成功用例 ID 到 {code, effects, basis}。code 是单个协议成功码，HTTP 要求具体 2xx 且匹配普通契约。异步受理仍须终态。effects 按副作用 ID 映射到 {before, after}，无副作用时填空对象并在 basis 说明证据 |
 | tests | 按 G04.commands 的门号、命令名分两层映射到非空且唯一的测试全名数组。先用原生发现机制获取完整清单，含默认忽略、平台过滤和独立套件。不得从成功列表反推 |
+| checks | 按与 tests 相同的门、命令、测试全名组织。每项为 {rerun, required}。rerun 是独立冻结的单项补跑命令，required 是该测试必须实际完成的检查 ID 非空数组。普通断言、外部进程完成与必要对端均由独立观察者指定和采集。 |
 
 ## G08、G09 构建实物
 
@@ -62,9 +64,20 @@ runner 指向实际测试执行器文件或完整执行器清单。entrypoint �
 
 ### 原生执行与补跑
 
-G08、G09、G14 终验的 native 按命令给 {workspace, runner, report, initial, supplements}。report 等于 digest(该命令结构化日志对象)。initial 以原生测试全名映射首次状态，必须与 G06 发现清单完全相等。PASS 已通过。IGNORED、SKIPPED、NOT_RUN 必须逐项补跑。FAIL 须保留失败并按下一节另开批次复验。
+G08、G09、G14 终验的 native 按命令给 {workspace, runner, report, initial, supplements, engine}。report 等于 digest(该命令结构化日志对象)。initial 以原生测试全名映射首次状态，须与 G06 清单相同。PASS 必须有完整事件和检查回执。IGNORED、SKIPPED、NOT_RUN 逐项补跑。FAIL 另开批次复验。
 
-supplements 的键恰好等于待补跑的测试集合，每项给 {file, sha256}。对应文件含 id、parent、test、status、version、command、suite、runner、workspace。id 是独立子运行号，parent 为当前 run_id，test 是原测试全名，status 为 PASS，command 是实际补跑命令，suite 是冻结命令名。最终 results 为首次加补跑后的逐名结果，executed 按清单去重计数，未解决的 ignored 和 failed 为零。首次忽略记录仍保留在报告。
+supplements 键集等于待补跑测试集合。每项用 {file, sha256} 固定补跑记录。记录含 id、parent、test、status、version、command、suite、runner、workspace、engine。id 不同于父运行号和其他调用号。parent 等于当前 run_id。test 是原测试全名，status 为 PASS，command 与 G06 为该测试冻结的命令一致。最终 results 按清单去重，未解决 ignored 和 failed 为零。初次忽略记录仍须保留。
+
+engine 用 {file, sha256} 绑定外部观察者导出的独立原生记录。每次执行都要新采集，不能从业务报告的 PASS 倒推。记录字段如下。
+
+| 字段 | 核对目标 |
+|---|---|
+| run_id、version、suite、command、runner、workspace | 首轮按父运行和冻结的整套命令核对。补跑用子 ID 与该测试的单项命令。其余逐值核对同版本、命令名、执行器摘要及工作区。 |
+| selected | 引擎实际选择的原生 ID 数组。首轮等于发现清单。每次补跑只能有该项。 |
+| events | 按 selected 的测试 ID 提供 {before, loaded, after, started, finished, status, checks}。before 是实际测试程序 SHA-256 小写十六进制，后两份镜像摘要分别来自加载与结束时。必须与初次发现的程序一致。started 和 finished 是布尔值。未执行项两者为假，loaded 可为 null，checks 为空对象，status 保留原始状态。 |
+| events 中的 checks | 通过项按 required 逐项给 {file, sha256}。每份独立观察回执含 run_id、suite、test、image、check、status，依次核对运行、命令名、原生 ID、程序摘要、检查 ID 和 PASS。需要 Java 互操作时应观察实际对端和关键比较。进程未启动、测试提前返回或引擎选择不符时不发回执。 |
+
+独立策略和采集程序必须从真实测试入口与断言来源生成以上记录。离线检查器无法鉴别互相串通的导出者，无法用文本推断任意测试框架的选择语法。缺失独立来源即保留阻断。旧版原生报告需要新运行取证。
 
 ### 失败与复验
 
@@ -72,7 +85,7 @@ supplements 的键恰好等于待补跑的测试集合，每项给 {file, sha256
 
 原生测试失败另给 native 数组 [命令名, 测试全名]，case 为 digest(native)，conditions 为 digest([命令名, 测试全名, 冻结命令, 本轮环境])。完整重构在 G14 终验核对 history.json 全部非 PASS 项，较短的实测委托在其终点核对。旧项无法按原条件重跑时保持阻断，不能通过改名清空。
 
-G08–G15 首次封存实测失败时，检查器会为已识别的失败或未执行明细写入 evidence/failed-门号-阶段-摘要.json。相同内容只存一次，再次封存要求逐项核对原运行号、时间、状态和实际值。report 不写文件。该日志仅覆盖送入检查器的尝试。进程崩溃、未提交给检查器的运行和旧修订仍须从受控流水线的完整历史导入，保留原件及诊断。
+G08–G15 终验按冻结清单逐项核对，整表为空、少行或缺原生命令结果均保留 NOT_RUN。中验允许已计划的部分观测。名义全绿但独立证据被拒时，保留 BLOCKED。首次封存实测失败时，检查器会为已识别的失败或未执行明细写入 evidence/failed-门号-阶段-摘要.json。相同内容只存一次，再次封存要求逐项核对原运行号、时间、状态和实际值。report 不写文件。该日志仅覆盖送入检查器的尝试。进程崩溃、未提交给检查器的运行和旧修订仍须从受控流水线的完整历史导入，保留原件及诊断。
 
 ## G16 回收
 

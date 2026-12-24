@@ -1,14 +1,17 @@
 """Offline reconciliation of independently collected execution records."""
 
+import re
+
 from gate_checks import digest, fields, ids, passed, read, require, string, texts, timestamp
 from gate_contracts import outside, same
 from gate_policy import ENGINEERING
+from native_evidence import check_plan, engine
 
 
 def templates(through, workspace):
     if through < "G06":
         return {}
-    spec = {"execution": dict(workspace=workspace, entries={}, positives={}, tests={})}
+    spec = {"execution": dict(workspace=workspace, entries={}, positives={}, tests={}, checks={})}
     for gate in ("G08", "G09"):
         if gate <= through:
             spec["build-" + gate] = dict(workspace=workspace, version="", files={}, registry={}, runner="", entrypoint="")
@@ -21,20 +24,45 @@ def templates(through, workspace):
 def exact_code(value):
     require(type(value) in (str, int), "one exact outcome code required")
     code = string(str(value))
-    require(len(code.split()) == 1 and code == code.strip() and not any(c in code for c in "|,;/*[]{}")
-            and code.lower() not in ("any", "default", "unknown")
-            and not (len(code) == 3 and code[0].isdigit() and "x" in code.lower()),
+    # A single decimal number or a machine identifier. Never parse range/list notation.
+    require(re.fullmatch(r"-?[0-9]+|[A-Za-z_][A-Za-z_0-9]*(?:[.:-][A-Za-z_0-9]+)*", code)
+            and code.lower() not in ("any", "default", "unknown", "all", "other", "wildcard")
+            and not re.search(r"(?i)(?:^|[._:-])[0-9][0-9x]x(?:$|[._:-])", code),
             "ambiguous outcome code")
+
+
+def http_entry(route):
+    protocol = "".join(route["protocol"].casefold().split())
+    # Also recognize the transport from the HTTP request line. Unknown HTTP
+    # versions must not silently turn into a non-HTTP operation.
+    http = re.fullmatch(r"(?:https?(?:/v?(?:1(?:\.[01])?|[23](?:\.0)?))?|h2c?|h3)", protocol)
+    verb = re.match(r"(?i)^\s*(?:GET|HEAD|OPTIONS|POST|PUT|PATCH|DELETE|CONNECT|TRACE)\s+", route["entry"])
+    require(http or not (verb or "http" in protocol or protocol.startswith(("h2", "h3"))),
+            "unknown or inconsistent HTTP protocol")
+    return bool(http)
+
+
+def http_success(route, code, outcome, emission):
+    if not http_entry(route):
+        return
+    require(type(code) in (int, str) and re.fullmatch("2[0-9]{2}", str(code)),
+            "HTTP success requires a concrete 2xx")
+    meta = emission["metadata"]
+    status = meta.get("status", outcome)
+    same(str(code), str(status), "HTTP success oracle")
+    if re.fullmatch(r"[0-9]{3}", str(outcome)):
+        same(str(code), str(outcome), "conflicting HTTP outcome")
 
 
 def specification(ctx, plan):
     spec = outside(ctx, "execution")
-    fields(spec, ("workspace", "entries", "positives", "tests"))
+    fields(spec, ("workspace", "entries", "positives", "tests", "checks"))
     same(spec["workspace"], ctx.project["workspace"], "mandated workspace")
     fields(spec["entries"], ctx.enabled)
     for op, route in spec["entries"].items():
         fields(route, ("protocol", "entry", "handler"))
         texts(route, "protocol entry handler")
+        http_entry(route)
         for key in ("protocol", "entry"):
             same(route[key], ctx.contracts[op][key], "contract " + key)
     targets = {r["id"]: r for r in plan["matrix"] if r["subject"] in ctx.enabled}
@@ -54,12 +82,7 @@ def specification(ctx, plan):
         op = case["subject"]
         oracle = ctx.business[key]
         require(oracle["reviewer"] != plan["owner"], "independent success oracle")
-        if spec["entries"][op]["protocol"].lower() in ("http", "https"):
-            code = str(goal["code"])
-            require(len(code) == 3 and code.isascii() and code.isdigit() and code.startswith("2"),
-                    "HTTP success requires a concrete 2xx")
-            status = oracle["emission"]["metadata"].get("status", oracle["outcome"])
-            same(code, str(status), "HTTP success oracle")
+        http_success(spec["entries"][op], goal["code"], oracle["outcome"], oracle["emission"])
         effects = goal["effects"]
         require(type(effects) is dict, "expected effect map")
         for name, change in effects.items():
@@ -67,11 +90,7 @@ def specification(ctx, plan):
             fields(change, ("before", "after"))
         successes.add((op, case["environment"]))
     require(successes == required, "missing positive operation/environment")
-    fields(spec["tests"], ctx.strategy["commands"])
-    for gate, commands in spec["tests"].items():
-        fields(commands, ctx.strategy["commands"][gate])
-        for command, names in commands.items():
-            require(ids(names, command), "empty native discovery")
+    check_plan(spec, ctx.strategy["commands"])
     ctx.execution = spec
     ctx.contract_hash = digest(ctx.contracts)
     ctx.test_hash = digest([plan["matrix"], ctx.business, spec, ctx.strategy["commands"]])
@@ -161,6 +180,7 @@ def successful_call(ctx, key, call, case, raw, proof, observer, run, gate):
     same(call["route"], ctx.build["registry"][case["subject"]], "runtime route")
     passed(call["dispatch"] == "handled", "not dispatched to live handler")
     same(call["code"], goal["code"], "business success code")
+    http_success(call["route"], call["code"], raw["outcome"], raw["emission"])
     data = read(proof.add(call["readback"]))
     fields(data, ("reader", "run_id", "invocation", "terminal", "value", "effects", "outcome"))
     require(string(data["reader"]) not in (observer, ctx.plans["G06"]["owner"]),
@@ -192,7 +212,7 @@ def native_inventory(ctx, gate, record, logs, proof):
         raw = read(proof.add(record["commands"][name]["log"]))
         fields(raw["results"], tests)
         suite = logs[name]
-        fields(suite, ("initial", "supplements", "report", "runner", "workspace"))
+        fields(suite, ("initial", "supplements", "report", "runner", "workspace", "engine"))
         for key in ("runner", "workspace"):
             same(suite[key], ctx.fingerprint[key], "native " + key)
         same(suite["report"], digest(raw), "native report binding")
@@ -204,17 +224,25 @@ def native_inventory(ctx, gate, record, logs, proof):
             else:
                 passed(status == "PASS", "native initial failure needs incident review")
         fields(suite["supplements"], pending)
+        rules = ctx.execution["checks"][gate][name]
+        images = engine(proof, suite["engine"], suite, name, record["run_id"],
+                        record["version"], ctx.strategy["commands"][gate][name],
+                        suite["initial"], rules)
         for test, pin in suite["supplements"].items():
             fields(pin, ("file", "sha256"))
             rerun = read(proof.add(pin["file"]))
             same(proof.files[pin["file"]], pin["sha256"], "supplemental log pin")
-            fields(rerun, "id parent test status version command suite runner workspace".split())
+            require(rerun["id"] != record["run_id"], "reused parent run ID")
             unique_attempt(ctx, rerun["id"])
-            string(rerun["command"])
+            fields(rerun, "id parent test status version command suite runner workspace engine".split())
+            command = rules[test]["rerun"]
             same(rerun, dict(id=rerun["id"], parent=record["run_id"], test=test, status="PASS",
-                             version=record["version"], command=rerun["command"], suite=name,
+                             version=record["version"], command=command, suite=name, engine=rerun["engine"],
                              runner=ctx.fingerprint["runner"], workspace=ctx.fingerprint["workspace"]),
                  "ignored test rerun")
+            loaded = engine(proof, rerun["engine"], suite, name, rerun["id"],
+                            record["version"], command, {test: "PASS"}, rules)
+            same(loaded[test], images[test], "rerun test image")
         receipts[name] = dict(discovered=len(tests), initially_ignored=sorted(pending),
                               rerun_passed=sorted(pending))
     return receipts
@@ -362,7 +390,7 @@ def coverage(ctx):
 
     documentation = enabled & set(ctx.contracts) if done("G05") else set()
     implemented = enabled & set(ctx.build["registry"]) if done("G09") else set()
-    reachable = covered("G09") & covered("G12")
+    reachable = implemented & covered("G09") & covered("G12")
     success = reachable & covered("G14")
     equivalent = success & covered("G11")
     if done("G11") and ctx.plans["G11"]["mode"] == "static":
@@ -386,25 +414,56 @@ def retain_failure(ctx, gate, phase, record, stats):
     run = record.get("run_id")
     if not run:
         return
+    # The sealed plan is authoritative even when validation stopped before
+    # stats existed. Interim observations intentionally cover a subset.
+    from gate_checks import safe_path
+    submitted = record.get("runs")
+    observed = {r["id"]: r for r in submitted if isinstance(r, dict)
+                and isinstance(r.get("id"), str)} if isinstance(submitted, list) else {}
     rows = {}
-    for row in record.get("runs", []):
-        status = stats.get("results", {}).get(row["id"], row["status"])
-        if status in ("FAIL", "SKIPPED", "BLOCKED", "PARTIAL", "STALE", "NOT_RUN"):
-            rows[row["id"]] = dict(status=status, actual=row["actual"])
-    for name, result in record.get("commands", {}).items():
-        if result.get("exit_code") is None or not result.get("log"):
+    for case in ctx.plans[gate]["cases"]:
+        key = case["id"]
+        if phase != "final" and observed and key not in observed:
             continue
-        from gate_checks import safe_path
-        log = read(safe_path(ctx.root, result["log"]))
-        if result["exit_code"] != 0 and all(status == "PASS" for status in log["results"].values()):
-            for test in log["results"]:
-                rows[digest([name, test])] = dict(status="FAIL", actual=result["exit_code"])
-        for test, status in log["results"].items():
-            if status != "PASS":
+        row = observed.get(key, {})
+        status = stats.get("results", {}).get(key, row.get("status", "NOT_RUN"))
+        if status != "PASS":
+            if status not in ("FAIL", "SKIPPED", "BLOCKED", "PARTIAL", "STALE", "NOT_RUN"):
+                status = "BLOCKED"
+            if status == "FAIL" and row.get("actual") is None:
+                status = "BLOCKED"
+            rows[key] = dict(status=status, actual=row.get("actual"))
+    if phase == "final" and gate in ENGINEERING:
+        commands = record.get("commands")
+        for name, expected in ctx.execution["tests"][gate].items():
+            cmd = commands.get(name) if isinstance(commands, dict) else None
+            cmd = cmd if isinstance(cmd, dict) else {}
+            try:
+                log = read(safe_path(ctx.root, cmd.get("log")))
+                results = log.get("results")
+            except (OSError, ValueError, TypeError, RecursionError):
+                results = None
+            results = results if isinstance(results, dict) else {}
+            for test in expected:
+                status = results.get(test, "NOT_RUN")
                 key = digest([name, test])
-                rows[key] = dict(status="SKIPPED" if status == "IGNORED" else status, actual=status)
+                if status == "PASS":
+                    if cmd.get("exit_code") != 0:
+                        rows[key] = dict(status="BLOCKED", actual=cmd.get("exit_code"))
+                    continue
+                state = "SKIPPED" if status == "IGNORED" else status
+                if state not in ("FAIL", "SKIPPED", "NOT_RUN", "BLOCKED", "PARTIAL", "STALE"):
+                    state = "BLOCKED"
+                rows[key] = dict(status=state, actual=results.get(test))
+    # A rejected witness with nominally green rows still represents a failed
+    # attempt (e.g. missing assertion receipts or a wrong child selector).
+    if not rows:
+        for case in ctx.plans[gate]["cases"]:
+            key = case["id"]
+            if key in observed:
+                rows[key] = dict(status="BLOCKED", actual=observed[key].get("actual"))
     if rows:
-        entry = dict(run_id=run, version=record["version"], at=record["at"], failures=rows,
+        entry = dict(run_id=run, version=record.get("version"), at=record.get("at"), failures=rows,
                      record_sha256=digest(record))
         path = folder / f"failed-{gate}-{phase}-{digest(entry)}.json"
         if not path.exists():

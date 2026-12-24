@@ -107,7 +107,13 @@ class Runtime(unittest.TestCase):
         rel = "evidence/rerun.json"
         child = dict(id="supplement-1", test="integration", parent=rec["run_id"], suite="tests",
                      runner=suite["runner"], workspace=suite["workspace"], version=rec["version"],
-                     status="PASS", command="test one")
+                     status="PASS", command="go test -run ^integration$ ./...")
+        from runtime_fixture import engine
+        # An isolated child trial must not edit the shared sealed run.
+        original = self.root / suite["engine"]["file"]
+        self.addCleanup(original.write_bytes, original.read_bytes())
+        suite["engine"] = engine(self.root, rec["run_id"], rec["version"], suite, "IGNORED")
+        child["engine"] = engine(self.root, child["id"], rec["version"], suite, command=child["command"])
         suite["supplements"] = {"integration": fx.export(self.root, rel, child)}
         proof = Evidence(self.root)
         report = rt.native_inventory(ctx, "G14", rec, data, proof)
@@ -167,7 +173,8 @@ class Runtime(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "record"
             (root / "evidence").mkdir(parents=True)
-            ctx = SimpleNamespace(root=root)
+            ctx = SimpleNamespace(root=root, plans={"G09": {"cases": [{"id": "A"}]}},
+                                  execution={"tests": {"G09": {}}})
             bad = dict(run_id="old", at=fx.iso(3), version="first",
                        runs=[dict(id="A", actual=0, status="FAIL")])
             rt.retain_failure(ctx, "G09", "final", bad, {})

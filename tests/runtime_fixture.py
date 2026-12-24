@@ -16,7 +16,9 @@ def prepare(root, gate, plan):
         goals = {k: dict(code="delivered", effects={"store": dict(before=6, after=7)},
                          basis="terminal output") for k in read(policy / "business.json")}
         save(policy / "execution.json", dict(workspace=read(root / "project.json")["workspace"], tests=tests,
-             entries={OP: entry}, positives=goals))
+             entries={OP: entry}, positives=goals,
+             checks={g: {"tests": {"integration": dict(rerun="go test -run ^integration$ ./...",
+                                                        required=["peer"])}} for g in tests}))
     if gate in ("G08", "G09"):
         spec = read(policy / "execution.json")
         files = {}
@@ -26,6 +28,21 @@ def prepare(root, gate, plan):
             files[kind] = rel
         save(policy / f"build-{gate}.json", dict(workspace=spec["workspace"], version=plan["version"],
              files=files, registry=spec["entries"], entrypoint="dispatcher", runner=files.pop("runner")))
+
+
+def engine(root, run, version, suite, status="PASS", command="go test ./...", image=None):
+    from test_refactor import export
+    image = image or digest("native test binary")
+    ran = status == "PASS"
+    checks = {}
+    if ran:
+        check = dict(run_id=run, suite="tests", test="integration", image=image, check="peer", status="PASS")
+        checks["peer"] = export(root, f"evidence/{run}-assertion.json", check)
+    event = dict(before=image, loaded=image if ran else None, after=image, started=ran, finished=ran,
+                 status=status, checks=checks)
+    data = dict(run_id=run, version=version, suite="tests", command=command, selected=["integration"],
+                events={"integration": event}, runner=suite["runner"], workspace=suite["workspace"])
+    return export(root, f"evidence/{run}-engine.json", data)
 
 
 def capture(root, gate, phase, record):
@@ -83,5 +100,7 @@ def capture(root, gate, phase, record):
         report = read(root / record["commands"]["tests"]["log"])
         data["native"]["tests"] = dict(initial={"integration": "PASS"}, supplements={},
                                       report=digest(report), runner=runner, workspace=spec["workspace"])
+        suite = data["native"]["tests"]
+        suite["engine"] = engine(root, run, record["version"], suite)
     save(policy / f"witness-{run}.json", dict(observer="independent monitor", attempts=[run],
          **export(root, f"evidence/witness-{run}.json", data)))

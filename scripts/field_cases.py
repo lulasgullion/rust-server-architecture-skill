@@ -125,6 +125,9 @@ def matrix(rules, required, examples, contracts=None):
         sample, expected = row["input"], row["expected"]
         fields(expected, "accepted code field normalized state effects".split())
         texts(expected, "field code")
+        if expected["accepted"] is False:
+            from runtime_evidence import exact_code
+            exact_code(expected["code"])
         require(type(expected["accepted"]) is bool and type(expected["effects"]) is list
                 and expected["state"] is not None, f"missing oracle: {name}")
         state = expected["state"]

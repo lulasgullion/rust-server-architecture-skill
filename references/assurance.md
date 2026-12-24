@@ -1,6 +1,6 @@
-# 1.9.0 独立证据与发布资格
+# 1.9.1 独立证据与发布资格
 
-同时执行[1.9.0 业务执行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
+同时执行[1.9.1 业务执行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
 
 本页与[通用契约](api-contracts.md)、[基础格式](field-rules.md)配合使用。这里的新增字段和检查默认生效。目录由 `refactor.py start` 建立，外部策略由调用方或独立 CI 管理。示例均为结构说明，不能作为验收记录。用 `python -B scripts/refactor.py profiles` 查看全部专项。
 
