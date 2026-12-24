@@ -1,4 +1,4 @@
-# 1.5.0 通用后端重构检查器
+# 1.6.0 通用后端重构检查器
 
 ## 一句话委托和自动执行
 
@@ -16,7 +16,7 @@ python -B $gate catalog
 python -B $gate report $run
 ```
 
-**必读[字段验收与自动生成](field-rules.md)。** G03 之前使用 `fields $run extract`，G04 计划前使用 `fields $run examples`，G05 计划前使用 `fields $run render`。fields 也带相同 --task 和 --policy。辅助参考通过 `assist G06` 等命令读取，非 HTTP 加 --non-http。
+**必读[字段验收与自动生成](field-rules.md)。** G03 前先用 `fields $run discover` 并按[通用 API 契约](api-contracts.md)复核外部 api.json，按需 `fields $run expand`，然后 `fields $run extract`，G04 计划前使用 `fields $run examples`，G05 计划前使用 `fields $run render`。fields 也带相同 --task 和 --policy。辅助参考通过 `assist G06` 等命令读取，非 HTTP 加 --non-http。
 
 首次报告应为未完成。start 只接收空目录或新路径。默认扫描当前项目根目录常见的构建清单，推测技术栈，以清单摘要作为发现提示。未知时标为 backend，不能用这个提示证明源码、配置或生产版本一致。自动检测本模板的 Cargo、architecture.toml 和 xtask。Skill 在启动前需要读项目指令和真实结构，必要时显式传 `--project`、`--source`、`--target`、`--scope`、`--baseline`、`--environment`、`--revision`、`--rust-workspace`。基线应优先用可复查的源码与工作树快照。目标默认沿用源栈，环境默认隔离。非本模板项目不强制 Rust、HTTP、存储类型或目录结构。
 
@@ -39,6 +39,7 @@ start 生成记录目录和旁边的 `<目录名>.policy`。可用 `--policy` �
 | mandate.json | 启动 | 与 project.json 逐字段匹配，委托终点另与调用参数核对。包含范围、修订、基线、环境和交付等级。 |
 | G02.json | 盘点完成、执行 G02 计划封存前 | sources 是来源到 ID 数组的映射。operations 为 enable、retain、later、disable、pending 五类互斥清单。多来源并集必须与完整处置集合相等，项目计划必须一致。别名消歧证据附在来源快照。 |
 | fields.json | G03 计划前 | 除停用操作外的全部原始规则来源、摘要、位置、验证语义和环境。 |
+| api.json | G03 计划前 | 独立核实操作、输入输出、终态、字段类型与专项场景，每一缺失方向都要有证据。 |
 | G04.json | 复核批次方案后、冻结用例前 | 固定变更依赖图、最少分支与变体、比较等级、依赖清单、原生工程命令和指标，不允许到执行门临时降级。 |
 | oracles.json | G05 计划前 | 受控参照按用例 ID 提供分支、输入和预期的组合摘要。 |
 | G08.json、G09.json | 对应试点、候选产生后，开始该轮验收前 | 由受控构建产出六项实际指纹。冻结后换构建要开新记录。 |
@@ -84,7 +85,7 @@ interim 允许只保留本轮抽查的非空 runs 子集，必须写 counterexam
 
 at、verified_at 分别为采集和本轮复验时间，ISO 8601 带时区。复验不得早于采集或前一复验。旧证据复用时 reuse 填含 basis 文件、reviewer、version、inputs（计划输入文件 SHA-256）的对象，其他时候为 null。不能复用历史灰度替代实际观察。
 
-**行内 evidence** 指向采集端的 JSON，以用例 ID 为键。每项最少含 run_id、version、environment、variant、actual，必须对应实测。业务实证门的附加字段见下表。独立工具按实际输入导出，禁止从预期自动填充观测。
+**行内 evidence** 指向采集端的 JSON，以用例 ID 为键。每项最少含 run_id、version、environment、variant、actual，必须对应实测。业务实证门的附加字段见下表。字段用例附加 trace_id，响应方向还须包含[原始 output 和取值路径](api-contracts.md)。独立工具按实际输入导出，禁止从预期自动填充观测。
 
 ```json
 {"C-7":{"run_id":"check-21","version":"build-8","environment":"replica-b",
@@ -138,4 +139,4 @@ python -B $gate report ./clean-copy --task full --policy $trustedPolicy --pin $t
 if ($LASTEXITCODE -ne 0) { throw '任务未达标或归档失效' }
 ```
 
-0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。原 1.4.0 记录请保留，用对应版本只读查阅。1.5.0 按新范围重新导入原始证据和复核结果，不自动补造新字段或新结论。
+0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。原 1.5.0 记录请保留，用对应版本只读查阅。1.6.0 按新范围重新导入原始证据和复核结果，不自动补造新字段或新结论。

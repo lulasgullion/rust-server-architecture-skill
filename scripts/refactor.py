@@ -277,16 +277,20 @@ def main():
     helper.add_argument("--non-http", action="store_true")
     field = sub.add_parser("fields", help="generate field evidence without overwriting files")
     field.add_argument("directory", type=Path)
-    field.add_argument("action", choices=("extract", "examples", "render"))
+    field.add_argument("action", choices=("discover", "expand", "extract", "examples", "render"))
     for command in (init, seal, report, field):
         command.add_argument("--task", choices=TASKS, default="full")
         command.add_argument("--policy", type=Path, help="external trusted input directory")
+    sub.add_parser("profiles", help="list mandatory type and domain scenarios")
     sub.add_parser("catalog", help="list controls and required delivery fields")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     try:
-        if args.command == "assist":
+        if args.command == "profiles":
+            from api_contracts import profile_catalog
+            result = profile_catalog()
+        elif args.command == "assist":
             result = assistants([args.gate], http=not args.non_http)
         elif args.command == "catalog":
             result = {g: dict(card, requirements={r: ROLES[r] for r in card["roles"]})

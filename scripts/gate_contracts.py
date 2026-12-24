@@ -239,6 +239,11 @@ def raw_runs(ctx, gate, plan, record, proof):
         if "G08" <= gate <= "G14" and key in ctx.cases:
             required.append("trace_id")
             ctx.trace_links[(record["run_id"], key)] = string(raw["trace_id"])
+            rule = ctx.rules[case["rule"]]
+            if rule["direction"] == "response":
+                from api_contracts import verify_output
+                required.append("output")
+                verify_output(rule, raw["output"], ctx.examples[key]["input"], raw["actual"])
         if gate == "G10":
             required += ["mode", "instances"]
         if gate == "G11":
@@ -445,6 +450,13 @@ def failed_snapshot(ctx, gate, phase, state, stats):
         for stage in ("interim", "final"):
             capture(trace_name(gate, stage))
     if gate in ("G03", "G05"):
+        if gate == "G03":
+            try:
+                api = outside(ctx, "api")
+                files["policy/api.json"] = digest(api)
+                visit(api)
+            except (OSError, ValueError, RecursionError) as exc:
+                files["policy/api.json"] = {"missing": type(exc).__name__}
         name = "fields" if gate == "G03" else "oracles"
         try:
             spec = outside(ctx, name)
@@ -466,6 +478,7 @@ def trust_templates(project):
                                                 ("enable", "disable", "later", "retain", "pending")})
     if through >= "G03":
         spec["fields"] = {}
+        spec["api"] = {}
     if through >= "G04":
         spec["G04"] = dict(
             graph=dict(components={}, changed=[], operations={}), requirements=[],

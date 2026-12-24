@@ -27,8 +27,16 @@ def source(root, payload, kind="schema"):
     save(root / rel, payload)
     checksum = hashlib.sha256((root / rel).read_bytes()).hexdigest()
     save(authority(root) / "fields.json", {OP: [dict(
-        kind=kind, location="message", file=rel, sha256=checksum,
+        kind=kind, location="message", file=rel, sha256=checksum, direction="request", outcome="",
         environments=["worker-a", "worker-b"], semantics="Unicode code points after decoding")]})
+
+
+def raw_rules(root):
+    from field_sources import inventory
+    from gate_checks import Evidence
+    policy = authority(root)
+    return {INVENTORY: inventory(read(policy / "fields.json"), read(policy / "G02.json")["operations"],
+                                 Evidence(root))}
 
 
 def generate(root, action):
@@ -36,16 +44,30 @@ def generate(root, action):
     subprocess.run(cmd, check=True, capture_output=True)
 
 
+def evaluate(rule, sample):
+    v = sample["value"]
+    if rule["direction"] == "response":
+        ok = type(v) is bool
+    else:
+        ok = type(v) is str and validator(v)
+    return dict(accepted=ok, code="OK" if ok else "INVALID", field="$", normalized=v,
+                state=dict(outcome="done", message="ok" if ok else "bad", readback="unchanged"),
+                effects=[])
+
+
 def probes(root, gate, phase, record):
     examples = read(root / EXAMPLES)
+    rules = read(root / INVENTORY)
     cases = {row["id"]: row for row in fx.CASES if row["id"] in examples}
     if gate == "G07" and phase == "final":
-        case = next(c for c in cases.values() if not c["expected"]["accepted"])
-        value = examples[case["id"]]["input"]["value"]
-        save(root / CONTROLS, {case["rule"]: dict(
-            case=case["id"], version=record["version"], run_id=record["run_id"],
-            input_sha256=case["input"], original=case["expected"],
-            mutant=dict(field="$", accepted=validator(value, 4)))})
+        controls = {}
+        for case in cases.values():
+            if not case["expected"]["accepted"]:
+                controls[case["rule"]] = dict(
+                    case=case["id"], version=record["version"], run_id=record["run_id"],
+                    input_sha256=case["input"], original=case["expected"],
+                    mutant=dict(field="$", accepted=True))
+        save(root / CONTROLS, controls)
     if not "G08" <= gate <= "G14":
         return
     data = {}
@@ -55,19 +77,27 @@ def probes(root, gate, phase, record):
             continue
         case = cases[name]
         sample = examples[name]["input"]
-        value = sample["value"]
-        accept = validator(value)
-        result = dict(accepted=accept, code="OK" if accept else "LONG", field="$",
-                      normalized=value, state="unchanged", effects=[])
+        rule = rules[case["rule"]]
+        result = evaluate(rule, sample)
+        accept = result["accepted"]
+        mode = "mutation" if rule["direction"] == "response" and not accept else "live"
+        wire = dict(direction=rule["direction"], outcome="done", location="message", path="$",
+                    mode=mode, present=sample["present"], value=sample["value"])
         data[name] = dict(trace_id=record["run_id"] + name, run_id=record["run_id"],
                           version=record["version"], subject=OP, environment=case["environment"],
-                          variant=case["variant"], input_sha256=digest(sample), result=result,
-                          events=[dict(rule=case["rule"], field="$", accepted=accept, normalized=value)])
+                          variant=case["variant"], input_sha256=digest(sample), result=result, wire=wire,
+                          events=[dict(rule=case["rule"], field="$", accepted=accept,
+                                       normalized=sample["value"])])
     if data:
         log = root / f"evidence/{gate}-{phase}.txt"
         raw = read(log)
         for name in data:
             raw[name]["trace_id"] = data[name]["trace_id"]
+            wire = data[name]["wire"]
+            if wire["direction"] == "response":
+                raw[name]["output"] = dict(outcome="done", mode=wire["mode"], location="message",
+                                           document={"value": wire["value"]} if wire["present"] else {},
+                                           indices=[])
         save(log, raw)
         save(root / trace_name(gate, phase), data)
 
@@ -81,15 +111,35 @@ class FullFields(unittest.TestCase):
         initialize(root, "G14", "test", "events", "worker")
         source(root, {"maxLength": 3})
         fx.complete(root, route("G14")[:3])
+        pol = authority(root) / "fields.json"
+        policy = read(pol)
+        rel = "evidence/result.json"
+        save(root / rel, {"type": "boolean"})
+        policy[OP].append(dict(policy[OP][0], file=rel, direction="response", outcome="done",
+                               sha256=hashlib.sha256((root / rel).read_bytes()).hexdigest()))
+        save(pol, policy)
+        fx.api(root)
         fx.fill(root, "G04", "plan")
+        generate(root, "discover")
         generate(root, "extract")
         generate(root, "examples")
+        rules = read(root / INVENTORY)
         examples = read(root / EXAMPLES)
-        for row in examples.values():
-            value = {"at": "abc", "below": "ab", "above": "abcd"}[row["branch"]["variant"]]
-            row["input"]["value"] = value
-            row["expected"].update(field="$", normalized=value, state="unchanged",
-                                   code="LONG" if len(value) == 4 else "OK")
+        for name, row in examples.items():
+            rule = rules[row["branch"]["rule"]]
+            variant = row["branch"]["variant"]
+            response = rule["direction"] == "response"
+            sample = row["input"]
+            sample["context"].update(condition=variant)
+            values = {"at": "abc", "below": "ab", "above": "abcd", "is-boolean": True,
+                      "wrong-type": 5, "present": True if response else "ok", "wrong-kind": 42,
+                      "unicode-text": "汉字", "leading-space": " x", "trailing-space": "x ",
+                      "text-boolean": "true", "numeric-boolean": 1}
+            if variant in values:
+                sample["value"] = values[variant]
+            row["expected"] = evaluate(rule, sample)
+            if response and not row["expected"]["accepted"]:
+                cls.mutant = name
         save(root / EXAMPLES, examples)
         save(authority(root) / "oracles.json", {key: digest(row) for key, row in examples.items()})
         generate(root, "render")
@@ -108,10 +158,15 @@ class FullFields(unittest.TestCase):
         result = Audit(self.root).run()
         self.assertTrue(result["ready_for_release"])
         cov = result["field_coverage"]
-        self.assertEqual(cov["required"], 6)
+        self.assertEqual(cov["required"], 60)
+        sections = cov["executions"]["G14"]["segments"]
+        self.assertEqual(sections["direction/request"]["passed"], 38)
+        self.assertEqual(sections["direction/response"]["passed"], 22)
+        self.assertGreater(sections["response/mutation"]["passed"], 0)
+        self.assertGreater(sections["response/live"]["passed"], 0)
         for gate in ("G09", "G11", "G12", "G14"):
             summary = cov["executions"][gate]
-            self.assertEqual(summary["complete_rules"], 1)
+            self.assertEqual(summary["complete_rules"], 4)
             for key in ("executed", "hit", "passed"):
                 self.assertEqual(summary[key]["percent"], 100)
         self.assertEqual(cov["executions"]["G08"]["passed"]["count"], 1)
@@ -161,6 +216,15 @@ class FullFields(unittest.TestCase):
             with self.subTest(key=key):
                 self.reject("G14", trace_name("G14", "final"),
                             lambda d: d[self.name].update({key: wrong}), msg)
+
+    def test_raw_output_cannot_drift(self):
+        self.reject("G14", "evidence/G14-final.txt",
+                    lambda d: d[self.mutant]["output"].update(document={"value": "forged"}),
+                    "raw response value")
+
+    def test_response_mutation_cannot_claim_live(self):
+        self.reject("G14", trace_name("G14", "final"),
+                    lambda d: d[self.mutant]["wire"].update(mode="live"), "wire field readback")
 
     def test_cli_does_not_overwrite(self):
         with self.assertRaises(subprocess.CalledProcessError):
@@ -220,10 +284,10 @@ class Extractor(unittest.TestCase):
             spec[OP][0]["semantics"] = runtime
             save(policy, spec)
             with self.assertRaisesRegex(ValueError, "format assertion"):
-                artifacts(Audit(root), "extract")
+                raw_rules(root)
             runtime["format_mode"] = "assertion"
             save(policy, spec)
-            inv = artifacts(Audit(root), "extract")[INVENTORY]
+            inv = raw_rules(root)[INVENTORY]
             self.assertEqual(len(inv), 3)
             self.assertEqual(len(branches(inv)), 18)
 
@@ -237,7 +301,7 @@ class Extractor(unittest.TestCase):
                 anchor="validator:42")])
             source(root, doc, "native")
             from field_rules import artifacts
-            rules = artifacts(Audit(root), "extract")[INVENTORY]
+            rules = raw_rules(root)[INVENTORY]
             required = branches(rules)
             self.assertEqual(len(required), 6)
             examples = example_template(required)
@@ -248,7 +312,7 @@ class Extractor(unittest.TestCase):
             doc["rules"][0]["variants"].pop("partial")
             source(root, doc, "native")
             with self.assertRaisesRegex(ValueError, "negative"):
-                artifacts(Audit(root), "extract")
+                raw_rules(root)
 
     def test_assist_cli_success_and_protocol_filter(self):
         command = [sys.executable, "-B", str(SCRIPTS / "refactor.py"), "assist", "G06"]

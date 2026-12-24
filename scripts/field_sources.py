@@ -70,6 +70,8 @@ def walk(doc, node, path, emit, depth=0):
     unsupported = set(node) - SUPPORTED - META
     require(not unsupported, f"export unsupported constraints as native facts: {sorted(unsupported)}")
     require(set(node) & SUPPORTED, f"unconstrained schema at {path}, export native facts")
+    if "default" in node:
+        emit(path, "default", node["default"], {"omitted": None, "supplied": None})
     if "properties" in node or "required" in node:
         require(node.get("properties") or "type" in node, "empty schema, provide source evidence")
     properties = node.get("properties", {})
@@ -92,7 +94,7 @@ def walk(doc, node, path, emit, depth=0):
         walk(doc, node["items"], path + "/*", emit, depth + 1)
 
 
-def openapi(doc, subject, emit):
+def openapi(doc, subject, emit, response=None):
     require(doc["openapi"].startswith("3.1."), "use OpenAPI 3.1 JSON or native facts")
     matches = [(url, verb, item, op) for url, item in doc["paths"].items()
                for verb, op in item.items()
@@ -125,6 +127,35 @@ def openapi(doc, subject, emit):
                 emit(path, "required", True, variants("required", True))
             walk(doc, item["schema"], path, emit)
 
+    if response is None:
+        return
+    replies = op.get("responses")
+    require(type(replies) is dict and replies, "missing OpenAPI responses")
+    for status, item in sorted(replies.items()):
+        import re
+        require(re.fullmatch(r"default|[1-5](?:[0-9]{2}|XX)", status), "invalid response status")
+        reply = resolve(doc, item)
+        string(reply["description"])
+        base = prefix + "/responses/" + status
+
+        def output(path, kind, value, cases):
+            response(path, kind, value, cases, status)
+
+        headers = set()
+        for name, raw in reply.get("headers", {}).items():
+            require(name.lower() not in headers, "duplicate response header")
+            headers.add(name.lower())
+            header = resolve(doc, raw)
+            path = base + "/header/" + pointer(name)
+            if header.get("required", False):
+                output(path, "required", True, variants("required", True))
+            walk(doc, header["schema"], path, output)
+        content = reply.get("content", {})
+        if not content:
+            output(base + "/body", "noBody", True, {"absent": True, "unexpected": False})
+        for media, schema in sorted(content.items()):
+            walk(doc, schema["schema"], base + "/body/" + pointer(media), output)
+
 
 def inventory(policy, groups, proof):
     subjects = set(sum(groups.values(), [])) - set(groups["disable"])
@@ -134,7 +165,15 @@ def inventory(policy, groups, proof):
         sources = policy[subject]
         require(type(sources) is list and sources, f"missing field sources: {subject}")
         for source in sources:
-            fields(source, "kind location file sha256 environments semantics".split())
+            names = "kind location file sha256 environments semantics".split()
+            if source["kind"] in ("schema", "native"):
+                names += ["direction", "outcome"]
+                require(source["direction"] in ("request", "response"), "unknown field direction")
+                if source["direction"] == "request":
+                    require(source["outcome"] == "", "request cannot specify response status")
+                else:
+                    string(source["outcome"])
+            fields(source, names)
             texts(source, "location")
             if not isinstance(source["semantics"], dict):
                 string(source["semantics"])
@@ -147,8 +186,11 @@ def inventory(policy, groups, proof):
             kind = source["kind"]
             before = len(rules)
 
-            def emit(path, constraint, value, cases):
-                key = "field-" + digest([subject, source["location"], path, constraint])[:24]
+            def emit(path, constraint, value, cases, status=None):
+                direction = "response" if status else source.get("direction", "request")
+                outcome = status or source.get("outcome", "")
+                slot = "slot-" + digest([subject, direction, outcome, source["location"], path])[:24]
+                key = "field-" + digest([slot, constraint])[:24]
                 require(key not in rules, f"duplicate/conflicting rule {subject} {path} {constraint}")
                 if constraint in ("pattern", "format"):
                     semantics = source["semantics"]
@@ -164,13 +206,14 @@ def inventory(policy, groups, proof):
                                 "unconfirmed format assertion, export native facts")
                     if constraint == "pattern":
                         require(semantics["matching"] != "assertion", "declare regex matching mode")
-                rules[key] = dict(subject=subject, path=path, constraint=constraint, value=value,
+                rules[key] = dict(subject=subject, path=path, direction=direction, outcome=outcome,
+                                  slot=slot, constraint=constraint, value=value,
                                   variants=cases, source=source)
 
             if kind == "schema":
                 walk(doc, doc, "$", emit)
             elif kind == "openapi":
-                openapi(doc, subject, emit)
+                openapi(doc, subject, emit, emit)
             elif kind == "none":
                 require(len(sources) == 1, "mixed no-input declaration")
                 same(doc, dict(subject=subject, inputs=[], schema=dict(
@@ -189,6 +232,7 @@ def inventory(policy, groups, proof):
                     for name in cases:
                         string(name)
                     name = row["constraint"]
+                    require(name not in ("profile", "noBody"), "reserved native constraint")
                     if name in SUPPORTED:
                         for variant, outcome in variants(name, row["value"]).items():
                             require(variant in cases and (outcome is None or outcome == cases[variant]),

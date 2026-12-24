@@ -2,16 +2,30 @@
 
 import html
 
+from api_contracts import FIXED, summary, verify_contract_case
 from gate_checks import digest, encode, fields, number, require, string, texts
 from gate_contracts import same
 from field_sources import BOUNDS, LENGTHS, identity, requirement
 
 
-def example_template(required):
-    return {identity(key): dict(branch=requirement(key), input=dict(present=True, value=None, context={}),
+def example_template(required, rules=None):
+    items = {identity(key): dict(branch=requirement(key), input=dict(present=True, value=None, context={}),
                                 expected=dict(accepted=outcome, code="", field="", normalized=None,
                                               state=None, effects=[]))
             for key, outcome in required.items()}
+
+    if rules is not None:
+        for key in required:
+            row = items[identity(key)]
+            rule = rules[key[1]]
+            kind, variant = rule["constraint"], key[3]
+            row["expected"].update(field=rule["path"], state=dict(outcome=rule["outcome"], message="", readback=None))
+            if (kind, variant) in (("required", "missing"), ("noBody", "absent"),
+                                   ("profile", "omitted"), ("default", "omitted")):
+                row["input"]["present"] = False
+            if kind == "profile":
+                row["input"]["value"] = FIXED.get(variant)
+    return items
 
 
 def matches(value, name):
@@ -30,9 +44,13 @@ def verify_value(rule, variant, sample, accepted):
             "invalid field input")
     kind, cap = rule["constraint"], rule["value"]
     native = rule["source"]["kind"] == "native"
+    if kind == "profile":
+        return
     if native:
         cap = cap["parameter"]
-    if kind == "required":
+    if kind in ("noBody", "default"):
+        require(present == (variant in ("unexpected", "supplied")), "wrong presence probe")
+    elif kind == "required":
         require(present == accepted, "presence probe mismatch")
     elif not native:
         require(present, "missing probe value")
@@ -63,6 +81,10 @@ def verify_value(rule, variant, sample, accepted):
         require((encode(v) in set(map(encode, cap))) == accepted, "enum probe mismatch")
     elif kind == "const":
         require((encode(v) == encode(cap)) == accepted, "const probe mismatch")
+    elif kind == "multipleOf":
+        from fractions import Fraction
+        require(number(v) and ((Fraction(str(v)) / Fraction(str(cap))).denominator == 1) == accepted,
+                "multipleOf probe mismatch")
     elif kind == "uniqueItems":
         require(type(v) is list and (len(set(map(encode, v))) == len(v)) == accepted,
                 "unique items probe mismatch")
@@ -70,7 +92,7 @@ def verify_value(rule, variant, sample, accepted):
         require(type(v) is str, "string probe required")
 
 
-def matrix(rules, required, examples):
+def matrix(rules, required, examples, contracts=None):
     fields(examples, map(identity, required))
     rows, seen = [], set()
     for key, outcome in required.items():
@@ -88,6 +110,14 @@ def matrix(rules, required, examples):
         rule = rules[key[1]]
         same(expected["field"], rule["path"], "asserted field")
         verify_value(rule, key[3], sample, expected["accepted"])
+        if rule["constraint"] == "pattern" and key[3] in ("prefix", "suffix"):
+            base = examples[identity((*key[:3], "match"))]["input"]["value"]
+            value = sample["value"]
+            require(type(base) is str and len(value) > len(base)
+                    and (value.endswith(base) if key[3] == "prefix" else value.startswith(base)),
+                    "regex probe must extend the matching input")
+        if contracts is not None:
+            verify_contract_case(contracts, rule, key[3], sample, expected)
         probe = (key[:3], digest(sample))
         require(probe not in seen, "duplicate field input")
         seen.add(probe)
@@ -100,17 +130,18 @@ def cell(value):
     return html.escape(encode(value), quote=False).replace("|", "&#124;").replace("`", "&#96;")
 
 
-def markdown(rules, rows, examples):
-    lines = ["# 接口字段契约与验收示例", "", "以下为冻结的预期值。实测结果见对应门禁报告。"]
+def markdown(rules, rows, examples, contracts):
+    lines = summary(contracts, rules, rows, cell)
     grouped = {}
     for row in rows:
         grouped.setdefault(row["rule"], []).append(row)
     for name, rule in sorted(rules.items(), key=lambda pair: (pair[1]["subject"], pair[1]["path"], pair[0])):
         source = rule["source"]
         lines.extend(["", "## " + name, "",
-                      "| 操作 | 位置 | 字段 | 约束 | 参数 |",
-                      "|---|---|---|---|---|",
-                      "| " + " | ".join(map(cell, [rule["subject"], source["location"], rule["path"],
+                      "| 操作 | 方向 | 状态 | 位置 | 字段 | 约束 | 参数 |",
+                      "|---|---|---|---|---|---|---|",
+                      "| " + " | ".join(map(cell, [rule["subject"], rule["direction"], rule["outcome"],
+                                                    source["location"], rule["path"],
                                                     rule["constraint"], rule["value"]])) + " |",
                       "", "来源与验证方式", "", "    " + encode(source), ""])
         if name not in grouped:

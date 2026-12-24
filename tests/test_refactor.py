@@ -42,6 +42,26 @@ def content_hash(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def api(root):
+    from api_contracts import FIELD_TEXT, OP_TEXT
+    from field_rules import artifacts
+    policy = artifacts(Audit(root), "discover")["api.template.json"]
+    for op, item in policy.items():
+        item.update({k: "fixture-" + k for k in OP_TEXT.split()})
+        item["outcomes"] = {"done": "completed"}
+        for side in item["absent"]:
+            rel = f"evidence/absent-{side}.json"
+            item["absent"][side] = rel
+            save(root / rel, dict(subject=op, direction=side, reason="scheduled job", anchor="events:2"))
+        for field in item["fields"].values():
+            field.update({k: "fixture-" + k for k in FIELD_TEXT.split()})
+            for key in field["checks"]:
+                field["checks"][key] = key in ("present", "true-value", "false-value", "empty", "spaces",
+                                              "single-space", "fullwidth-space", "tab", "newline",
+                                              "leading-space", "trailing-space", "unicode-text")
+    save(authority(root) / "api.json", policy)
+
+
 def prepare_plan(root, gate, obj):
     policy = authority(root)
     for k, v in obj.items():
@@ -61,6 +81,7 @@ def prepare_plan(root, gate, obj):
         save(policy / "fields.json", {OP: [dict(kind="none", location="scheduler", file=rel,
              sha256=hashlib.sha256((root / rel).read_bytes()).hexdigest(),
              environments=["worker-a", "worker-b"], semantics="fixed dispatch without parameters")]})
+        api(root)
         for path, data in artifacts(Audit(root), "extract").items():
             save(root / path, data)
     if gate == "G05" and not (root / "evidence/field-api.md").exists():

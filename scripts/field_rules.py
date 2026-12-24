@@ -1,5 +1,6 @@
 """Mandatory cross-stage field checks. The scope comes from sources, never run counts."""
 
+from api_contracts import PROFILES, bind, draft, expand, verify_trace
 from gate_checks import Evidence, digest, fields, read, require, string
 from gate_contracts import execution_key, outside, same
 from field_cases import example_template, markdown, matrix
@@ -14,7 +15,14 @@ CONTROLS = "evidence/field-controls.json"
 def artifacts(ctx, action):
     proof = Evidence(ctx.root)
     groups = outside(ctx, "G02")["operations"]
-    rules = inventory(outside(ctx, "fields"), groups, proof)
+    policy = outside(ctx, "fields")
+    rules = inventory(policy, groups, proof)
+    if action == "discover":
+        return {"api.template.json": draft(policy, rules)}
+    contracts = outside(ctx, "api")
+    if action == "expand":
+        return {"api.expanded.json": expand(contracts, rules)}
+    bind(policy, rules, contracts, proof)
     if action == "extract":
         return {INVENTORY: rules}
     same(read(proof.add(INVENTORY)), rules, "field inventory")
@@ -25,16 +33,19 @@ def artifacts(ctx, action):
     required = branches(rules, subjects)
     if action == "examples":
         return {"field-requirements.json": [requirement(k) for k in required],
-                EXAMPLES: example_template(required)}
+                EXAMPLES: example_template(required, rules)}
     examples = read(proof.add(EXAMPLES))
-    rows = matrix(rules, required, examples)
-    return {DOCUMENT: markdown(rules, rows, examples), "field-matrix.json": rows}
+    rows = matrix(rules, required, examples, contracts)
+    return {DOCUMENT: markdown(rules, rows, examples, contracts), "field-matrix.json": rows}
 
 
 def field_plan(ctx, gate, plan, proof, external):
     if gate == "G03":
         external = outside(ctx, "fields")
         ctx.rules = inventory(external, ctx.groups, proof)
+        ctx.contracts = outside(ctx, "api")
+        bind(external, ctx.rules, ctx.contracts, proof)
+        external = {"sources": external, "contracts": ctx.contracts}
         ctx.required = branches(ctx.rules)
         same(read(proof.add(INVENTORY)), ctx.rules, "field inventory")
     if gate == "G04":
@@ -43,18 +54,21 @@ def field_plan(ctx, gate, plan, proof, external):
                   if r["rule"].startswith("field-")}
         missing, extra = ctx.required.keys() - actual, actual - ctx.required.keys()
         require(not missing and not extra, f"field requirements missing={sorted(missing)} extra={sorted(extra)}")
+        environments = {}
         for subject, _, env, _ in map(execution_key, ctx.strategy["requirements"]):
-            for rule in ctx.rules.values():
-                if rule["subject"] == subject:
-                    require(env in rule["source"]["environments"], f"unmapped field environment {env}")
+            environments.setdefault(subject, set()).add(env)
+        for rule in ctx.rules.values():
+            missing = environments.get(rule["subject"], set()) - set(rule["source"]["environments"])
+            require(not missing, f"unmapped field environments {sorted(missing)}")
     if gate == "G05":
         examples = read(proof.add(EXAMPLES))
-        rows = matrix(ctx.rules, ctx.required, examples)
+        ctx.examples = examples
+        rows = matrix(ctx.rules, ctx.required, examples, ctx.contracts)
         external = outside(ctx, "oracles")
         same(external, {key: digest(row) for key, row in examples.items()}, "independent field oracle")
         ctx.cases = {r["id"]: r for r in rows}
         same(proof.add(DOCUMENT).read_text(encoding="utf-8"),
-             markdown(ctx.rules, rows, examples), "field API document")
+             markdown(ctx.rules, rows, examples, ctx.contracts), "field API document")
     if gate == "G06":
         same({r["id"]: r for r in plan["matrix"] if r["rule"].startswith("field-")},
              ctx.cases, "field case matrix")
@@ -105,7 +119,7 @@ def field_observation(ctx, gate, phase, record, proof, stats):
     for name, value in actual.items():
         case = ctx.cases[name]
         trace = data[name]
-        fields(trace, "trace_id run_id version subject environment variant input_sha256 events result".split())
+        fields(trace, "trace_id run_id version subject environment variant input_sha256 events result wire".split())
         token = string(trace["trace_id"])
         require(token not in ctx.trace_ids, "reused field trace")
         same(token, ctx.trace_links[(record["run_id"], name)], "raw trace ID")
@@ -121,6 +135,7 @@ def field_observation(ctx, gate, phase, record, proof, stats):
         expected = dict(rule=case["rule"], field=value["field"], accepted=value["accepted"],
                         normalized=value["normalized"])
         same(hits, [expected], f"missing or ambiguous validator hit {name}")
+        verify_trace(ctx, case, trace, value)
     stats["verified_fields"] = sorted(actual)
 
 
@@ -146,6 +161,29 @@ def coverage(ctx):
                   extracted_rules=len(ctx.rules), required=total, inventory=stage("G03"),
                   planned=stage("G04"), documented=stage("G05"), designed=stage("G06"),
                   branches={name: requirement(key) for name, key in keys.items()}, executions={})
+    segments = {}
+    for name, key in keys.items():
+        rule = ctx.rules[key[1]]
+        meta = ctx.contracts[rule["subject"]]["fields"][rule["slot"]]
+        labels = ["direction/" + rule["direction"], "field/" + rule["slot"]]
+        if rule["direction"] == "response":
+            labels.append("outcome/" + rule["outcome"])
+            outcome = ctx.required[key]
+            if outcome is None and frozen("G05"):
+                outcome = ctx.cases[name]["expected"]["accepted"]
+            labels.append("response/pending" if outcome is None else
+                          "response/live" if outcome else "response/mutation")
+        if rule["constraint"] == "profile":
+            labels.append("specialist/all")
+            labels += ["profile/" + p for p in meta["profiles"] if key[3] in PROFILES[p].split()]
+        for label in labels:
+            segments.setdefault(label, set()).add(name)
+        result["branches"][name].update(slot=rule["slot"], direction=rule["direction"],
+                                        path=rule["path"], outcome=rule["outcome"])
+    result["segments"] = {label: dict(required=len(names),
+                                      designed=len(names) if frozen("G06") else 0,
+                                      documented=len(names) if frozen("G05") else 0)
+                          for label, names in sorted(segments.items())}
     for gate in ctx.route:
         if not "G08" <= gate <= "G14":
             continue
@@ -167,4 +205,10 @@ def coverage(ctx):
             complete_ratio=round(100 * (1 - len(incomplete)/len(rules)), 6) if rules else None,
             complete_rules=len(rules - incomplete),
             incomplete_rules=sorted(incomplete))
+        detail = result["executions"][gate]["segments"] = {}
+        for label, names in sorted(segments.items()):
+            detail[label] = dict(required=len(names), executed=len(names & done),
+                                 hit=len(names & verified), passed=len(names & passed),
+                                 percent=round(100 * len(names & passed) / len(names), 6),
+                                 missing=sorted(names - passed))
     return result
