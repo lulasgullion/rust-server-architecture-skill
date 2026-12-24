@@ -72,6 +72,8 @@ def inferred(group):
         types.add("object")
     elif {"minimum", "maximum", "multipleOf", "exclusiveMinimum", "exclusiveMaximum"} & group.keys():
         types.add("number")
+    if "container" in group:
+        types.add(parameter(group["container"]))
     if "noBody" in group:
         return ["absent"], []
     profiles.update(types & {"boolean", "array", "object"})
@@ -146,12 +148,21 @@ def validate_field(meta, reference, group):
     for key in ("direction", "outcome", "location", "path"):
         same(meta[key], reference[key], "field " + key)
     texts(meta, FIELD_TEXT)
+    require(len(set(meta[k].strip() for k in FIELD_TEXT.split())) >= 3 and
+            all(meta[k].strip().lower() not in ("x", "unknown", "待确认", "待核实") for k in FIELD_TEXT.split()),
+            "unreviewed field text")
     types = meta["types"]
     if reference["types"]:
         same(types, reference["types"], "field types")
     else:
         actual = ids(types, "types")
         require(actual and actual <= TYPES, "specify wire types")
+    declared = re.search(r"\b(?:is (?:an? )?|type[ :=]+)(integer|string|boolean|number|object|array)\b|"
+                         r"类型[为：: ]+(整数|字符串|布尔|数字|对象|数组)", meta["description"].lower())
+    if declared:
+        kind = declared[1] or dict(zip("整数 字符串 布尔 数字 对象 数组".split(),
+                                       "integer string boolean number object array".split()))[declared[2]]
+        require(kind in types, "description contradicts wire type")
     profiles = ids(meta["profiles"], "profiles")
     mandatory = set(reference["profiles"]) | (set(types) & {"boolean", "array", "object"})
     require(mandatory <= profiles <= PROFILES.keys(), "missing or unknown specialist profile")
@@ -166,6 +177,13 @@ def validate_field(meta, reference, group):
     fields(checks, required)
     require(all(type(value) is bool for value in checks.values()), "unresolved specialist scenario")
     if checks:
+        from field_cases import matches
+        for name, literal in FIXED.items():
+            if name not in checks or not checks[name] or name == "zero":
+                continue
+            require(any(matches(literal, t) for t in types), "accepted literal contradicts field type")
+            if type(literal) is str and "maxLength" in group:
+                require(len(literal) <= parameter(group["maxLength"]), "accepted literal exceeds length")
         require(checks["present"], "missing positive field probe")
         if "required" in group:
             require(not checks["omitted"], "required field cannot be omitted")
@@ -210,6 +228,8 @@ def bind(policy, rules, contracts, proof):
                 rule = next(iter(group.values()))
                 key = "field-" + digest([slot, "profile"])[:24]
                 rules[key] = dict(rule, constraint="profile", value=meta["profiles"], variants=checks)
+                if "enum" in group:
+                    rules[key]["members"] = parameter(group["enum"])
     return rules
 
 
@@ -230,6 +250,31 @@ def verify_profile(meta, variant, sample):
             require(not value.isascii(), "non-ASCII address required")
         if variant == "domain-case":
             require(any(c.isupper() for c in value.split("@")[1]), "upper-case domain required")
+    if variant == "malformed" and "email" in profiles:
+        require(not re.fullmatch(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+", value),
+                "malformed probe looks like an ordinary address")
+    if variant in ("precision", "scale", "rounding", "overflow") and specific & {"amount", "quantity"}:
+        from decimal import Decimal, InvalidOperation
+        try:
+            n = Decimal(str(value))
+            require(n.is_finite() and (variant == "overflow" or n.as_tuple().exponent < 0),
+                    "numeric specialist sample")
+        except InvalidOperation as exc:
+            raise ValueError("invalid numeric specialist sample") from exc
+    if variant in ("invalid-date", "valid-date", "leap-day"):
+        import datetime
+        require(type(value) is str, "calendar probe required")
+        try:
+            date = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            require(variant == "invalid-date", "invalid ISO calendar value")
+        else:
+            require(variant != "invalid-date", "valid calendar value in invalid-date")
+            if variant == "leap-day":
+                require((date.month, date.day) == (2, 29), "missing leap day")
+    if variant == "unknown-member":
+        require(meta.get("members") and digest(value) not in set(map(digest, meta["members"])),
+                "unknown enum member required")
     if variant == "international":
         require(type(value) is str and value.startswith("+"), "international prefix required")
     if variant == "separators":
@@ -290,11 +335,27 @@ def verify_contract_case(contracts, rule, variant, sample, expected):
     if rule["direction"] == "response":
         same(state["outcome"], rule["outcome"], "response status")
     if rule["constraint"] == "profile":
-        verify_profile(meta, variant, sample)
+        verify_profile(dict(meta, members=rule.get("members")), variant, sample)
+        if "shape" in rule and variant in ("unknown-property", "missing-property"):
+            keys = set(sample["value"])
+            shape = rule["shape"]
+            if variant == "unknown-property":
+                require(keys - set(shape["properties"]), "sample has no unknown key")
+            else:
+                require(set(shape["required"] or shape["properties"]) - keys, "missing-key sample")
+    if expected.get("accepted") is False and expected.get("code", "").upper() in ("OK", "SUCCESS"):
+        require(state.get("business_error") is True, "rejection with success code needs business error")
+    if variant == "malformed" and "email" in meta.get("profiles", []):
+        require(not expected["accepted"], "malformed email must reject")
     if meta["security"] == "secret":
         require(sample["context"].get("synthetic") is True and
                 state.get("leaked") is False and expected["normalized"] == "[redacted]",
                 "use synthetic secret, redacted result and no-leak assertion")
+        from assurance import no_echo
+        no_echo(sample["value"], [state, expected.get("effects"), expected.get("code")])
+        if variant == "no-echo":
+            require(isinstance(sample["value"], str) and len(sample["value"].strip()) >= 6,
+                    "secret no-echo probe needs a distinctive marker")
     if rule["constraint"] == "profile" and variant.startswith("priority"):
         conflicts = ids(sample["context"]["conflicts"], "competing rules")
         pair = ["pattern", "format"] if variant == "priority" else meta["conflicts"][variant[9:]]
@@ -315,17 +376,23 @@ def verify_trace(ctx, case, trace, result):
                     present=sample["present"], value=sample["value"]), "wire field readback")
     order = meta["order"] + ["profile"]
     previous = -1
+    response_seen = False
     for event in trace["events"]:
         observed = ctx.rules.get(event["rule"])
         require(observed is not None and observed["subject"] == rule["subject"], "unknown validator hit")
+        response_seen |= observed["direction"] == "response"
+        require(not response_seen or observed["direction"] == "response", "event direction order")
         if observed["slot"] != rule["slot"]:
             continue
         rank = order.index(observed["constraint"])
-        require(rank > previous, "validation order mismatch")
+        require(rank == previous + 1 or (observed["constraint"] == "profile" and previous >= 0
+                and not event["accepted"]), "validation order mismatch")
         previous = rank
         require(type(event["accepted"]) is bool and event["field"] == rule["path"], "bad field event")
         if not event["accepted"] and event["rule"] != case["rule"]:
-            require(rule["constraint"] == "profile" and not result["accepted"], "earlier rejection")
+            require(not result["accepted"] and (rule["constraint"] == "profile" or
+                    result["state"].get("rule_accepted") or result["state"].get("error_rules")),
+                    "earlier rejection")
     if rule["constraint"] == "profile" and case["variant"].startswith("priority"):
         rejected = [ctx.rules[e["rule"]]["constraint"] for e in trace["events"]
                     if ctx.rules[e["rule"]]["slot"] == rule["slot"] and not e["accepted"]]
@@ -379,6 +446,7 @@ def verify_output(rule, raw, sample, result):
     require(type(envelope) is dict and not set(envelope) - {"value"}, "invalid response envelope")
     indices = raw["indices"]
     require(type(indices) is list, "array indices required")
+    same(indices, sample.get("context", {}).get("indices", []), "frozen array coordinate")
     parts = rule["path"].split("/")[1:] if rule["path"].startswith("$/") else []
     if rule["source"]["kind"] == "openapi":
         tail = rule["path"].rsplit("/responses/" + rule["outcome"] + "/", 1)[1].split("/")

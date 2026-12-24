@@ -55,6 +55,35 @@ def evaluate(rule, sample):
                 effects=[])
 
 
+def observed_chain(rules, rule_id, sample):
+    rule = rules[rule_id]
+    keys = []
+    if rule["constraint"] == "profile":
+        keys = [k for k, r in rules.items() if r["slot"] == rule["slot"] and k != rule_id]
+    return [dict(rule=k, field="$", accepted=evaluate(rules[k], sample)["accepted"],
+                 normalized=sample["value"]) for k in keys + [rule_id]]
+
+
+def terminal(rule, sample):
+    if rule["direction"] == "response":
+        document = {"value": sample["value"]} if sample["present"] else {}
+    else:
+        document = {"value": evaluate(rule, sample)["accepted"]}
+    return dict(document=document, metadata={})
+
+
+def judgments(root, examples, rules):
+    entries = {}
+    for name, row in examples.items():
+        sample = row["input"]
+        key = row["branch"]["rule"]
+        entries[name] = dict(input=digest(sample), branch=row["branch"], predicate="worker:3",
+                             matched=True, decision=evaluate(rules[key], sample),
+                             events=observed_chain(rules, key, sample), output=terminal(rules[key], sample))
+    return fx.export(root, "evidence/judge.json", dict(engine="worker", version="1",
+                     source="worker:1", observations=entries))
+
+
 def probes(root, gate, phase, record):
     examples = read(root / EXAMPLES)
     rules = read(root / INVENTORY)
@@ -67,6 +96,13 @@ def probes(root, gate, phase, record):
                     case=case["id"], version=record["version"], run_id=record["run_id"],
                     input_sha256=case["input"], original=case["expected"],
                     mutant=dict(field="$", accepted=True))
+        for rule, item in controls.items():
+            item["executions"] = {}
+            for side in ("original", "mutant"):
+                result = {k: item[k] for k in ("case", "run_id", "version", "input_sha256")}
+                result.update(rule=rule, artifact=digest([side, rule]), invocation=rule + side,
+                              observed=item[side])
+                item["executions"][side] = fx.export(root, "evidence/" + rule + side + ".json", result)
         save(root / CONTROLS, controls)
     if not "G08" <= gate <= "G14":
         return
@@ -86,14 +122,15 @@ def probes(root, gate, phase, record):
         data[name] = dict(trace_id=record["run_id"] + name, run_id=record["run_id"],
                           version=record["version"], subject=OP, environment=case["environment"],
                           variant=case["variant"], input_sha256=digest(sample), result=result, wire=wire,
-                          events=[dict(rule=case["rule"], field="$", accepted=accept,
-                                       normalized=sample["value"])])
+                          events=observed_chain(rules, case["rule"], sample))
     if data:
         log = root / f"evidence/{gate}-{phase}.txt"
         raw = read(log)
         for name in data:
             raw[name]["trace_id"] = data[name]["trace_id"]
+            raw[name]["chain_sha256"] = digest(data[name])
             wire = data[name]["wire"]
+            raw[name]["emission"] = terminal(rules[cases[name]["rule"]], examples[name]["input"])
             if wire["direction"] == "response":
                 raw[name]["output"] = dict(outcome="done", mode=wire["mode"], location="message",
                                            document={"value": wire["value"]} if wire["present"] else {},
@@ -142,6 +179,7 @@ class FullFields(unittest.TestCase):
                 cls.mutant = name
         save(root / EXAMPLES, examples)
         save(authority(root) / "oracles.json", {key: digest(row) for key, row in examples.items()})
+        save(authority(root) / "judgments.json", judgments(root, examples, rules))
         generate(root, "render")
         rows = json.loads((root / "field-matrix.json").read_text(encoding="utf-8"))
         cls.name = rows[0]["id"]
@@ -186,7 +224,7 @@ class FullFields(unittest.TestCase):
             self.assertFalse(report["ready_for_release"])
             self.assertIn(message, report["gates"][gate]["error"])
             cov = report["field_coverage"]
-            if message == "source hash":
+            if message in ("source hash", "contradicts wire type") or (message == "missing" and gate == "G03"):
                 self.assertEqual(cov["status"], "UNKNOWN")
                 self.assertIsNone(cov["required"])
             else:
@@ -225,6 +263,73 @@ class FullFields(unittest.TestCase):
     def test_response_mutation_cannot_claim_live(self):
         self.reject("G14", trace_name("G14", "final"),
                     lambda d: d[self.mutant]["wire"].update(mode="live"), "wire field readback")
+
+    def test_v17_regression_document_event_and_receipt(self):
+        self.reject("G03", authority(self.root) / "api.json",
+                    lambda d: next(m for m in d[OP]["fields"].values()
+                                   if m["direction"] == "request").update(description="this input is an integer"),
+                    "contradicts wire type")
+        rules = read(self.root / INVENTORY)
+        reply = next(k for k, r in rules.items() if r["direction"] == "response")
+        def cross(data):
+            accepted = next(t for t in data.values() if t["wire"]["direction"] == "request"
+                            and t["result"]["accepted"])
+            accepted["events"].insert(0, dict(rule=reply, field="$", accepted=False, normalized=None))
+        self.reject("G14", trace_name("G14", "final"), cross, "direction order")
+        path = self.root / "G16/collect.json"
+        original = path.read_bytes()
+        try:
+            obj = read(path)
+            obj["open_items"].append(dict(id="G14", owner="qa", impact="required output unverified",
+                                          resume="repeat", blocking=True, gate="G14",
+                                          obligations=[self.name], due="before release"))
+            save(path, obj)
+            result = Audit(self.root).run()
+            self.assertIn("blockers", result["gates"]["G16"]["error"])
+            self.assertFalse(result["ready_for_release"])
+            # Re-seal a fresh collection, not merely a stale-file check.
+            lock = self.root / "G16/collect.lock.json"
+            old_lock = lock.read_bytes()
+            try:
+                lock.unlink()
+                obj["blockers"] = ["G14"]
+                save(path, obj)
+                self.assertFalse(Audit(self.root).run(("G16", "collect"))["scope_complete"])
+                result = Audit(self.root).run()
+                self.assertEqual(result["release_blockers"], ["G14"])
+                self.assertEqual(result["gates"]["G16"]["status"], "PASS")
+                self.assertFalse(result["ready_for_release"])
+            finally:
+                lock.write_bytes(old_lock)
+        finally:
+            path.write_bytes(original)
+
+    def test_independent_sources_and_complete_response(self):
+        self.reject("G03", authority(self.root) / "review.json", lambda d: d.clear(), "missing")
+        self.reject("G05", "evidence/judge.json", lambda d: d["observations"].clear(), "evidence pin")
+        self.reject("G14", "evidence/G14-final.txt",
+                    lambda d: d[self.name]["emission"].update(metadata={"unexpected": 1}),
+                    "full terminal")
+        self.reject("G07", CONTROLS, lambda d: next(iter(d.values()))["executions"].clear(), "missing")
+
+    def test_hits_survive_failed_assertion_without_release_credit(self):
+        log = self.root / "G14/final.json"
+        lock = self.root / "G14/final.lock.json"
+        original, seal = log.read_bytes(), lock.read_bytes()
+        try:
+            doc = read(log)
+            next(r for r in doc["runs"] if r["id"] == self.name)["status"] = "FAIL"
+            save(log, doc)
+            lock.unlink()
+            result = Audit(self.root).run()
+            metrics = result["field_coverage"]["executions"]["G14"]
+            self.assertIn(self.name, metrics["failed"])
+            self.assertNotIn(self.name, metrics["hit"]["missing"])
+            self.assertIn(self.name, metrics["passed"]["missing"])
+            self.assertFalse(result["ready_for_release"])
+        finally:
+            log.write_bytes(original)
+            lock.write_bytes(seal)
 
     def test_cli_does_not_overwrite(self):
         with self.assertRaises(subprocess.CalledProcessError):

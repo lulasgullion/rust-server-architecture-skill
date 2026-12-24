@@ -42,6 +42,11 @@ def content_hash(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def export(root, rel, data):
+    save(root / rel, data)
+    return dict(file=rel, sha256=hashlib.sha256((root / rel).read_bytes()).hexdigest())
+
+
 def api(root):
     from api_contracts import FIELD_TEXT, OP_TEXT
     from field_rules import artifacts
@@ -60,6 +65,27 @@ def api(root):
                                               "single-space", "fullwidth-space", "tab", "newline",
                                               "leading-space", "trailing-space", "unicode-text")
     save(authority(root) / "api.json", policy)
+    from field_sources import inventory
+    from api_contracts import group_fields, parameter
+    from gate_checks import Evidence, digest
+    raw = read(authority(root) / "fields.json")
+    inv = inventory(raw, read(authority(root) / "G02.json")["operations"], Evidence(root))
+    groups = group_fields(inv)
+    reviews = {}
+    for op, item in policy.items():
+        rows = {}
+        for slot, meta in item["fields"].items():
+            group = groups[slot]
+            rows[slot] = {k: meta[k] for k in "direction outcome location path types profiles unit".split()}
+            rows[slot].update(environments=next(iter(group.values()))["source"]["environments"],
+                              constraints={k: parameter(v) for k, v in group.items()},
+                              aliases=[], anchor="worker:1")
+        doc = dict(subject=op, registration="dispatcher:1", binding="worker:1",
+                   serialization="encoder:2", outcomes=list(item["outcomes"]),
+                   fields=rows, absent=list(item["absent"]))
+        reviews[op] = dict(reviewer="test reviewer", contract=digest(item),
+                           export=export(root, "evidence/native.json", doc))
+    save(authority(root) / "review.json", reviews)
 
 
 def prepare_plan(root, gate, obj):
@@ -132,9 +158,11 @@ def prepare_plan(root, gate, obj):
 def receipt(root, gate, obj):
     obj.update(receiver="operator", reproduce="compare clean copy", next_action="read resume")
     if gate == "G16":
-        obj["open_items"] = [dict(id=g, owner="fixture", impact="blocked", resume="check inputs")
+        obj["open_items"] = [dict(id=g, owner="fixture", impact="blocked", resume="check inputs",
+                                 blocking=True, gate=g, obligations=[g], due="before resuming")
                              for g, row in read(root / gate / "final.json")["recovered"].items()
                              if row["status"] not in ("PASS", "OUT_OF_SCOPE")]
+        obj["blockers"] = [issue["id"] for issue in obj["open_items"]]
     plan = read(root / gate / "plan.json")
     report = f"evidence/{gate}-deliveries.json"
     entries = {}

@@ -1,5 +1,6 @@
 """Mandatory cross-stage field checks. The scope comes from sources, never run counts."""
 
+from assurance import check_control, outcomes, reconcile, validate_chain
 from api_contracts import PROFILES, bind, draft, expand, verify_trace
 from gate_checks import Evidence, digest, fields, read, require, string
 from gate_contracts import execution_key, outside, same
@@ -45,7 +46,9 @@ def field_plan(ctx, gate, plan, proof, external):
         ctx.rules = inventory(external, ctx.groups, proof)
         ctx.contracts = outside(ctx, "api")
         bind(external, ctx.rules, ctx.contracts, proof)
-        external = {"sources": external, "contracts": ctx.contracts}
+        review = outside(ctx, "review")
+        reconcile(ctx.contracts, ctx.rules, review, proof, external)
+        external = {"sources": external, "contracts": ctx.contracts, "review": review}
         ctx.required = branches(ctx.rules)
         same(read(proof.add(INVENTORY)), ctx.rules, "field inventory")
     if gate == "G04":
@@ -67,6 +70,9 @@ def field_plan(ctx, gate, plan, proof, external):
         external = outside(ctx, "oracles")
         same(external, {key: digest(row) for key, row in examples.items()}, "independent field oracle")
         ctx.cases = {r["id"]: r for r in rows}
+        judges = outside(ctx, "judgments")
+        ctx.judgments = outcomes(ctx, judges, proof)
+        external = dict(oracles=external, judgments=judges)
         same(proof.add(DOCUMENT).read_text(encoding="utf-8"),
              markdown(ctx.rules, rows, examples, ctx.contracts), "field API document")
     if gate == "G06":
@@ -90,7 +96,7 @@ def controls(ctx, record, proof):
     fields(data, groups)
     for rule, options in groups.items():
         item = data[rule]
-        fields(item, "run_id version case input_sha256 original mutant".split())
+        fields(item, "run_id version case input_sha256 original mutant executions".split())
         require(item["case"] in options, "wrong field control")
         case = ctx.cases[item["case"]]
         for key in ("version", "run_id"):
@@ -98,6 +104,8 @@ def controls(ctx, record, proof):
         same(item["input_sha256"], case["input"], "control input")
         same(item["original"], case["expected"], "control baseline")
         same(item["mutant"], dict(field=case["expected"]["field"], accepted=True), "surviving field mutation")
+        fields(item["executions"], ("original", "mutant"))
+        check_control(item, rule, proof)
 
 
 def trace_name(gate, phase):
@@ -132,11 +140,53 @@ def field_observation(ctx, gate, phase, record, proof, stats):
         same(trace["result"], value, "trace readback")
         require(type(trace["events"]) is list, "missing validator events")
         hits = [e for e in trace["events"] if e["rule"] == case["rule"]]
-        expected = dict(rule=case["rule"], field=value["field"], accepted=value["accepted"],
+        expected = dict(rule=case["rule"], field=value["field"],
+                        accepted=value["state"].get("rule_accepted", value["accepted"]),
                         normalized=value["normalized"])
         same(hits, [expected], f"missing or ambiguous validator hit {name}")
         verify_trace(ctx, case, trace, value)
+        validate_chain(ctx.rules, ctx.contracts, case, trace["events"], value)
+        same(trace["events"], ctx.judgments[name]["events"], "frozen validation chain")
+        same(ctx.chain_links[(record["run_id"], name)], digest(trace), "raw chain digest")
+    stats["run_id"] = record["run_id"]
     stats["verified_fields"] = sorted(actual)
+
+
+def failed_hits(ctx, gate, phase, record, proof, stats):
+    """Diagnostic only. Failed unsealed attempts confer no successful gate credit."""
+    if not ("G08" <= gate <= "G14" and phase == "final" and stats.get("results")):
+        return
+    data = read(proof.add(trace_name(gate, phase)))
+    verified, tokens, logs = [], set(), {}
+    for row in record["runs"]:
+        name = row["id"]
+        if name not in ctx.cases or stats["results"].get(name) not in ("PASS", "FAIL"):
+            continue
+        case = ctx.cases[name]
+        trace = data[name]
+        if row["evidence"] not in logs:
+            logs[row["evidence"]] = read(proof.add(row["evidence"]))
+        raw = logs[row["evidence"]][name]
+        token = string(raw["trace_id"])
+        require(token not in tokens | ctx.trace_ids, "reused field trace")
+        tokens.add(token)
+        same(trace["trace_id"], token, "trace ID")
+        same(raw["chain_sha256"], digest(trace), "raw chain digest")
+        for k in ("run_id", "version"):
+            same(raw[k], record[k], "failed attempt")
+            same(trace[k], record[k], "failed trace")
+        for k in ("environment", "variant"):
+            same(raw[k], case[k], "failed execution")
+            same(trace[k], case[k], "failed trace")
+        same(trace["subject"], case["subject"], "failed subject")
+        same(trace["input_sha256"], case["input"], "failed input")
+        same(raw["actual"], row["actual"], "failed raw result")
+        same(trace["result"], row["actual"], "failed result")
+        verify_trace(ctx, case, trace, row["actual"])
+        validate_chain(ctx.rules, ctx.contracts, case, trace["events"], row["actual"])
+        verified.append(name)
+    stats["observed_hits"] = sorted(verified)
+    stats["run_id"] = record["run_id"]
 
 
 def coverage(ctx):
@@ -161,15 +211,30 @@ def coverage(ctx):
                   extracted_rules=len(ctx.rules), required=total, inventory=stage("G03"),
                   planned=stage("G04"), documented=stage("G05"), designed=stage("G06"),
                   branches={name: requirement(key) for name, key in keys.items()}, executions={})
+    def population(names, gate):
+        names = sorted(set(names))
+        known = frozen(gate)
+        return dict(required=len(names), count=len(names) if known else 0,
+                    missing=[] if known else names, percent=100 if names and known else None)
+
+    result["operations"] = population(sum(ctx.groups.values(), []), "G02")
+    result["fields"] = population((r["slot"] for r in ctx.rules.values()), "G03")
+    result["designed_rules"] = population((k[1] for k in keys.values()), "G06")
+    result["denominator"] = digest(sorted(keys.values()))
+    result["dispositions"] = ctx.groups
+    result["excluded_operations"] = sorted(set(ctx.contracts) - (ctx.enabled | getattr(ctx, "affected", set())))
+    result["case_history"] = {name: [] for name in required}
     segments = {}
     for name, key in keys.items():
         rule = ctx.rules[key[1]]
         meta = ctx.contracts[rule["subject"]]["fields"][rule["slot"]]
-        labels = ["direction/" + rule["direction"], "field/" + rule["slot"]]
+        labels = ["direction/" + rule["direction"], "field/" + rule["slot"],
+                  "operation/" + key[0], "environment/" + key[2], "variant/" + key[3],
+                  "rule/" + key[1]]
         if rule["direction"] == "response":
             labels.append("outcome/" + rule["outcome"])
             outcome = ctx.required[key]
-            if outcome is None and frozen("G05"):
+            if frozen("G05"):
                 outcome = ctx.cases[name]["expected"]["accepted"]
             labels.append("response/pending" if outcome is None else
                           "response/live" if outcome else "response/mutation")
@@ -192,15 +257,24 @@ def coverage(ctx):
         if row.get("sealed") in ("final", "collect"):
             verified.update(row["final"].get("verified_fields", []))
         results = row.get("final", {}).get("results", {})
+        observed = set(row.get("final", {}).get("observed_hits", []))
+        if row.get("status") == "STALE":
+            verified.clear()
+            observed.clear()
+        hits = verified | observed
         done = {name for name in required if results.get(name) in ("PASS", "FAIL")}
         if not frozen(gate) or row.get("status") == "STALE":
             done = set()
         failed = {name for name in required if results.get(name) == "FAIL"}
         passed = {name for name in verified if results.get(name) == "PASS"}
+        for name in sorted(required & results.keys()):
+            result["case_history"][name].append(dict(gate=gate, version=row.get("version"),
+                status=results[name], hit=name in hits, valid=name in passed,
+                run=row.get("final", {}).get("run_id")))
         rules = {k[1] for k in keys.values()}
         incomplete = {keys[name][1] for name in required - passed}
         result["executions"][gate] = dict(
-            executed=measure(done), hit=measure(verified), passed=measure(passed),
+            executed=measure(done), hit=measure(hits), passed=measure(passed),
             failed=sorted(failed), stale=sorted(name for name in required if results.get(name) == "STALE"),
             complete_ratio=round(100 * (1 - len(incomplete)/len(rules)), 6) if rules else None,
             complete_rules=len(rules - incomplete),
@@ -208,7 +282,7 @@ def coverage(ctx):
         detail = result["executions"][gate]["segments"] = {}
         for label, names in sorted(segments.items()):
             detail[label] = dict(required=len(names), executed=len(names & done),
-                                 hit=len(names & verified), passed=len(names & passed),
+                                 hit=len(names & hits), passed=len(names & passed),
                                  percent=round(100 * len(names & passed) / len(names), 6),
                                  missing=sorted(names - passed))
     return result

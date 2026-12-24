@@ -237,13 +237,22 @@ def raw_runs(ctx, gate, plan, record, proof):
         case = expected[key]
         required = "run_id version environment variant actual".split()
         if "G08" <= gate <= "G14" and key in ctx.cases:
-            required.append("trace_id")
+            required += ["trace_id", "chain_sha256"]
+            hash_value(raw["chain_sha256"])
+            ctx.chain_links[(record["run_id"], key)] = raw["chain_sha256"]
             ctx.trace_links[(record["run_id"], key)] = string(raw["trace_id"])
             rule = ctx.rules[case["rule"]]
+            from assurance import check_emission
+            required.append("emission")
+            meta = ctx.contracts[rule["subject"]]["fields"][rule["slot"]]
+            if meta["security"] == "secret":
+                required.append("logs")
+                require(type(raw["logs"]) is list and raw["logs"] and all(string(line) for line in raw["logs"]), "missing redacted log sample")
             if rule["direction"] == "response":
                 from api_contracts import verify_output
                 required.append("output")
                 verify_output(rule, raw["output"], ctx.examples[key]["input"], raw["actual"])
+            check_emission(ctx, key, raw)
         if gate == "G10":
             required += ["mode", "instances"]
         if gate == "G11":
@@ -457,6 +466,13 @@ def failed_snapshot(ctx, gate, phase, state, stats):
                 visit(api)
             except (OSError, ValueError, RecursionError) as exc:
                 files["policy/api.json"] = {"missing": type(exc).__name__}
+        extra = "review" if gate == "G03" else "judgments"
+        try:
+            obj = outside(ctx, extra)
+            files["policy/" + extra + ".json"] = digest(obj)
+            visit(obj)
+        except (OSError, ValueError, RecursionError) as exc:
+            files["policy/" + extra + ".json"] = {"missing": type(exc).__name__}
         name = "fields" if gate == "G03" else "oracles"
         try:
             spec = outside(ctx, name)
@@ -472,13 +488,14 @@ def failed_snapshot(ctx, gate, phase, state, stats):
 
 def trust_templates(project):
     through = project["through"]
-    spec = {"mandate": project}
+    spec = {"mandate": project, "deferred": {}}
     if through >= "G02":
         spec["G02"] = dict(sources={}, operations={k: [] for k in
                                                 ("enable", "disable", "later", "retain", "pending")})
     if through >= "G03":
         spec["fields"] = {}
         spec["api"] = {}
+        spec["review"] = {}
     if through >= "G04":
         spec["G04"] = dict(
             graph=dict(components={}, changed=[], operations={}), requirements=[],
@@ -488,6 +505,7 @@ def trust_templates(project):
                         for k, op in limits.items()} for g, limits in LIMITS.items() if g <= through})
     if through >= "G05":
         spec["oracles"] = {}
+        spec["judgments"] = {}
     for g in ("G08", "G09"):
         if g <= through:
             spec[g] = dict.fromkeys(("source", "artifact", "configuration",

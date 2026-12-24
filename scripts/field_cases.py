@@ -58,15 +58,32 @@ def verify_value(rule, variant, sample, accepted):
         if kind in LENGTHS:
             target = str if kind.endswith("Length") else list if kind.endswith("Items") else dict
             require(type(v) is target, "wrong length probe type")
-            actual = len(v)
+            runtime = rule["source"].get("semantics")
+            unit = runtime.get("unit", "codepoints") if isinstance(runtime, dict) else "codepoints"
+            if target is str:
+                require(unit in ("codepoints", "bytes", "utf8", "utf16"), "unknown length unit")
+                actual = (len(v.encode("utf-8")) if unit in ("bytes", "utf8") else
+                          len(v.encode("utf-16-le")) // 2 if unit == "utf16" else len(v))
+            else:
+                actual = len(v)
         else:
             require(number(v), "numeric boundary probe required")
             actual = v
         delta = {"below": -1, "at": 0, "above": 1}[variant]
-        if kind in LENGTHS or (type(cap) is int and type(actual) is int):
-            require(actual == cap + delta, "expected adjacent boundary")
-        else:
-            require((actual > cap) - (actual < cap) == delta, "wrong boundary side")
+        from fractions import Fraction
+        runtime = rule["source"].get("semantics")
+        step = runtime.get("step") if isinstance(runtime, dict) else None
+        if kind in LENGTHS or (step is None and type(cap) is int and type(actual) is int):
+            step = 1
+        require(number(step) and step > 0, "declare positive numeric step")
+        require(Fraction(str(actual)) == Fraction(str(cap)) + delta * Fraction(str(step)),
+                "expected adjacent boundary")
+    elif kind == "additionalProperties":
+        require(isinstance(v, dict) and "shape" in rule, "object declaration required")
+        unknown = set(v) - set(rule["shape"]["properties"])
+        require((not unknown) == accepted, "additional property mismatch")
+    elif kind == "container":
+        require(matches(v, cap) == accepted, "container kind")
     elif kind == "type":
         names = cap if type(cap) is list else [cap]
         if variant == "null-value":
@@ -90,6 +107,17 @@ def verify_value(rule, variant, sample, accepted):
                 "unique items probe mismatch")
     elif kind in ("pattern", "format"):
         require(type(v) is str, "string probe required")
+        if kind == "pattern":
+            # Only interpret literal expressions. Never execute untrusted regex code.
+            import re
+            if re.fullmatch(r"\^?[a-zA-Z0-9 _-]+\$?", cap):
+                sem = rule["source"].get("semantics")
+                if not sem or not isinstance(sem, dict) or (not sem.get("flags") and
+                        sem.get("matching") in ("fullmatch", "search") and
+                        sem.get("normalization") in ("none", "identity")):
+                    exactly = isinstance(sem, dict) and sem.get("matching") == "fullmatch"
+                    match = re.fullmatch if exactly else re.search
+                    require(bool(match(cap, v)) == accepted, "literal pattern verdict")
 
 
 def matrix(rules, required, examples, contracts=None):
@@ -105,17 +133,23 @@ def matrix(rules, required, examples, contracts=None):
         texts(expected, "field code")
         require(type(expected["accepted"]) is bool and type(expected["effects"]) is list
                 and expected["state"] is not None, f"missing oracle: {name}")
+        state = expected["state"]
+        local = state.get("rule_accepted", expected["accepted"]) if isinstance(state, dict) else expected["accepted"]
+        require(type(local) is bool and (local or not expected["accepted"]), "invalid local decision")
         if outcome is not None:
-            same(outcome, expected["accepted"], f"branch verdict {name}")
+            same(outcome, local, f"branch verdict {name}")
         rule = rules[key[1]]
         same(expected["field"], rule["path"], "asserted field")
-        verify_value(rule, key[3], sample, expected["accepted"])
+        if rule["constraint"] != "pattern":
+            verify_value(rule, key[3], sample, local)
         if rule["constraint"] == "pattern" and key[3] in ("prefix", "suffix"):
             base = examples[identity((*key[:3], "match"))]["input"]["value"]
             value = sample["value"]
             require(type(base) is str and len(value) > len(base)
                     and (value.endswith(base) if key[3] == "prefix" else value.startswith(base)),
                     "regex probe must extend the matching input")
+        if rule["constraint"] == "pattern":
+            verify_value(rule, key[3], sample, local)
         if contracts is not None:
             verify_contract_case(contracts, rule, key[3], sample, expected)
         probe = (key[:3], digest(sample))

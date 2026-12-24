@@ -354,12 +354,41 @@ def validate_observation(ctx, gate, phase, plan, record, interim, proof, stats):
 
 def validate_receipt(gate, receipt, proof, ctx=None):
     texts(receipt, "receiver reproduce next_action")
-    require(receipt["blockers"] == [], "unresolved blockers")
     require(type(receipt["open_items"]) is list, "invalid open items")
+    index = {}
     for item in receipt["open_items"]:
-        fields(item, "id owner impact resume".split())
-        texts(item, "id owner impact resume")
-    ids([i["id"] for i in receipt["open_items"]], "open items")
+        fields(item, "id owner impact resume gate obligations due blocking".split())
+        texts(item, "id owner impact resume due")
+        require(item["gate"] in CARDS and type(item["blocking"]) is bool, "unclassified issue")
+        require(ids(item["obligations"], "affected obligations"), "missing issue scope")
+        require(item["id"] not in index, "duplicate issue")
+        index[item["id"]] = item
+    blockers = {k for k, v in index.items() if v["blocking"]}
+    require(ids(receipt["blockers"], "blockers") == blockers, "blockers disagree with open items")
+    if gate != "G16":
+        require(not blockers, "unresolved blockers")
+    if ctx is not None:
+        for key, item in index.items():
+            if not item["blocking"]:
+                from gate_contracts import outside, same
+                decision = outside(ctx, "deferred").get(key)
+                require(decision is not None and key not in CARDS, "unapproved deferral")
+                fields(decision, ("reviewer", "basis", "issue"))
+                texts(decision, "reviewer basis")
+                same(decision["issue"], digest(item), "deferral approval")
+                protected = set(ctx.cases) | set(CARDS) | set(getattr(ctx, "rules", {}))
+                if "G02" in ctx.plans:
+                    protected.update(sum(ctx.groups.values(), []))
+                require(protected.isdisjoint(item["obligations"]), "cannot defer required evidence")
+        if gate == "G16":
+            from gate_contracts import outside, same
+            same(sorted(outside(ctx, "deferred")), sorted(set(index) - blockers), "deferred register")
+            for key, item in ctx.open_items.items():
+                same(index.get(key), item, "dropped recovery issue")
+            ctx.release_blockers = sorted(blockers)
+        for key, item in index.items():
+            require(key not in ctx.open_items or ctx.open_items[key] == item, "changed open issue")
+            ctx.open_items[key] = item
     fields(receipt["deliveries"], CARDS[gate]["roles"])
     documents = {}
     for role, entry in receipt["deliveries"].items():

@@ -1,5 +1,7 @@
 # 通用 API 契约与字段专项验收
 
+1.7.0 必须同时执行[独立证据与发布资格](assurance.md)，按该页补全来源复核、独立判定、实测事件与回收字段。
+
 本规范补充[字段操作流程](field-rules.md)。操作可以是 HTTP 请求、RPC、消息、文件导入、定时任务或流水线。request 表示输入，response 表示可观察的输出，包括结果事件、错误记录和调用方读回。使用项目自己的状态与业务码。所有命令默认由 Skill 调用，策略由受控来源保管。
 
 ## G02–G03 双向盘点与独立复核
@@ -8,7 +10,7 @@
 
 | 来源 | 如何记录 |
 |---|---|
-| OpenAPI 3.1 JSON | fields.json 中保留 kind、location、file、sha256、environments、semantics 六项。每个操作按 operationId 匹配，自动读取参数、请求体和所有声明的 responses。包括出错状态、默认响应、媒体类型、响应头和无响应体。方法和路由写入字段路径。 |
+| OpenAPI 3.0、3.1 JSON | fields.json 中保留 kind、location、file、sha256、environments、semantics 六项。每个操作按 operationId 匹配，自动读取参数、请求体和所有声明的 responses。包括出错状态、默认响应、媒体类型、响应头和无响应体。方法和路由写入字段路径。 |
 | schema 或 native | 六项之外加 direction 和 outcome。输入用 request 和空字符串，输出用 response 和非空的状态标识。同一操作可登记多个方向、状态和来源。每层校验明确 location。 |
 | 单向或无字段操作 | 在 api.json 的 absent 中逐个提供缺失方向的独立证据。无输入也无输出才使用 none 作为唯一来源。只有输出的操作直接登记 response 来源。HTTP 204 仍是可观察结果，必须验证没有响应体。 |
 
@@ -94,7 +96,7 @@ discover 生成 `api.template.json`。用它定位字段，从独立依据填写
 }
 ```
 
-document.value 是媒体类型对应的完整脱敏响应体或响应头映射。无响应体时用空对象 document，显式 null 时用 `{"value":null}`。数组通配符按顺序消耗 indices，不使用数组则填空数组。schema 和以 $/ 开头的原生路径从根读回。原生非路径标识由采集器在 document.value 放入对应投影。独立核对实际值、字段是否存在、状态和运行模式。响应头名需与契约一致。任何业务特有的变换由采集端保留原始证据并说明。
+document.value 是媒体类型对应的完整脱敏响应体或响应头映射。无响应体时用空对象 document，显式 null 时用 `{"value":null}`。数组通配符按顺序消耗 indices，须与样本 context.indices 相同，不使用数组则填空数组。schema 和以 $/ 开头的原生路径从根读回。原生非路径标识由采集器在 document.value 放入对应投影。独立核对实际值、字段是否存在、状态和运行模式。响应头名需与契约一致。任何业务特有的变换由采集端保留原始证据并说明。
 
 ## G16 分组统计
 

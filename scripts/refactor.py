@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from assistants import assistants
-from field_rules import artifacts, coverage, field_observation, field_plan
+from field_rules import artifacts, failed_hits, coverage, field_observation, field_plan
 from gate_checks import (
     AssertionFailure, Evidence, digest, fields, read, require, safe_path, string, texts,
     validate_observation, validate_plan, validate_receipt,
@@ -85,6 +85,9 @@ class Audit:
         self.cases = {}
         self.trace_ids = set()
         self.trace_links = {}
+        self.chain_links = {}
+        self.open_items = {}
+        self.release_blockers = []
 
     @property
     def groups(self):
@@ -125,17 +128,28 @@ class Audit:
             fields(record, draft(gate, phase, plan, self.index()))
             if phase == "collect":
                 validate_receipt(gate, record, proof, self)
+                if gate == "G16" or record["open_items"]:
+                    external = outside(self, "deferred")
                 if gate == "G16":
                     same(record["receiver"], self.receiver, "handoff receiver")
                     pending = {g for g, r in self.index().items()
                                if r["status"] not in ("PASS", "OUT_OF_SCOPE")}
-                    missing = pending - {item["id"] for item in record["open_items"]}
+                    missing = pending - {item["id"] for item in record["open_items"]
+                                         if item["blocking"] and item["gate"] == item["id"]
+                                         and item["id"] in item["obligations"]}
                     require(not missing, f"missing recovery instructions: {sorted(missing)}")
             else:
                 require(record["run_id"] not in self.seen_runs, "duplicate run ID")
                 stats = row[phase] = {}
-                validate_observation(self, gate, phase, plan, record,
-                                     row.get("_interim"), proof, stats)
+                try:
+                    validate_observation(self, gate, phase, plan, record,
+                                         row.get("_interim"), proof, stats)
+                except ERRORS:
+                    try:
+                        failed_hits(self, gate, phase, record, proof, stats)
+                    except ERRORS as issue:
+                        stats["diagnostic_error"] = str(issue)
+                    raise
                 try:
                     inspect_observation(self, gate, phase, plan, record, proof)
                     field_observation(self, gate, phase, record, proof, stats)
@@ -223,15 +237,21 @@ class Audit:
                 if commit:
                     return dict(gate=gate, sealed=phase, digest=self.parent,
                                 scope_complete=False if phase != "collect" or gate != "G16"
-                                else not blocked)
+                                else not blocked and not self.release_blockers)
             else:
                 row["status"] = "PASS"
             row.pop("_interim", None)
         require(not stop, "gate outside this scope")
         passed = [g for g in self.route[:-1] if self.report[g]["status"] == "PASS"]
-        return dict(project=self.project, gates=self.report, field_coverage=coverage(self), complete=not blocked,
+        cov = coverage(self)
+        passed_fields = (cov["status"] == "NO_FIELDS" or
+                         (cov["status"] == "TRACKED" and "G14" in passed and
+                          not cov["executions"]["G14"]["passed"]["missing"]))
+        complete = not blocked and not self.release_blockers
+        return dict(project=self.project, gates=self.report, field_coverage=cov, complete=complete,
+                    open_items=self.open_items, release_blockers=self.release_blockers,
                     highest=passed[-1] if passed else None, digest=self.parent,
-                    scope_complete=not blocked, ready_for_release=not blocked and "G14" in passed,
+                    scope_complete=complete, ready_for_release=complete and passed_fields and "G14" in passed,
                     rollout_observed=not blocked and "G15" in passed)
 
 

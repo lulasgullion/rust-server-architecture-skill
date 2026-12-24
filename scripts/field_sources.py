@@ -64,12 +64,39 @@ def variants(kind, value):
     return {"valid": True, "invalid": False}
 
 
+def compatible(doc, node):
+    """Normalize only losslessly representable OpenAPI 3.0 constraints."""
+    if not str(doc.get("openapi", "")).startswith("3.0."):
+        return node
+    node = dict(node)
+    nullable = node.pop("nullable", False)
+    require(type(nullable) is bool, "nullable must be boolean")
+    if nullable:
+        require(type(node.get("type")) is str, "nullable needs explicit type or native facts")
+        node["type"] = [node["type"], "null"]
+    for bound in ("minimum", "maximum"):
+        key = "exclusive" + bound.title()
+        if key in node:
+            exclusive = node.pop(key)
+            require(type(exclusive) is bool, "3.0 exclusive flag must be boolean")
+            if exclusive:
+                require(bound in node, "missing exclusive boundary")
+                node[key] = node.pop(bound)
+    return node
+
+
 def walk(doc, node, path, emit, depth=0):
     require(depth < 64, "recursive schema, export native facts")
-    node = resolve(doc, node)
+    node = compatible(doc, resolve(doc, node))
     unsupported = set(node) - SUPPORTED - META
     require(not unsupported, f"export unsupported constraints as native facts: {sorted(unsupported)}")
     require(set(node) & SUPPORTED, f"unconstrained schema at {path}, export native facts")
+    if not (set(node) & (SUPPORTED - {"required", "properties", "items", "additionalProperties", "uniqueItems"})
+            or node.get("additionalProperties") is False or node.get("uniqueItems") is True):
+        require(node.get("properties") or "items" in node,
+                f"unconstrained field {path}, export explicit native facts")
+        emit(path, "container", "array" if "items" in node else "object",
+             {"present": True, "malformed": False})
     if "default" in node:
         emit(path, "default", node["default"], {"omitted": None, "supplied": None})
     if "properties" in node or "required" in node:
@@ -95,7 +122,8 @@ def walk(doc, node, path, emit, depth=0):
 
 
 def openapi(doc, subject, emit, response=None):
-    require(doc["openapi"].startswith("3.1."), "use OpenAPI 3.1 JSON or native facts")
+    import re
+    require(re.fullmatch(r"3\.[01]\.\d+", doc["openapi"]), "use OpenAPI 3.0/3.1 JSON or native facts")
     matches = [(url, verb, item, op) for url, item in doc["paths"].items()
                for verb, op in item.items()
                if verb in "get put post delete options head patch trace".split()
@@ -104,6 +132,13 @@ def openapi(doc, subject, emit, response=None):
     url, verb, item, op = matches[0]
     require("$ref" not in item, "resolve path references first")
     prefix = verb.upper() + " " + url
+    security = op.get("security", doc.get("security", []))
+    require(type(security) is list, "invalid security declaration")
+    if security:
+        require(all(isinstance(x, dict) for x in security), "invalid security alternatives")
+        probes = {"alternative-" + str(i): True for i in range(len(security))}
+        probes.update(anonymous={} in security, invalid=False)
+        emit(prefix + "/security", "identity", security, probes)
     params = {}
     for group in (item, op):
         local = set()
@@ -115,11 +150,14 @@ def openapi(doc, subject, emit, response=None):
             params[key] = param
     for (loc, name), param in sorted(params.items()):
         path = prefix + "/" + loc + "/" + pointer(name)
+        require(type(param.get("required", False)) is bool and
+                (loc != "path" or param.get("required", True)), "invalid parameter required flag")
         if loc == "path" or param.get("required", False):
             emit(path, "required", True, variants("required", True))
         walk(doc, param["schema"], path, emit)
     if "requestBody" in op:
         body = resolve(doc, op["requestBody"])
+        require(type(body.get("required", False)) is bool, "invalid request required flag")
         require(body["content"], "missing content")
         for media, item in sorted(body["content"].items()):
             path = prefix + "/body/" + pointer(media)
@@ -132,7 +170,6 @@ def openapi(doc, subject, emit, response=None):
     replies = op.get("responses")
     require(type(replies) is dict and replies, "missing OpenAPI responses")
     for status, item in sorted(replies.items()):
-        import re
         require(re.fullmatch(r"default|[1-5](?:[0-9]{2}|XX)", status), "invalid response status")
         reply = resolve(doc, item)
         string(reply["description"])
@@ -147,11 +184,18 @@ def openapi(doc, subject, emit, response=None):
             headers.add(name.lower())
             header = resolve(doc, raw)
             path = base + "/header/" + pointer(name)
+            require(type(header.get("required", False)) is bool, "invalid header required flag")
             if header.get("required", False):
                 output(path, "required", True, variants("required", True))
             walk(doc, header["schema"], path, output)
         content = reply.get("content", {})
+        require(type(content) is dict, "invalid response content")
+        if content:
+            require(status not in ("204", "205", "304") and not status.startswith("1") and verb != "head",
+                    "body declared for bodyless response")
         if not content:
+            if status not in ("204", "205", "304") and verb != "head" and not status.startswith("1"):
+                string(reply.get("x-no-body-basis"))
             output(base + "/body", "noBody", True, {"absent": True, "unexpected": False})
         for media, schema in sorted(content.items()):
             walk(doc, schema["schema"], base + "/body/" + pointer(media), output)
@@ -196,6 +240,8 @@ def inventory(policy, groups, proof):
                     semantics = source["semantics"]
                     require(type(semantics) is dict, "declare validation runtime")
                     names = "engine version flags matching unit normalization".split()
+                    if "step" in semantics:
+                        names.append("step")
                     if "format_mode" in semantics:
                         names.append("format_mode")
                     fields(semantics, names)
@@ -210,6 +256,12 @@ def inventory(policy, groups, proof):
                                   slot=slot, constraint=constraint, value=value,
                                   variants=cases, source=source)
 
+            if kind == "openapi":
+                for path_item in doc["paths"].values():
+                    for method, operation in path_item.items():
+                        if method in "get put post delete options head patch trace".split():
+                            require(string(operation.get("operationId")) in set(sum(groups.values(), [])),
+                                    "unclassified OpenAPI operation")
             if kind == "schema":
                 walk(doc, doc, "$", emit)
             elif kind == "openapi":
@@ -241,6 +293,21 @@ def inventory(policy, groups, proof):
             else:
                 raise ValueError("unknown field source")
             require(len(rules) > before, f"no extracted rules for {subject}")
+    # Keep direct child names for exact closed-object and missing-key probes.
+    children = {}
+    for row in rules.values():
+        parent, _, name = row["path"].rpartition("/")
+        key = (row["subject"], row["direction"], row["outcome"], row["source"]["location"], parent)
+        child = children.setdefault(key, dict(properties=set(), required=set()))
+        name = name.replace("~1", "/").replace("~0", "~")
+        child["properties"].add(name)
+        if row["constraint"] == "required":
+            child["required"].add(name)
+    for row in rules.values():
+        key = (row["subject"], row["direction"], row["outcome"], row["source"]["location"], row["path"])
+        if key in children or row["constraint"] == "additionalProperties":
+            row["shape"] = {k: sorted(v) for k, v in children.get(
+                key, dict(properties=[], required=[])).items()}
     return rules
 
 

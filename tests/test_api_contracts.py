@@ -55,7 +55,7 @@ class ApiContract(unittest.TestCase):
         raw = dict(document={"value": [{"ok": True}, {"ok": False}]}, mode="live",
                    location="message", outcome="200", indices=[1])
         expected = dict(accepted=True, state=dict(outcome="200"))
-        sample = dict(present=True, value=False)
+        sample = dict(present=True, value=False, context=dict(indices=[1]))
         verify_output(rule, raw, sample, expected)
         for indices in ([0], [2], [-1], [], [1, 0]):
             with self.assertRaises(ValueError):
@@ -71,7 +71,7 @@ class ApiContract(unittest.TestCase):
         item.update({k: "demo" for k, v in item.items() if v == ""})
         item["outcomes"] = dict.fromkeys(item["outcomes"], "terminal")
         for field in item["fields"].values():
-            field.update({k: "reviewed" for k, v in field.items() if v == "" and k != "outcome"})
+            field.update({k: "reviewed-" + k for k, v in field.items() if v == "" and k != "outcome"})
             if not field["types"]:
                 field["types"] = ["string"]
                 field["checks"] = dict.fromkeys(scenarios(["string"], field["profiles"], {}))
