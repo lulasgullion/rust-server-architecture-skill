@@ -1,6 +1,6 @@
 # rust-server-architecture
 
-用 Codex 开发和评审独立的 Rust API 服务。1.2.0 随包提供 Cargo workspace、可运行的 Axum 示例、接口约定和架构检查器。生成的项目拥有自己的源码、文档、锁文件和检查器，可以独立构建、提交和运行 CI。
+**1.3.0** 支持任意技术栈的存量后端重构、迁移和阶段验收，也保留独立 Rust API 的开发与评审能力。随包提供 Cargo workspace、可运行的 Axum 示例、接口约定和架构检查器。生成的项目拥有自己的源码、文档、锁文件和检查器，可以独立构建、提交和运行 CI。
 
 ## 安装与调用
 
@@ -18,9 +18,30 @@ git clone $repoUrl $skillPath
 
 已有服务可直接要求“使用 $rust-server-architecture 评审当前项目的请求校验和模块边界”。维护时先读该项目的 `AGENTS.md`、`architecture.toml` 和相关模块。生成项目之后，日常检查和 CI 都使用业务仓库内的版本。升级已安装的 Skill 时，已有项目的检查器需要按该项目的变更流程单独更新。
 
-## 从零运行
+## 重构已有后端
 
-需要 Git、Python 3 和 Rust 工具链，Windows 上还需要可用的 Rust 链接器。在采用 rustup 的环境中，用 `rustup component add rustfmt clippy` 安装两个检查组件。Python 仅用于初始化。首次构建需能取得锁文件指定的 Cargo 依赖，或使用已经备齐的本地缓存。
+在业务仓库打开 Codex，说明本次允许的范围与交付终点。例如：
+
+> 使用 $rust-server-architecture 分析这个消息消费服务，从实际注册和调用方还原入口、状态与副作用，做分批替换方案。只到 G04，按 G16 回收，不改业务代码，不发布。
+
+> 使用 $rust-server-architecture 继续当前批次，先复核上次记录。按真实协议、依赖、消费方和项目原生工具做验证，做到 G14 就绪演练，列出阻断项和恢复方式。
+
+按[17 阶段执行规范](references/backend-refactor.md)选择委托终点。每门都有计划、实施、中验、终验、必交物和失败处置。G00–G15 依范围推进，G16 负责每次停止后的回收。全流程共 75 项交付物，允许多人共用带不同定位标记的文件。G14 就绪与 G15 实际发布分开授权。
+
+通用检查器只需 Python 3.10+。以下示例沿用安装步骤中的 `$skillPath`。
+
+```powershell
+$gate = Join-Path $skillPath 'scripts/refactor.py'
+python -B $gate catalog
+python -B $gate init ./reviews/worker-v1 --through G04 --scope worker-v1 --source 'Python MQ' --target 'Go worker'
+python -B $gate report ./reviews/worker-v1
+```
+
+新记录尚未验收，首次 report 预期退出 1。按[逐步操作与 JSON 示例](references/refactor-cli.md)填写并依次封存 plan、interim、final、collect。最后用 report 的退出码和独立保存的摘要验收。工具检查证据与断言，不执行部署，也不替代目标项目原生测试。采用本 Rust 模板重构时加 `--rust-workspace`。在 Skill 仓库根目录运行 `python -B -m unittest discover -s tests -v` 回归检查器，测试数据均为隔离夹具。
+
+## 从零运行 Rust 服务
+
+需要 Git、Python 3 和 Rust 工具链，Windows 上还需要可用的 Rust 链接器。在采用 rustup 的环境中，用 `rustup component add rustfmt clippy` 安装两个检查组件。新建 Rust 服务时 Python 用于初始化，生成后工程门禁独立运行。首次构建需能取得锁文件指定的 Cargo 依赖，或使用已经备齐的本地缓存。
 
 在准备存放业务仓库的目录运行以下 PowerShell 命令。若使用自己的克隆位置，将 `$skillPath` 改为该目录：
 
