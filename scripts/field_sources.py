@@ -1,0 +1,215 @@
+"""Extract a validation inventory from pinned JSON contracts and native exports."""
+
+from gate_checks import count, digest, encode, fields, ids, number, read, require, string, texts
+from gate_contracts import same
+
+LENGTHS = {"minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties"}
+BOUNDS = LENGTHS | {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"}
+TYPES = {"string", "integer", "number", "boolean", "array", "object", "null"}
+META = {"title", "description", "example", "examples", "$comment", "$schema", "$defs",
+        "definitions", "deprecated", "externalDocs", "default"}
+SUPPORTED = BOUNDS | {"required", "type", "pattern", "enum", "format", "const",
+                      "uniqueItems", "multipleOf", "additionalProperties", "properties", "items"}
+
+
+def pointer(key):
+    return string(key).replace("~", "~0").replace("/", "~1")
+
+
+def resolve(doc, node):
+    seen = set()
+    while type(node) is dict and "$ref" in node:
+        ref = string(node["$ref"])
+        require(set(node) <= {"$ref", "description", "summary"} and ref.startswith("#/")
+                and ref not in seen, "unsupported reference, export native facts")
+        seen.add(ref)
+        node = doc
+        for part in ref[2:].split("/"):
+            node = node[part.replace("~1", "/").replace("~0", "~")]
+    require(type(node) is dict, "expected a schema object")
+    return node
+
+
+def variants(kind, value):
+    if kind in BOUNDS:
+        require(count(value) if kind in LENGTHS else number(value), "invalid bound")
+        return {name: {"below": "max" in kind.lower(), "at": "exclusive" not in kind,
+                       "above": "min" in kind.lower()}[name]
+                for name in ("below", "at", "above")
+                if not (kind in LENGTHS and not value and name == "below")}
+    if kind == "type":
+        types = value if isinstance(value, list) else [value]
+        require(types and len(types) == len(set(types)) and set(types) <= TYPES, "invalid type")
+        result = {"is-" + t: True for t in types}
+        if "null" not in types:
+            result["null-value"] = False
+        if not {"object", "string", "number", "array", "boolean"} <= set(types):
+            result["wrong-type"] = False
+        return result
+    if kind == "enum":
+        require(type(value) is list and value and len(set(map(encode, value))) == len(value),
+                "invalid enum")
+        return {**{f"member-{i}": True for i in range(len(value))}, "outside": False}
+    if kind == "required":
+        return {"present": True, "missing": False}
+    if kind == "additionalProperties":
+        return {"known": True, "unknown": False}
+    if kind == "pattern":
+        string(value)
+        return {"match": True, "mismatch": False, "prefix": None, "suffix": None}
+    if kind == "format":
+        string(value)
+    if kind == "multipleOf":
+        require(number(value) and value > 0, "invalid multiple")
+    return {"valid": True, "invalid": False}
+
+
+def walk(doc, node, path, emit, depth=0):
+    require(depth < 64, "recursive schema, export native facts")
+    node = resolve(doc, node)
+    unsupported = set(node) - SUPPORTED - META
+    require(not unsupported, f"export unsupported constraints as native facts: {sorted(unsupported)}")
+    require(set(node) & SUPPORTED, f"unconstrained schema at {path}, export native facts")
+    if "properties" in node or "required" in node:
+        require(node.get("properties") or "type" in node, "empty schema, provide source evidence")
+    properties = node.get("properties", {})
+    require(type(properties) is dict, "invalid properties")
+    required = ids(node.get("required", []), "required")
+    require(required <= properties.keys(), "required property without schema")
+    for k in sorted(set(node) & SUPPORTED - {"properties", "required", "items"}):
+        v = node[k]
+        if k in ("uniqueItems", "additionalProperties"):
+            require(type(v) is bool, "export typed maps as native facts")
+            if v == (k == "additionalProperties"):
+                continue
+        emit(path, k, v, variants(k, v))
+    for key, child in sorted(properties.items()):
+        sub = path + "/" + pointer(key)
+        if key in required:
+            emit(sub, "required", True, variants("required", True))
+        walk(doc, child, sub, emit, depth + 1)
+    if "items" in node:
+        walk(doc, node["items"], path + "/*", emit, depth + 1)
+
+
+def openapi(doc, subject, emit):
+    require(doc["openapi"].startswith("3.1."), "use OpenAPI 3.1 JSON or native facts")
+    matches = [(url, verb, item, op) for url, item in doc["paths"].items()
+               for verb, op in item.items()
+               if verb in "get put post delete options head patch trace".split()
+               and op.get("operationId") == subject]
+    require(len(matches) == 1, f"missing or ambiguous operationId: {subject}")
+    url, verb, item, op = matches[0]
+    require("$ref" not in item, "resolve path references first")
+    prefix = verb.upper() + " " + url
+    params = {}
+    for group in (item, op):
+        local = set()
+        for raw in group.get("parameters", []):
+            param = resolve(doc, raw)
+            key = (string(param["in"]), string(param["name"]))
+            require(key not in local, "duplicate parameter")
+            local.add(key)
+            params[key] = param
+    for (loc, name), param in sorted(params.items()):
+        path = prefix + "/" + loc + "/" + pointer(name)
+        if loc == "path" or param.get("required", False):
+            emit(path, "required", True, variants("required", True))
+        walk(doc, param["schema"], path, emit)
+    if "requestBody" in op:
+        body = resolve(doc, op["requestBody"])
+        require(body["content"], "missing content")
+        for media, item in sorted(body["content"].items()):
+            path = prefix + "/body/" + pointer(media)
+            if body.get("required", False):
+                emit(path, "required", True, variants("required", True))
+            walk(doc, item["schema"], path, emit)
+
+
+def inventory(policy, groups, proof):
+    subjects = set(sum(groups.values(), [])) - set(groups["disable"])
+    fields(policy, subjects)
+    rules = {}
+    for subject in sorted(subjects):
+        sources = policy[subject]
+        require(type(sources) is list and sources, f"missing field sources: {subject}")
+        for source in sources:
+            fields(source, "kind location file sha256 environments semantics".split())
+            texts(source, "location")
+            if not isinstance(source["semantics"], dict):
+                string(source["semantics"])
+            else:
+                require(source["semantics"], "empty semantics")
+            require(ids(source["environments"], "environments"), "missing field environments")
+            file = proof.add(source["file"])
+            same(source["sha256"], proof.files[source["file"]], "field source hash")
+            doc = read(file)
+            kind = source["kind"]
+            before = len(rules)
+
+            def emit(path, constraint, value, cases):
+                key = "field-" + digest([subject, source["location"], path, constraint])[:24]
+                require(key not in rules, f"duplicate/conflicting rule {subject} {path} {constraint}")
+                if constraint in ("pattern", "format"):
+                    semantics = source["semantics"]
+                    require(type(semantics) is dict, "declare validation runtime")
+                    names = "engine version flags matching unit normalization".split()
+                    if "format_mode" in semantics:
+                        names.append("format_mode")
+                    fields(semantics, names)
+                    texts(semantics, "engine version matching unit normalization")
+                    ids(semantics["flags"], "flags")
+                    if constraint == "format":
+                        require(semantics.get("format_mode", semantics["matching"]) == "assertion",
+                                "unconfirmed format assertion, export native facts")
+                    if constraint == "pattern":
+                        require(semantics["matching"] != "assertion", "declare regex matching mode")
+                rules[key] = dict(subject=subject, path=path, constraint=constraint, value=value,
+                                  variants=cases, source=source)
+
+            if kind == "schema":
+                walk(doc, doc, "$", emit)
+            elif kind == "openapi":
+                openapi(doc, subject, emit)
+            elif kind == "none":
+                require(len(sources) == 1, "mixed no-input declaration")
+                same(doc, dict(subject=subject, inputs=[], schema=dict(
+                    type="object", properties={}, additionalProperties=False)), "no-input proof")
+                continue
+            elif kind == "native":
+                fields(doc, ("subject", "rules"))
+                same(doc["subject"], subject, "native subject")
+                require(type(doc["rules"]) is list, "native rule list required")
+                for row in doc["rules"]:
+                    fields(row, "path constraint value variants anchor".split())
+                    texts(row, "path constraint anchor")
+                    cases = row["variants"]
+                    require(type(cases) is dict and all(type(v) is bool for v in cases.values())
+                            and set(cases.values()) == {True, False}, "native positive/negative cases")
+                    for name in cases:
+                        string(name)
+                    name = row["constraint"]
+                    if name in SUPPORTED:
+                        for variant, outcome in variants(name, row["value"]).items():
+                            require(variant in cases and (outcome is None or outcome == cases[variant]),
+                                    f"missing native branch: {variant}")
+                    emit(row["path"], name, dict(parameter=row["value"], anchor=row["anchor"]), cases)
+            else:
+                raise ValueError("unknown field source")
+            require(len(rules) > before, f"no extracted rules for {subject}")
+    return rules
+
+
+def branches(rules, subjects=None):
+    return { (r["subject"], name, env, variant): outcome
+             for name, r in sorted(rules.items()) if subjects is None or r["subject"] in subjects
+             for env in sorted(r["source"]["environments"])
+             for variant, outcome in sorted(r["variants"].items()) }
+
+
+def requirement(key):
+    return dict(zip(("subject", "rule", "environment", "variant"), key))
+
+
+def identity(key):
+    return "F-" + digest(key)[:24]

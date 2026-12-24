@@ -1,0 +1,94 @@
+[
+  {
+    "id": "architecture-blueprint-generator",
+    "source": "https://github.com/github/awesome-copilot/tree/72b50b3a8e3730d0d4f715cb8202740894414f74/skills/architecture-blueprint-generator",
+    "gates": [
+      "G01",
+      "G02",
+      "G03",
+      "G04"
+    ],
+    "http_only": false,
+    "task": "按部署单元梳理入口、依赖和副作用，与运行注册及消费者交叉验证。",
+    "files": {
+      "SKILL.md": "a6a6f7a3b7a8210a9a391f2da3f3945bf86505341fd677eb2eb62e599520f512"
+    }
+  },
+  {
+    "id": "documentation",
+    "source": "https://github.com/anthropics/knowledge-work-plugins/tree/cda82fc853026cda5cfac488ea6d931cf5c89859/engineering/skills/documentation",
+    "gates": [
+      "G04",
+      "G05",
+      "G16"
+    ],
+    "http_only": false,
+    "task": "从冻结规则生成契约、示例与错误表，核对恢复步骤和读者可复现性。",
+    "files": {
+      "SKILL.md": "1d469418f786a05be83d2a05f04d68788aeed584d13863a650f5ad73c6c4cf50"
+    }
+  },
+  {
+    "id": "openapi-spec-generation",
+    "source": "https://github.com/wshobson/agents/tree/dcc9d9131f7005a1b21e215919c591c916f7900f/plugins/documentation-generation/skills/openapi-spec-generation",
+    "gates": [
+      "G05"
+    ],
+    "http_only": true,
+    "task": "核对 HTTP 操作、参数位置、请求模型、响应和错误示例，按操作 ID 与字段清单对照。",
+    "files": {
+      "SKILL.md": "8071736973f8a99cbe8644e21f638493ac062c77d650d8fabc4a469285485d7e",
+      "references/details.md": "b7c681062118a47126662bc6463b9be9430a45b983ddde71d1bdaf7fd091ad51"
+    }
+  },
+  {
+    "id": "test-design-techniques",
+    "source": "https://github.com/aks-builds/quality-skills/tree/dbe5dcc80cf4c457152379b38038e26ab992737f/skills/test-design-techniques",
+    "gates": [
+      "G06"
+    ],
+    "http_only": false,
+    "task": "由每条约束生成等价类、上下界、决策表与状态迁移，保留单条变体。",
+    "files": {
+      "SKILL.md": "f56048558cf31197d3c2a977ee511842d8e4c004f0dea171ad8d5385ef56b645"
+    }
+  },
+  {
+    "id": "property-based-testing",
+    "source": "https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/property-based-testing/skills/property-based-testing",
+    "gates": [
+      "G07",
+      "G08",
+      "G09",
+      "G10",
+      "G11",
+      "G12",
+      "G13",
+      "G14"
+    ],
+    "http_only": false,
+    "task": "用项目测试框架验证归一化幂等和往返性质，缩减反例，固定种子并加入回归。",
+    "files": {
+      "SKILL.md": "9448cacb65c6237a7c22dc59602667177ecae405524079ae9ff92240590b995a",
+      "references/generating.md": "c0e72dfc89babe3c32de718b81b94044362c85e776d7475e950dfeaab78bb58e",
+      "references/interpreting-failures.md": "dbae7db8773712ba03268a3d56ea5aa6720af0650a5189580bfd88aa2edc3f9a",
+      "references/libraries.md": "f7218acf8e668130ef3048983472579d04e12030c5401926f666363e5f69c686",
+      "references/refactoring.md": "6eb5c206f575704791f089608bb06e41d6eed91b9d3c7fb27912f969aed07a18",
+      "references/reviewing.md": "110b08118a1e7b1a2566def6e9d2a0bf43fc2deefce857d2ce3b4382b07bc774"
+    }
+  },
+  {
+    "id": "api-to-testcase-generator",
+    "source": "https://github.com/lambdatest/agent-skills/tree/9ff5c6afb1a9b996139f691ec34911eda62af2b3/api-skill/api-to-testcase-generator",
+    "gates": [
+      "G06",
+      "G07",
+      "G08"
+    ],
+    "http_only": true,
+    "task": "从脱敏 HTTP 契约生成正反请求，逐条核对业务码、错误字段、读回与禁止副作用。",
+    "files": {
+      "SKILL.md": "1370056bcc2055a347591df35a54f283acbfd5258dac46422785d245622e90a4"
+    }
+  }
+]

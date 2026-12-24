@@ -6,6 +6,8 @@ import hashlib
 import sys
 from pathlib import Path
 
+from assistants import assistants
+from field_rules import artifacts, coverage, field_observation, field_plan
 from gate_checks import (
     AssertionFailure, Evidence, digest, fields, read, require, safe_path, string, texts,
     validate_observation, validate_plan, validate_receipt,
@@ -14,7 +16,7 @@ from gate_contracts import (check_contract, failed_snapshot, inspect_observation
                             package, same, trust_templates)
 from gate_policy import ROLES, TASKS, CARDS, GATES, PHASES, STATES, VERSION, draft, plan_template
 
-ERRORS = (ValueError, KeyError, OSError, TypeError, OverflowError, RecursionError, AttributeError)
+ERRORS = (ValueError, KeyError, OSError, TypeError, OverflowError, IndexError, RecursionError, AttributeError)
 
 
 def write(path, obj):
@@ -80,6 +82,9 @@ class Audit:
         self.plans = {}
         self.report = {}
         self.seen_runs = set()
+        self.cases = {}
+        self.trace_ids = set()
+        self.trace_links = {}
 
     @property
     def groups(self):
@@ -94,9 +99,13 @@ class Audit:
         return self.plans["G06"]["matrix"]
 
     def index(self):
-        return {g: {"status": row["status"], "seal": row.get("seal"),
+        index = {g: {"status": row["status"], "seal": row.get("seal"),
                     "incomplete": row.get("incomplete")}
                 for g, row in self.report.items() if g != "G16" and "status" in row}
+
+        if "G03" in index:
+            index["G03"]["field_coverage"] = coverage(self)
+        return index
 
     def inspect(self, gate, phase, row, commit):
         prefix = f"{gate}/{phase}"
@@ -106,6 +115,7 @@ class Audit:
         if phase == "plan":
             validate_plan(self, gate, record, proof)
             external = check_contract(self, gate, record)
+            external = field_plan(self, gate, record, proof, external)
             self.input_digest[gate] = proof.files[record["inputs"]]
             self.plans[gate] = record
             row.update({k: record[k] for k in ("version", "environment", "mode", "exclusions")
@@ -128,6 +138,7 @@ class Audit:
                                      row.get("_interim"), proof, stats)
                 try:
                     inspect_observation(self, gate, phase, plan, record, proof)
+                    field_observation(self, gate, phase, record, proof, stats)
                 except ERRORS:
                     # A PASS is provisional until independently sourced evidence matches.
                     stats.clear()
@@ -218,7 +229,7 @@ class Audit:
             row.pop("_interim", None)
         require(not stop, "gate outside this scope")
         passed = [g for g in self.route[:-1] if self.report[g]["status"] == "PASS"]
-        return dict(project=self.project, gates=self.report, complete=not blocked,
+        return dict(project=self.project, gates=self.report, field_coverage=coverage(self), complete=not blocked,
                     highest=passed[-1] if passed else None, digest=self.parent,
                     scope_complete=not blocked, ready_for_release=not blocked and "G14" in passed,
                     rollout_observed=not blocked and "G15" in passed)
@@ -261,7 +272,13 @@ def main():
     report = sub.add_parser("report", help="read-only audit against the caller's task")
     report.add_argument("directory", type=Path)
     report.add_argument("--pin", help="trusted digest from a previous run")
-    for command in (init, seal, report):
+    helper = sub.add_parser("assist", help="resolve optional offline stage references")
+    helper.add_argument("gate", choices=GATES)
+    helper.add_argument("--non-http", action="store_true")
+    field = sub.add_parser("fields", help="generate field evidence without overwriting files")
+    field.add_argument("directory", type=Path)
+    field.add_argument("action", choices=("extract", "examples", "render"))
+    for command in (init, seal, report, field):
         command.add_argument("--task", choices=TASKS, default="full")
         command.add_argument("--policy", type=Path, help="external trusted input directory")
     sub.add_parser("catalog", help="list controls and required delivery fields")
@@ -269,7 +286,9 @@ def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     try:
-        if args.command == "catalog":
+        if args.command == "assist":
+            result = assistants([args.gate], http=not args.non_http)
+        elif args.command == "catalog":
             result = {g: dict(card, requirements={r: ROLES[r] for r in card["roles"]})
                       for g, card in CARDS.items()}
         elif args.command in ("init", "start"):
@@ -281,11 +300,27 @@ def main():
                        environment=args.environment or "isolated",
                        trust=args.policy, revision=args.revision)
             result = {"created": str(args.directory), "route": route(through),
+                      "assistants": assistants(route(through)),
                       "policy": str(authority(args.directory.resolve(), args.policy))}
         else:
             audit = Audit(args.directory, args.policy, TASKS[args.task])
-            if args.command == "seal":
+            if args.command == "fields":
+                files = artifacts(audit, args.action)
+                require((audit.root / "evidence").resolve() == audit.root / "evidence", "linked evidence")
+                for rel in files:
+                    require(not (audit.root / rel).exists(), f"refusing to overwrite {rel}")
+                for rel, obj in files.items():
+                    with (audit.root / rel).open("x", encoding="utf-8", newline="\n") as stream:
+                        if type(obj) is str:
+                            stream.write(obj)
+                        else:
+                            json.dump(obj, stream, ensure_ascii=False, indent=2)
+                            stream.write("\n")
+                result = {"generated": list(files)}
+            elif args.command == "seal":
                 result = audit.run((args.gate, args.phase))
+                if args.phase == "plan":
+                    result["assistants"] = assistants([args.gate])
             else:
                 result = audit.run()
                 if args.pin is not None and args.pin != result["digest"]:

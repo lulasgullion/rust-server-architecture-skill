@@ -236,6 +236,9 @@ def raw_runs(ctx, gate, plan, record, proof):
         raw = sample(row["evidence"], key)
         case = expected[key]
         required = "run_id version environment variant actual".split()
+        if "G08" <= gate <= "G14" and key in ctx.cases:
+            required.append("trace_id")
+            ctx.trace_links[(record["run_id"], key)] = string(raw["trace_id"])
         if gate == "G10":
             required += ["mode", "instances"]
         if gate == "G11":
@@ -435,6 +438,20 @@ def failed_snapshot(ctx, gate, phase, state, stats):
             return
         visit(content)
 
+    from field_rules import INVENTORY, EXAMPLES, DOCUMENT, CONTROLS, trace_name
+    for rel in {"G03": [INVENTORY], "G05": [DOCUMENT, EXAMPLES], "G07": [CONTROLS]}.get(gate, []):
+        capture(rel)
+    if "G08" <= gate <= "G14":
+        for stage in ("interim", "final"):
+            capture(trace_name(gate, stage))
+    if gate in ("G03", "G05"):
+        name = "fields" if gate == "G03" else "oracles"
+        try:
+            spec = outside(ctx, name)
+            files["policy/" + name + ".json"] = digest(spec)
+            visit(spec)
+        except (OSError, ValueError, RecursionError) as exc:
+            files["policy/" + name + ".json"] = {"missing": type(exc).__name__}
     for part in ("plan", "interim", "final", "collect"):
         capture(f"{gate}/{part}.json")
         capture(f"{gate}/{part}.lock.json")
@@ -447,6 +464,8 @@ def trust_templates(project):
     if through >= "G02":
         spec["G02"] = dict(sources={}, operations={k: [] for k in
                                                 ("enable", "disable", "later", "retain", "pending")})
+    if through >= "G03":
+        spec["fields"] = {}
     if through >= "G04":
         spec["G04"] = dict(
             graph=dict(components={}, changed=[], operations={}), requirements=[],
@@ -454,6 +473,8 @@ def trust_templates(project):
             commands={g: {"tests": ""} for g in ENGINEERING if g <= through},
             limits={g: {k: dict(op=op or "", unit=UNITS.get(k, ""), target=None)
                         for k, op in limits.items()} for g, limits in LIMITS.items() if g <= through})
+    if through >= "G05":
+        spec["oracles"] = {}
     for g in ("G08", "G09"):
         if g <= through:
             spec[g] = dict.fromkeys(("source", "artifact", "configuration",

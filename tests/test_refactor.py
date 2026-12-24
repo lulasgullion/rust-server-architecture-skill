@@ -53,6 +53,21 @@ def prepare_plan(root, gate, obj):
     if gate == "G02":
         obj["operations"].update(enable=[OP], disable=[DISABLED])
         save(policy / "G02.json", dict(sources={"dispatcher": [OP, DISABLED]}, operations=obj["operations"]))
+    if gate == "G03" and not read(policy / "fields.json"):
+        from field_rules import artifacts
+        rel = "evidence/empty-operation.json"
+        save(root / rel, dict(subject=OP, inputs=[], schema=dict(
+            type="object", properties={}, additionalProperties=False)))
+        save(policy / "fields.json", {OP: [dict(kind="none", location="scheduler", file=rel,
+             sha256=hashlib.sha256((root / rel).read_bytes()).hexdigest(),
+             environments=["worker-a", "worker-b"], semantics="fixed dispatch without parameters")]})
+        for path, data in artifacts(Audit(root), "extract").items():
+            save(root / path, data)
+    if gate == "G05" and not (root / "evidence/field-api.md").exists():
+        from field_rules import artifacts
+        save(root / "evidence/field-examples.json", {})
+        doc = "evidence/field-api.md"
+        (root / doc).write_text(artifacts(Audit(root), "render")[doc], encoding="utf-8")
     if gate == "G04":
         spec = read(policy / "G04.json")
         graph = dict(components={"core": [], "task": ["core"]}, changed=["core"],
