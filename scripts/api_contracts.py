@@ -244,7 +244,7 @@ def verify_profile(meta, variant, sample):
     if specific & {"email", "phone", "username", "password", "url"} and "string" in types:
         require(type(value) is str and value, "specialist string sample required")
     if variant in ("address", "domain", "local-characters", "domain-case", "unicode-address"):
-        require(type(value) is str and value.count("@") == 1 and all(value.split("@")),
+        require(type(value) is str and value.count("@") == 1 and all(value.split("@")) and not any(c.isspace() for c in value),
                 "email components required")
         if variant == "unicode-address":
             require(not value.isascii(), "non-ASCII address required")
@@ -261,6 +261,17 @@ def verify_profile(meta, variant, sample):
                     "numeric specialist sample")
         except InvalidOperation as exc:
             raise ValueError("invalid numeric specialist sample") from exc
+    if variant == "overflow":
+        from decimal import Decimal
+        limits = sample["context"].get("range")
+        require(isinstance(limits, list) and len(limits) == 2 and all(number(x) for x in limits)
+                and limits[0] <= limits[1] and not Decimal(str(limits[0])) <= n <= Decimal(str(limits[1])),
+                "overflow requires an exceeded range")
+    if variant == "timezone":
+        import datetime
+        require(type(value) is str and ("T" in value or " " in value), "timezone timestamp")
+        date = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        require(date.utcoffset() is not None, "timezone offset required")
     if variant in ("invalid-date", "valid-date", "leap-day"):
         import datetime
         require(type(value) is str, "calendar probe required")

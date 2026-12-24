@@ -1,6 +1,6 @@
-# 1.7.0 通用后端重构检查器
+# 1.8.0 通用后端重构检查器
 
-1.7.0 必须同时执行[独立证据与发布资格](assurance.md)，按该页补全来源复核、独立判定、实测事件与回收字段。
+1.8.0 必须同时执行[内容验收与执行对账](acceptance.md)和[独立证据与发布资格](assurance.md)，按该页补全来源复核、独立判定、实测事件与回收字段。
 
 ## 一句话委托和自动执行
 
@@ -122,7 +122,7 @@ G04 的 limits 为每个适用门保存指标名到 op、unit、target 的映射
 
 ### 收件与 G16
 
-每门按 [75 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。content 按角色的 fields 逐项填写有实际意义的文字和定位，至少两个字符，不能各项重复同一占位词。不适用的业务事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，原始业务语义需人工或项目原生工具核验。
+每门按 [75 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。运行 `python -B $gate preview $run G00`，按该门角色的 checks 填 content。@ 项逐值复算，# 项逐 ID 覆盖，其余按类型查验。每个角色同时核对独立 source 记录和外部 accept-Gxx.json。不适用的业务事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，原始业务语义需人工或项目原生工具核验。
 
 collect.json 填 receiver、reproduce、next_action。blockers 必须与 open_items 的阻断集合精确一致，G16 可带阻断交接，但不授予就绪。open_items 每项含 id、owner、impact、resume、gate、obligations、due、blocking。提前停止时 G16 按原目标保留所有未通过门，每门用门号作为未完成事项 ID，给出恢复步骤。G16 自身收件完成不会让原任务变成成功。recovered 索引由工具生成，失败草稿、引用文件、缺件及未执行项也纳入摘要。禁止覆盖旧记录，重新验证请另建版本。
 
@@ -134,11 +134,11 @@ G16 采用 clean-copy。终验 detail 文件含 kind、files、revision、receiv
 | runnable，G08–G13 | 上述及 source、dependencies、startup |
 | release，G14–G15 | 上述及 artifact、restore。制品须与 G09 摘要一致 |
 
-verification 含 hashes（各角色实物的 SHA-256）、revision、clean_copy 布尔真、checks。checks 按相同角色逐项记录 method、exit_code 为 0、observed 为正整数和 log 文件。按等级在干净环境实际复算资料、重建启动、核验候选与恢复流程。接收人与 collect 一致。报告输出 scope_complete、ready_for_release、rollout_observed，分别表达委托完成、候选就绪、真实发布观察。只在对应声明和 report 退出码均满足时接受。
+先按[交接包格式](acceptance.md)用 `bundle` 导出 documents，完成干净副本读回。verification 含 hashes（各角色实物的 SHA-256）、revision、clean_copy 布尔真、checks。checks 按相同角色逐项记录 method、exit_code 为 0、observed 为正整数和 log 文件。按等级在干净环境实际复算资料、重建启动、核验候选与恢复流程。接收人与 collect 一致。报告输出 scope_complete、ready_for_release、rollout_observed，分别表达委托完成、候选就绪、真实发布观察。只在对应声明和 report 退出码均满足时接受。
 
 ```powershell
 python -B $gate report ./clean-copy --task full --policy $trustedPolicy --pin $trustedDigest
 if ($LASTEXITCODE -ne 0) { throw '任务未达标或归档失效' }
 ```
 
-0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。原 1.6.0 及更早记录请保留，用对应版本只读查阅。1.7.0 按新范围重新导入原始证据和复核结果，不自动补造新字段或新结论。
+0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。原 1.7.0 及更早记录请保留，用对应版本只读查阅。1.8.0 按新范围重新导入原始证据和复核结果，不自动补造新字段或新结论。

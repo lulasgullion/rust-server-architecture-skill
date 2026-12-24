@@ -87,6 +87,26 @@ class Audit:
         self.trace_links = {}
         self.chain_links = {}
         self.open_items = {}
+        self.delivered = {}
+        self.history = {}
+        self.attempt_ids = set()
+        self.archive = outside(self, "history")
+        require(type(self.archive) is dict, "prior attempt register")
+        for run, prior in self.archive.items():
+            string(run)
+            fields(prior, ("revision", "version", "cases", "seal"))
+            texts(prior, "revision version")
+            require(type(prior["cases"]) is dict and prior["cases"], "empty prior run")
+            from gate_contracts import hash_value
+            hash_value(prior["seal"])
+            for case, status in prior["cases"].items():
+                string(case)
+                require(status in STATES, "invalid archived verdict")
+                self.history.setdefault(case, []).append(dict(run_id=run, revision=prior["revision"],
+                    version=prior["version"], outcome=status, seal=prior["seal"], archived=True,
+                    eligible=False))
+        self.future = outside(self, "future")
+        self.parent = digest([self.parent, self.future, self.archive])
         self.release_blockers = []
 
     @property
@@ -127,9 +147,10 @@ class Audit:
             plan = self.plans[gate]
             fields(record, draft(gate, phase, plan, self.index()))
             if phase == "collect":
-                validate_receipt(gate, record, proof, self)
+                approved = validate_receipt(gate, record, proof, self)
+                external = dict(approved=approved)
                 if gate == "G16" or record["open_items"]:
-                    external = outside(self, "deferred")
+                    external["deferred"] = outside(self, "deferred")
                 if gate == "G16":
                     same(record["receiver"], self.receiver, "handoff receiver")
                     pending = {g for g, r in self.index().items()
@@ -139,6 +160,7 @@ class Audit:
                                          and item["id"] in item["obligations"]}
                     require(not missing, f"missing recovery instructions: {sorted(missing)}")
             else:
+                require(record["run_id"] not in self.archive, "STALE archived attempt")
                 require(record["run_id"] not in self.seen_runs, "duplicate run ID")
                 stats = row[phase] = {}
                 try:
@@ -185,6 +207,14 @@ class Audit:
         self.parent = row["seal"] = seal
         row.setdefault("files", {}).update(proof.files)
         row["sealed"] = phase
+        if phase == "final" and gate != "G16":
+            for case in self.plans[gate]["cases"]:
+                self.history.setdefault(case["id"], []).append(dict(
+                    gate=gate, revision=self.project["revision"], version=row["version"],
+                    environment=case["environment"], run_id=record["run_id"],
+                    subject=case["subject"], rule=case["rule"], variant=case["variant"],
+                    input_sha256=digest(case["input"]), outcome=row["final"]["results"][case["id"]],
+                    archived=False, eligible=gate == "G14", seal=seal))
 
     def run(self, stop=None):
         blocked = False
@@ -211,6 +241,7 @@ class Audit:
                     if stop and stop[0] == gate:
                         raise ValueError(f"{gate}/{phase}: {exc}") from exc
                     blocked = True
+                    self.delivered.pop(gate, None)
                     stats = row.get(phase, {})
                     sealed = (self.root / gate / (phase + ".lock.json")).exists()
                     state = next((s for s in STATES[:-1] if stats.get("counts", {}).get(s)),
@@ -249,7 +280,7 @@ class Audit:
                           not cov["executions"]["G14"]["passed"]["missing"]))
         complete = not blocked and not self.release_blockers
         return dict(project=self.project, gates=self.report, field_coverage=cov, complete=complete,
-                    open_items=self.open_items, release_blockers=self.release_blockers,
+                    case_history=self.history, open_items=self.open_items, release_blockers=self.release_blockers,
                     highest=passed[-1] if passed else None, digest=self.parent,
                     scope_complete=complete, ready_for_release=complete and passed_fields and "G14" in passed,
                     rollout_observed=not blocked and "G15" in passed)
@@ -298,7 +329,12 @@ def main():
     field = sub.add_parser("fields", help="generate field evidence without overwriting files")
     field.add_argument("directory", type=Path)
     field.add_argument("action", choices=("discover", "expand", "extract", "examples", "render"))
-    for command in (init, seal, report, field):
+    pack = sub.add_parser("bundle", help="emit canonical G16 document JSON to stdout")
+    pack.add_argument("directory", type=Path)
+    view = sub.add_parser("preview", help="show derived delivery facts after sealing final")
+    view.add_argument("directory", type=Path)
+    view.add_argument("gate", choices=GATES)
+    for command in (init, seal, report, field, pack, view):
         command.add_argument("--task", choices=TASKS, default="full")
         command.add_argument("--policy", type=Path, help="external trusted input directory")
     sub.add_parser("profiles", help="list mandatory type and domain scenarios")
@@ -328,7 +364,14 @@ def main():
                       "policy": str(authority(args.directory.resolve(), args.policy))}
         else:
             audit = Audit(args.directory, args.policy, TASKS[args.task])
-            if args.command == "fields":
+            if args.command == "preview":
+                from deliveries import preview
+                result = preview(audit, args.gate)
+            elif args.command == "bundle":
+                from deliveries import bundle
+                audit.run()
+                result = bundle(audit)
+            elif args.command == "fields":
                 files = artifacts(audit, args.action)
                 require((audit.root / "evidence").resolve() == audit.root / "evidence", "linked evidence")
                 for rel in files:

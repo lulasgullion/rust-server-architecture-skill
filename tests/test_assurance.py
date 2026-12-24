@@ -1,4 +1,4 @@
-"""Regression boundaries for protocol-neutral 1.7 verification."""
+"""Regression boundaries for protocol-neutral 1.8 verification."""
 import unittest
 from types import SimpleNamespace
 
@@ -27,6 +27,54 @@ class Assurance(unittest.TestCase):
             self.parse(schema)
         with self.assertRaisesRegex(ValueError, "unconstrained"):
             self.parse(reply={"description": "data", "content": {"application/json": {"schema": schema}}})
+
+    def test_nested_media_headers_and_status(self):
+        from contract_runtime import validate_terminal
+        specs, slots = {}, {}
+        def slot(key, path, kind, param, types):
+            specs[key] = dict(direction="response", outcome="2XX", path="GET /x/responses/2XX/" + path,
+                              types=types)
+            slots[key] = {kind: dict(source=dict(kind="openapi"), value=param, constraint=kind,
+                                     subject="read")}
+        slot("id", "header/X-Id", "required", True, ["string"])
+        slot("body", "body/application~1json", "type", "array", ["array"])
+        slot("item", "body/application~1json/*", "type", "boolean", ["boolean"])
+        ctx = SimpleNamespace(contracts={"read": dict(outcomes={"2XX": "matched", "201": "separate"},
+                              absent={}, fields=specs)}, by_slot=slots)
+        good = dict(media="application/json", status="200", headers={"X-Id": "ok"})
+        for change, doc in (({}, [True]), ({}, [True, 42]), ({"headers": {}}, [True]),
+                            ({"media": "text/plain"}, [True]), ({"status": "201"}, [True])):
+            data = dict(document={"value": doc}, metadata=dict(good, **change))
+            if change or len(doc) > 1:
+                with self.assertRaises(ValueError):
+                    validate_terminal(ctx, "read", "2XX", data)
+            else:
+                validate_terminal(ctx, "read", "2XX", data)
+
+    def test_portable_compositions_and_no_body_basis(self):
+        cases = self.parse({"allOf": [{"type": "string"}, {"maxLength": 4}]})
+        self.assertIn(("maxLength", 4), [r[1:3] for r in cases])
+        for op in ("oneOf", "anyOf"):
+            rows = self.parse({op: [{"type": "integer"}, {"type": "string"}]})
+            self.assertIn(("type", ["integer", "string"]), [r[1:3] for r in rows])
+            with self.assertRaises(ValueError):
+                self.parse({op: [{"type": "integer"}, {"type": "number"}]})
+        with self.assertRaises(ValueError):
+            self.parse(reply={"description": "unknown", "x-no-body-basis": "unconfirmed"})
+
+    def test_units_specialists_and_secret_fragments(self):
+        from contract_runtime import length
+        self.assertEqual(length("甲", {"semantics": "bytes"}), 3)
+        self.assertEqual(length("😀", {"semantics": {"unit": "utf16"}}), 2)
+        with self.assertRaises(ValueError):
+            length("abc", {"semantics": "opaque"})
+        with self.assertRaises(ValueError):
+            no_echo("synthetic-marker", ["synthetic-", "marker"])
+        for group, variant, value in (("datetime", "timezone", "2020-10-20T12:00:00"),
+                                      ("amount", "overflow", "1"), ("email", "address", "a@ ")):
+            with self.assertRaises(ValueError):
+                verify_profile(dict(types=["string"], profiles=[group]), variant,
+                               dict(value=value, present=True, context=dict(condition=variant, range=[0, 10])))
 
     def test_unknown_body_is_not_empty(self):
         with self.assertRaises(ValueError):

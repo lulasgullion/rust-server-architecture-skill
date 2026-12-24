@@ -63,6 +63,8 @@ def no_echo(marker, obj):
                 no_echo(marker, key)
                 no_echo(marker, value)
         elif isinstance(obj, list):
+            if all(type(v) is str for v in obj):
+                no_echo(marker, "".join(obj))
             for value in obj:
                 no_echo(marker, value)
         elif isinstance(obj, str):
@@ -138,19 +140,25 @@ def outcomes(ctx, judgments, proof):
         rule = ctx.rules[case["rule"]]
         sample = ctx.examples[key]["input"]
         verdict = case["expected"]
-        fields(row, "input branch predicate matched decision events output".split())
+        fields(row, "input branch predicate matched decision events output native control".split())
         string(row["predicate"])
         same(row["input"], digest(sample), "oracle input")
         same(row["branch"], ctx.examples[key]["branch"], "oracle branch")
         require(row["matched"] is True, "native sample does not exercise declared scenario")
         same(row["decision"], verdict, "independent result tuple")
         validate_chain(ctx.rules, ctx.contracts, case, row["events"], verdict)
+        from contract_runtime import verify_sample, field_terminal, header_probe
+        require(type(row["native"]) is dict, "native predicate map")
+        verify_sample(ctx, case, sample, row)
         output = row["output"]
+        field_terminal(ctx, case, sample, output)
         fields(output, ("document", "metadata"))
         require(isinstance(output["metadata"], dict), "terminal metadata")
         envelope = output["document"]
         require(type(envelope) is dict and set(envelope) <= {"value"}, "terminal document")
         if rule["direction"] == "response":
+            if header_probe(rule):
+                envelope = {"value": output["metadata"]["headers"]}
             verify_output(rule, dict(document=envelope, indices=sample["context"].get("indices", []),
                           mode="live" if verdict["accepted"] else "mutation",
                           outcome=rule["outcome"], location=rule["source"]["location"]), sample, verdict)
@@ -165,14 +173,18 @@ def check_emission(ctx, key, raw):
     rule = ctx.rules[ctx.cases[key]["rule"]]
     expected = ctx.judgments[key]["output"]
     same(raw["emission"], expected, "full terminal output")
+    from contract_runtime import field_terminal, header_probe
+    field_terminal(ctx, ctx.cases[key], sample, raw["emission"])
+    same(raw["control"], ctx.judgments[key]["control"], "live control attribution")
     if "output" in raw:
-        same(raw["output"]["document"], expected["document"], "full response document")
+        doc = {"value": expected["metadata"]["headers"]} if header_probe(rule) else expected["document"]
+        same(raw["output"]["document"], doc, "full response document")
     meta = ctx.contracts[rule["subject"]]["fields"][rule["slot"]]
     if meta["security"] == "secret":
         no_echo(sample["value"], [raw["emission"], raw["actual"], raw["logs"]])
 
 
-def check_control(item, rule, proof):
+def check_control(item, rule, proof, invocations):
     """Read two independent execution records and require different builds."""
     seen = set()
     for side in ("original", "mutant"):
@@ -185,5 +197,7 @@ def check_control(item, rule, proof):
         hash_value(obs["artifact"])
         string(obs["invocation"])
         require(obs["artifact"] not in seen and obs["invocation"] not in seen, "reused mutation execution")
+        require(obs["invocation"] not in invocations, "reused mutation invocation across rules")
+        invocations[obs["invocation"]] = dict(obs, side=side, changed=[] if side == "original" else [rule])
         seen.update([obs["artifact"], obs["invocation"]])
         same(obs["observed"], item[side], "control observation")

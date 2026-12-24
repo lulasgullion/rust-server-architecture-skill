@@ -149,6 +149,18 @@ def check_contract(ctx, gate, plan):
         return strategy
     if gate == "G06":
         validate_matrix(ctx, plan)
+        ctx.business = outside(ctx, "business")
+        ordinary = {r["id"]: r for r in plan["matrix"]
+                    if r["id"] not in ctx.cases and r["subject"] in ctx.contracts}
+        fields(ctx.business, ordinary)
+        from contract_runtime import validate_terminal
+        for name, case in ordinary.items():
+            oracle = ctx.business[name]
+            fields(oracle, ("case_sha256", "outcome", "emission", "basis", "reviewer"))
+            texts(oracle, "basis reviewer")
+            same(oracle["case_sha256"], digest(case), "ordinary case binding")
+            validate_terminal(ctx, case["subject"], oracle["outcome"], oracle["emission"])
+        return ctx.business
     if "G08" <= gate <= "G14":
         frozen_cases(ctx, gate, plan)
     if gate in ENGINEERING:
@@ -211,6 +223,7 @@ def check_time(ctx, gate, phase, record, proof):
     if ctx.last_verified and captured < ctx.last_verified:
         require(record["reuse"] is not None and gate != "G15", "out-of-order capture without reuse review")
     if record["reuse"] is not None:
+        require(not "G08" <= gate <= "G15", "candidate observations must be fresh")
         review = record["reuse"]
         fields(review, "basis reviewer version inputs".split())
         texts(review, "reviewer")
@@ -231,11 +244,31 @@ def raw_runs(ctx, gate, plan, record, proof):
             cache[rel] = read(proof.add(rel))
         return cache[rel][key]
 
+    expected_files = {}
+    for row in record["runs"]:
+        expected_files.setdefault(row["evidence"], set()).add(row["id"])
+    for rel, keys in expected_files.items():
+        cache[rel] = read(proof.add(rel))
+        equal_sets(keys, set(cache[rel]), "raw attempt IDs in " + rel)
+
+    secondary = {}
     for row in record["runs"]:
         key = row["id"]
         raw = sample(row["evidence"], key)
         case = expected[key]
         required = "run_id version environment variant actual".split()
+        if "G08" <= gate <= "G14":
+            required.append("binding")
+            same(raw["binding"], digest([ctx.project["revision"], record["version"], record["run_id"],
+                                         key, case["input"], case["environment"], case["variant"]]),
+                 "attempt binding")
+            if key not in ctx.cases and case["subject"] in ctx.contracts:
+                from contract_runtime import validate_terminal
+                required += ["outcome", "emission"]
+                validate_terminal(ctx, case["subject"], raw["outcome"], raw["emission"])
+                require(key in ctx.business, "unfrozen ordinary case")
+                for field in ("outcome", "emission"):
+                    same(raw[field], ctx.business[key][field], "ordinary terminal " + field)
         if "G08" <= gate <= "G14" and key in ctx.cases:
             required += ["trace_id", "chain_sha256"]
             hash_value(raw["chain_sha256"])
@@ -243,7 +276,7 @@ def raw_runs(ctx, gate, plan, record, proof):
             ctx.trace_links[(record["run_id"], key)] = string(raw["trace_id"])
             rule = ctx.rules[case["rule"]]
             from assurance import check_emission
-            required.append("emission")
+            required += ["emission", "control"]
             meta = ctx.contracts[rule["subject"]]["fields"][rule["slot"]]
             if meta["security"] == "secret":
                 required.append("logs")
@@ -271,22 +304,27 @@ def raw_runs(ctx, gate, plan, record, proof):
             for component, instance in raw["instances"].items():
                 fields(instance, ["id", "version", "receipt"])
                 texts(instance, "id version")
+                secondary.setdefault(instance["receipt"], set()).add(key)
                 receipt = sample(instance["receipt"], key)[component]
                 same(receipt, dict(id=instance["id"], version=instance["version"],
                                    run_id=record["run_id"], mode=plan["mode"]), "instance receipt")
         if gate == "G11":
             same(raw["level"], plan["mode"], "comparison grade")
+            secondary.setdefault(raw["source"], set()).add(key)
             reference = sample(raw["source"], key)
             same(reference, dict(level=raw["level"], input=case["input"],
                                  value=raw["reference"]), "independent reference")
             same(raw["reference"], raw["actual"], "normalized comparison")
         if gate == "G12":
             texts(raw, "journey consumer")
+            secondary.setdefault(raw["readback"], set()).add(key)
             result = sample(raw["readback"], key)
             same(result, dict(journey=raw["journey"], run_id=record["run_id"],
                               state="completed", value=raw["actual"], forbidden_effects=[]),
                  "terminal readback")
             passed(raw["terminal"] is True and raw["forbidden_effects"] == [], "terminal result missing")
+    for rel, keys in secondary.items():
+        equal_sets(keys, set(cache[rel]), "secondary attempt IDs in " + rel)
 
 
 def native_results(plan, record, proof):
@@ -394,6 +432,16 @@ def handoff(ctx, detail, proof):
     check = read(proof.add(detail["verification"]))
     fields(check, "hashes revision clean_copy checks".split())
     same(check["hashes"], hashes, "clean copy manifest")
+    from deliveries import bundle
+    try:
+        contents = read(proof.add(detail["files"]["documents"]))
+    except ValueError as error:
+        raise ValueError("invalid document bundle") from error
+    same(contents, bundle(ctx), "document contents")
+    receipt = read(proof.add(check["checks"]["documents"]["log"]))
+    same(receipt, dict(revision=detail["revision"], file=hashes["documents"],
+                       contents=digest(contents), roles=sum(len(x) for x in contents["deliveries"].values()),
+                       run_id=ctx.final_run), "clean document readback")
     same(check["revision"], detail["revision"], "delivery revision")
     require(check["clean_copy"] is True, "clean copy required")
     fields(check["checks"], PACKAGES[kind])
@@ -412,6 +460,7 @@ def inspect_observation(ctx, gate, phase, plan, record, proof):
     if phase == "final" and gate in ENGINEERING:
         native_results(plan, record, proof)
     if "detail" in record:
+        ctx.final_run = record["run_id"]
         detail = read(proof.add(record["detail"]))
         if gate == "G07":
             controls(detail, proof)
@@ -488,7 +537,15 @@ def failed_snapshot(ctx, gate, phase, state, stats):
 
 def trust_templates(project):
     through = project["through"]
-    spec = {"mandate": project, "deferred": {}}
+    spec = {"mandate": project, "deferred": {}, "future": {}, "history": {}}
+    from gate_policy import CARDS
+    for gate, card in CARDS.items():
+        if gate <= through or gate == "G16":
+            spec["accept-" + gate] = {
+                role: dict.fromkeys(("reviewer", "basis", "source_sha256", "content_sha256"), "")
+                for role in card["roles"]}
+    if through >= "G06":
+        spec["business"] = {}
     if through >= "G02":
         spec["G02"] = dict(sources={}, operations={k: [] for k in
                                                 ("enable", "disable", "later", "retain", "pending")})

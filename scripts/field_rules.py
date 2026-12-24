@@ -46,6 +46,8 @@ def field_plan(ctx, gate, plan, proof, external):
         ctx.rules = inventory(external, ctx.groups, proof)
         ctx.contracts = outside(ctx, "api")
         bind(external, ctx.rules, ctx.contracts, proof)
+        from api_contracts import group_fields
+        ctx.by_slot = group_fields(ctx.rules)
         review = outside(ctx, "review")
         reconcile(ctx.contracts, ctx.rules, review, proof, external)
         external = {"sources": external, "contracts": ctx.contracts, "review": review}
@@ -90,10 +92,11 @@ def controls(ctx, record, proof):
     # One original and one deliberately broken probe per rejectable rule, in isolation.
     groups = {}
     for name, case in ctx.cases.items():
-        if not case["expected"]["accepted"]:
+        if not case["expected"]["state"].get("rule_accepted", case["expected"]["accepted"]) and not case["variant"].startswith("priority"):
             groups.setdefault(case["rule"], set()).add(name)
     data = read(proof.add(CONTROLS))
     fields(data, groups)
+    invocations = {}
     for rule, options in groups.items():
         item = data[rule]
         fields(item, "run_id version case input_sha256 original mutant executions".split())
@@ -105,7 +108,20 @@ def controls(ctx, record, proof):
         same(item["original"], case["expected"], "control baseline")
         same(item["mutant"], dict(field=case["expected"]["field"], accepted=True), "surviving field mutation")
         fields(item["executions"], ("original", "mutant"))
-        check_control(item, rule, proof)
+        check_control(item, rule, proof, invocations)
+    batch = read(proof.add("evidence/mutation-runs.json"))
+    fields(batch, ("run_id", "version", "invocations", "artifacts"))
+    same(batch["run_id"], record["run_id"], "mutation batch")
+    same(batch["version"], record["version"], "mutation candidate")
+    same(batch["invocations"], invocations, "mutation child execution log")
+    artifacts = {}
+    for obs in invocations.values():
+        path = obs["artifact"]
+        if path in artifacts:
+            same(artifacts[path], obs["changed"], "reused mutation artifact")
+        artifacts[path] = obs["changed"]
+    same(batch["artifacts"], artifacts, "mutation build manifest")
+    ctx.attempt_ids.update(invocations)
 
 
 def trace_name(gate, phase):
@@ -129,7 +145,7 @@ def field_observation(ctx, gate, phase, record, proof, stats):
         trace = data[name]
         fields(trace, "trace_id run_id version subject environment variant input_sha256 events result wire".split())
         token = string(trace["trace_id"])
-        require(token not in ctx.trace_ids, "reused field trace")
+        require(token not in ctx.trace_ids and token not in ctx.attempt_ids, "reused field trace")
         same(token, ctx.trace_links[(record["run_id"], name)], "raw trace ID")
         ctx.trace_ids.add(token)
         for k in ("version", "run_id"):

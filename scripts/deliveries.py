@@ -1,0 +1,180 @@
+"""Role-specific acceptance. Recompute the facts available from the sealed workflow."""
+import re
+
+from gate_checks import digest, fields, ids, number, read, require, safe_path, string
+from gate_contracts import hash_value, outside, same
+from gate_policy import CARDS, ROLES
+
+
+def meaningful(value):
+    value = string(value).strip()
+    require(len(value) >= 4 and len(set(value.casefold())) >= 3 and not re.fullmatch(
+        r"(?:placeholder|sample|unknown|test|待确认|占位|待补充|未填写)[-_ 0-9]*", value, re.I),
+        "missing content or placeholder")
+
+
+def typed(kind, value):
+    if kind == "text":
+        meaningful(value)
+    elif kind == "hash":
+        hash_value(value)
+    elif kind == "number":
+        require(number(value) and value > 0, "positive measurement required")
+    elif kind == "boolean":
+        require(type(value) is bool, "boolean decision required")
+    elif kind == "zero":
+        same(value, [], "unresolved items")
+    elif kind in ("rows", "list") or kind.startswith("#"):
+        require(type(value) is list and (value or kind != "rows"), "missing content rows")
+        seen = set()
+        for row in value:
+            fields(row, ["id", "finding", "basis"])
+            require(string(row["id"]) not in seen, "duplicate fact")
+            seen.add(row["id"])
+            meaningful(row["finding"])
+            meaningful(row["basis"])
+            require(row["finding"] != row["basis"], "circular observation")
+    else:
+        require(kind.startswith("@"), "unknown delivery constraint")
+
+
+def facts(root, gate, receipt, project, plans, policy):
+    """Used for the writer's preview and independently recomputed during collect."""
+    def at(path):
+        return read(safe_path(root, path))
+
+    plan = plans[gate]
+    final = at(gate + "/final.json")
+    runs = final["runs"]
+    result = dict(project, plan=plan, final=final, receipt=receipt,
+                  interim=at(gate + "/interim.json"), logs=sorted({r["evidence"] for r in runs}),
+                  planned=sorted(c["id"] for c in plan["cases"]),
+                  run_ids=sorted(r["id"] for r in runs), run_digest=digest(final),
+                  inputs={c["id"]: c["input"] for c in plan["cases"]},
+                  plan_keys={c["id"]: [c[k] for k in ("subject", "rule", "environment", "variant")]
+                             for c in plan["cases"]},
+                  environments=sorted({c["environment"] for c in plan["cases"]}),
+                  actual={r["id"]: r["actual"] for r in runs})
+    if gate in ("G02", "G04"):
+        result["external"] = policy(gate)
+    if gate in ("G02", "G04", "G05", "G06", "G11", "G12"):
+        groups = plans["G02"]["operations"]
+        result.update(operations=sorted(sum(groups.values(), [])), enabled=groups["enable"],
+                      disabled=groups["disable"])
+    if gate == "G03":
+        rules = at("evidence/field-inventory.json")
+        result.update(rules=sorted(rules), slots=sorted({v["slot"] for v in rules.values()}))
+    if gate == "G05":
+        result.update(api=digest(policy("api")), judgments=digest(policy("judgments")))
+    if gate in ("G06", "G07", "G11"):
+        matrix = plans["G06"]["matrix"]
+        result.update(matrix_hash=digest(matrix), matrix_ids=sorted(r["id"] for r in matrix),
+                      matrix_env=sorted({r["environment"] for r in matrix}),
+                      variants=sorted({r["variant"] for r in matrix}), denominator=len(matrix))
+        for label, key in (("rules", "rule"), ("inputs", "input"), ("expected", "expected")):
+            result["matrix_" + label] = {r["id"]: r[key] for r in matrix}
+        result["matrix_keys"] = {r["id"]: [r[k] for k in ("subject", "rule", "environment", "variant")]
+                                 for r in matrix}
+    if gate == "G08":
+        for label, key in (("exits", "exit_code"), ("failures", "failed"), ("ignored", "ignored"),
+                           ("command_logs", "log")):
+            result[label] = {k: v[key] for k, v in final["commands"].items()}
+    if gate in ("G10", "G11", "G12"):
+        logs = {rel: at(rel) for rel in result["logs"]}
+        raw = {r["id"]: logs[r["evidence"]][r["id"]] for r in runs}
+        if gate == "G10":
+            result["instances"] = {k: v["instances"] for k, v in raw.items()}
+            result["receipts"] = {k: {n: i["receipt"] for n, i in v["instances"].items()}
+                                  for k, v in raw.items()}
+        elif gate == "G11":
+            result["references"] = {k: v["reference"] for k, v in raw.items()}
+        else:
+            result["journeys"] = {k: v["journey"] for k, v in raw.items()}
+            result["readbacks"] = {k: v["readback"] for k, v in raw.items()}
+    if gate in ("G13", "G15", "G16"):
+        result["detail"] = at(final["detail"])
+    if gate in ("G13", "G15"):
+        result.update(targets={k: v["target"] for k, v in plan["limits"].items()},
+                      samples=final["measurements"]["samples"],
+                      duration=final["measurements"]["duration_seconds"])
+    if gate == "G14":
+        result.update(candidate=plans["G09"]["composition"],
+                      previous={g: digest(at(g + "/collect.lock.json")) for g in plans if g < gate})
+    if gate == "G16":
+        prior = final["recovered"]
+        failed = sorted(g for g, r in prior.items() if r["status"] not in ("PASS", "OUT_OF_SCOPE"))
+        result.update(states={g: r["status"] for g, r in prior.items()},
+                      locks={g: r.get("seal") for g, r in prior.items()}, failed=failed,
+                      earliest=failed[0] if failed else "complete")
+        for label, key in (("impacts", "impact"), ("owners", "owner"), ("conditions", "resume")):
+            result[label] = {i["id"]: i[key] for i in receipt["open_items"]}
+    return result
+
+
+def derived(values, check):
+    for key in check[1:].split("."):
+        values = values[key]
+    return values
+
+
+def verify(gate, receipt, records, proof, ctx):
+    policy = outside(ctx, "accept-" + gate)
+    fields(policy, CARDS[gate]["roles"])
+    values = facts(ctx.root, gate, receipt, ctx.project, ctx.plans, lambda name: outside(ctx, name))
+    sources = {}
+    for role, item in records.items():
+        content = item["content"]
+        approval = policy[role]
+        fields(approval, ("reviewer", "basis", "source_sha256", "content_sha256"))
+        meaningful(approval["basis"])
+        require(string(approval["reviewer"]) != ctx.plans[gate]["owner"], "independent reviewer required")
+        for key, check in ROLES[role]["checks"].items():
+            if check.startswith("@"):
+                same(content[key], derived(values, check), role + "." + key)
+            elif check.startswith("#"):
+                same(sorted(row["id"] for row in content[key]), sorted(derived(values, check)),
+                     role + "." + key + " missing coverage")
+        rel = item["source"]
+        if rel not in sources:
+            sources[rel] = read(proof.add(rel))
+        same(approval["source_sha256"], proof.files[rel], "reviewed source")
+        source = sources[rel][role]
+        fields(source, ["anchor", "run_id", "observations"])
+        meaningful(source["anchor"])
+        same(source["run_id"], values["final"]["run_id"], "source run")
+        manual = {k: v for k, v in content.items() if not ROLES[role]["checks"][k].startswith("@")}
+        same(source["observations"], manual, "independent facts " + role)
+        same(approval["content_sha256"], digest(item), "reviewed delivery " + role)
+        if role == "protected-manifest" and not content["allowed_diff"]:
+            same(content["before"], content["after"], "unauthorized protected changes")
+    ctx.delivered[gate] = records
+    return policy
+
+
+def preview(ctx, gate):
+    """Derive only machine-checkable values. Leave judgments and approvals to reviewers."""
+    ctx.run()
+    require(ctx.report[gate].get("sealed") in ("final", "collect"), "seal final first")
+    receipt = read(safe_path(ctx.root, gate + "/collect.json"))
+    values = facts(ctx.root, gate, receipt, ctx.project, ctx.plans, lambda name: outside(ctx, name))
+    result = {}
+    for role in CARDS[gate]["roles"]:
+        content = {}
+        for name, check in ROLES[role]["checks"].items():
+            if check.startswith("@"):
+                content[name] = derived(values, check)
+            elif check.startswith("#"):
+                content[name] = [dict(id=k, finding=None, basis=None) for k in sorted(derived(values, check))]
+            else:
+                content[name] = None
+        result[role] = content
+    return result
+
+
+def bundle(ctx):
+    """The G16 delivery includes the actual accepted records, not only filenames."""
+    api = None
+    if "G05" in ctx.delivered:
+        api = safe_path(ctx.root, "evidence/field-api.md").read_text(encoding="utf8")
+    return dict(project=ctx.project, gates=ctx.index(), deliveries={g: d for g, d in ctx.delivered.items() if g != "G16"},
+                history=ctx.history, api=api)

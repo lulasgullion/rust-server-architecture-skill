@@ -376,10 +376,21 @@ def validate_receipt(gate, receipt, proof, ctx=None):
                 fields(decision, ("reviewer", "basis", "issue"))
                 texts(decision, "reviewer basis")
                 same(decision["issue"], digest(item), "deferral approval")
-                protected = set(ctx.cases) | set(CARDS) | set(getattr(ctx, "rules", {}))
+                # Only separately declared future work can be deferred. Unknown IDs fail closed.
+                future = outside(ctx, "future")
+                protected = set(ctx.cases) | set(CARDS) | set(ROLES) | set(getattr(ctx, "rules", {}))
+                protected.update(r["slot"] for r in getattr(ctx, "rules", {}).values())
                 if "G02" in ctx.plans:
                     protected.update(sum(ctx.groups.values(), []))
-                require(protected.isdisjoint(item["obligations"]), "cannot defer required evidence")
+                for name, plan in ctx.plans.items():
+                    protected.update(plan.get("limits", {}))
+                    protected.update(plan.get("composition", {}).values())
+                    for case in plan["cases"] + plan.get("matrix", []):
+                        protected.update((case["id"], case["subject"], case["rule"]))
+                for obligation in item["obligations"]:
+                    require(obligation in future and obligation not in protected and
+                            obligation.startswith("future/"), "cannot defer required evidence")
+                    string(future[obligation])
         if gate == "G16":
             from gate_contracts import outside, same
             same(sorted(outside(ctx, "deferred")), sorted(set(index) - blockers), "deferred register")
@@ -390,7 +401,8 @@ def validate_receipt(gate, receipt, proof, ctx=None):
             require(key not in ctx.open_items or ctx.open_items[key] == item, "changed open issue")
             ctx.open_items[key] = item
     fields(receipt["deliveries"], CARDS[gate]["roles"])
-    documents = {}
+    documents, records = {}, {}
+    from deliveries import typed, verify
     for role, entry in receipt["deliveries"].items():
         fields(entry, ("file", "anchor"))
         rel = string(entry["file"])
@@ -411,6 +423,10 @@ def validate_receipt(gate, receipt, proof, ctx=None):
         proof.add(item["source"])
         content = item["content"]
         fields(content, ROLES[role]["fields"].split())
-        for key, description in content.items():
-            require(len(string(description).strip()) >= 2, f"{role}.{key} missing content")
-        require(len(set(content.values())) > 1, f"repeated placeholder in {role}")
+        for key, value in content.items():
+            require(not isinstance(value, str) or value.strip().lower() not in ("x", "xx", "yy", "todo", "tbd"),
+                    f"{role}.{key} missing content")
+            typed(ROLES[role]["checks"][key], value)
+        records[role] = item
+    if ctx is not None:
+        return verify(gate, receipt, records, proof, ctx)

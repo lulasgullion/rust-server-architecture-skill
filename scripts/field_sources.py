@@ -85,9 +85,48 @@ def compatible(doc, node):
     return node
 
 
-def walk(doc, node, path, emit, depth=0):
+def normalize(doc, node, depth=0):
+    """Only fold compositions whose validation and field coordinates are preserved."""
     require(depth < 64, "recursive schema, export native facts")
-    node = compatible(doc, resolve(doc, node))
+    node = dict(compatible(doc, resolve(doc, node)))
+    for key in ("oneOf", "anyOf"):
+        if key not in node:
+            continue
+        parts = node.pop(key)
+        require(isinstance(parts, list) and len(parts) >= 2 and "type" not in node,
+                "ambiguous union, export native facts")
+        names = []
+        for child in parts:
+            branch = normalize(doc, child, depth + 1)
+            require(set(branch) == {"type"} and type(branch["type"]) is str,
+                    "complex alternative needs native branch evidence")
+            names.append(branch["type"])
+        require(len(names) == len(set(names)) and not {"integer", "number"} <= set(names),
+                "overlapping union, export native facts")
+        node["type"] = names
+    if "allOf" in node:
+        parts = node.pop("allOf")
+        require(type(parts) is list and parts, "empty allOf")
+        for child in parts:
+            sub = normalize(doc, child, depth + 1)
+            require(not ({"additionalProperties"} & (set(node) | set(sub))),
+                    "closed intersection requires native evidence")
+            for name, value in sub.items():
+                if name == "properties":
+                    props = node.setdefault(name, {}).copy()
+                    require(not props.keys() & value.keys(), "ambiguous property intersection")
+                    node[name] = {**props, **value}
+                elif name == "required":
+                    node[name] = sorted(ids(node.get(name, []), name) | ids(value, name))
+                elif name in node:
+                    same(node[name], value, "ambiguous allOf " + name)
+                else:
+                    node[name] = value
+    return node
+
+
+def walk(doc, node, path, emit, depth=0):
+    node = normalize(doc, node, depth)
     unsupported = set(node) - SUPPORTED - META
     require(not unsupported, f"export unsupported constraints as native facts: {sorted(unsupported)}")
     require(set(node) & SUPPORTED, f"unconstrained schema at {path}, export native facts")
@@ -195,7 +234,9 @@ def openapi(doc, subject, emit, response=None):
                     "body declared for bodyless response")
         if not content:
             if status not in ("204", "205", "304") and verb != "head" and not status.startswith("1"):
-                string(reply.get("x-no-body-basis"))
+                basis = string(reply.get("x-no-body-basis"))
+                require(re.fullmatch(r"\S+[:#]\S+", basis) and not re.search(
+                        r"unknown|unconfirmed|todo|tbd|待确认", basis, re.I), "missing no-body anchor")
             output(base + "/body", "noBody", True, {"absent": True, "unexpected": False})
         for media, schema in sorted(content.items()):
             walk(doc, schema["schema"], base + "/body/" + pointer(media), output)
@@ -252,6 +293,10 @@ def inventory(policy, groups, proof):
                                 "unconfirmed format assertion, export native facts")
                     if constraint == "pattern":
                         require(semantics["matching"] != "assertion", "declare regex matching mode")
+                if constraint in ("minLength", "maxLength"):
+                    runtime = source["semantics"]
+                    unit = runtime.get("unit") if isinstance(runtime, dict) else runtime
+                    require(unit in ("bytes", "utf8", "utf16", "codepoints"), "unknown length unit")
                 rules[key] = dict(subject=subject, path=path, direction=direction, outcome=outcome,
                                   slot=slot, constraint=constraint, value=value,
                                   variants=cases, source=source)
@@ -284,6 +329,11 @@ def inventory(policy, groups, proof):
                     for name in cases:
                         string(name)
                     name = row["constraint"]
+                    if source["direction"] == "response":
+                        require(row["path"] == "$" or row["path"].startswith("$/"),
+                                "native response needs JSON pointer")
+                    if name not in SUPPORTED:
+                        require(":" in row["anchor"] or "#" in row["anchor"], "native predicate anchor")
                     require(name not in ("profile", "noBody"), "reserved native constraint")
                     if name in SUPPORTED:
                         for variant, outcome in variants(name, row["value"]).items():

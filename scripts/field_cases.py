@@ -58,14 +58,8 @@ def verify_value(rule, variant, sample, accepted):
         if kind in LENGTHS:
             target = str if kind.endswith("Length") else list if kind.endswith("Items") else dict
             require(type(v) is target, "wrong length probe type")
-            runtime = rule["source"].get("semantics")
-            unit = runtime.get("unit", "codepoints") if isinstance(runtime, dict) else "codepoints"
-            if target is str:
-                require(unit in ("codepoints", "bytes", "utf8", "utf16"), "unknown length unit")
-                actual = (len(v.encode("utf-8")) if unit in ("bytes", "utf8") else
-                          len(v.encode("utf-16-le")) // 2 if unit == "utf16" else len(v))
-            else:
-                actual = len(v)
+            from contract_runtime import length
+            actual = length(v, rule["source"])
         else:
             require(number(v), "numeric boundary probe required")
             actual = v

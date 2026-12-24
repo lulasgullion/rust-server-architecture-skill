@@ -1,10 +1,10 @@
-"""Fixed controls for the 1.7.0 backend refactoring workflow."""
+"""Fixed controls for the 1.8.0 backend refactoring workflow."""
 
 import json
 import re
 from pathlib import Path
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 GATES = tuple(f"G{i:02}" for i in range(17))
 PHASES = ("plan", "interim", "final", "collect")
 STATES = ("FAIL", "BLOCKED", "PARTIAL", "STALE", "SKIPPED", "NOT_RUN", "PASS")
@@ -31,6 +31,9 @@ CARDS = catalog()
 ROLES = json.loads(GUIDE.with_name("deliverables.json").read_text(encoding="utf-8"))
 if set(ROLES) != {r for card in CARDS.values() for r in card["roles"]}:
     raise ValueError("delivery schema and gate catalog disagree")
+for role, schema in ROLES.items():
+    if set(schema["checks"]) != set(schema["fields"].split()):
+        raise ValueError("incomplete acceptance rules for " + role)
 TASKS = {"analysis": "G03", "plan": "G04", "contract": "G05", "tests": "G07",
          "pilot": "G08", "batch": "G09", "dependencies": "G10", "compare": "G11",
          "integration": "G12", "quality": "G13", "full": "G14", "rollout": "G15"}

@@ -1,6 +1,8 @@
-# 1.7.0 独立证据与发布资格
+# 1.8.0 独立证据与发布资格
 
 本页与[通用契约](api-contracts.md)、[基础格式](field-rules.md)配合使用。这里的新增字段和检查默认生效。目录由 `refactor.py start` 建立，外部策略由调用方或独立 CI 管理。示例均为结构说明，不能作为验收记录。用 `python -B scripts/refactor.py profiles` 查看全部专项。
+
+同时执行[十项验收与数据格式](acceptance.md)。
 
 ## 信任边界
 
@@ -49,11 +51,11 @@ G02 的 sources 合并后与所有处置逐项相等。G03 执行 fields discove
 
 slot 为 `"slot-" + digest([subject, direction, outcome, location, path])[:24]`。每个坐标都要登记，约束值写实际参数，原生规则不重复包裹 parameter 和 anchor。专项由 profiles 单列。别名来自验证器、绑定映射和反序列化声明。导出清单须和契约精确匹配，无法推断的别名由复核者明确专项。G04 以变更依赖图和操作处置冻结全量必测分支，历史取消项另记，不得从运行结果推算分母。
 
-OpenAPI 接受 3.0 与 3.1 JSON 的受支持子集。3.0 的 nullable 需要显式类型，布尔排他界与数值界一同转换。组合、递归、无约束子字段和其他不能安全展开的定义，必须导出原生事实并用上述独立清单对账。不得单改版本。路径参数和正文的 required 只接受布尔。非空 security 产生身份变体，继续补实际权限矩阵。未列 content 的普通响应必须有已确认的 `x-no-body-basis`，如处理器位置和观测依据。协议明确无体的 HEAD、1xx、204、205、304 例外。未知响应阻断，不能写成无体。
+OpenAPI 接受 3.0 与 3.1 JSON 的受支持子集。3.0 的 nullable 需要显式类型，布尔排他界与数值界一同转换。无法无损展开的组合、递归、无约束子字段和其他不能安全展开的定义，必须导出原生事实并用上述独立清单对账。不得单改版本。路径参数和正文的 required 只接受布尔。非空 security 产生身份变体，继续补实际权限矩阵。未列 content 的普通响应必须有已确认的 `x-no-body-basis`，如处理器位置和观测依据。协议明确无体的 HEAD、1xx、204、205、304 例外。未知响应阻断，不能写成无体。
 
 ## G05–G06 冻结样本语义和完整预期
 
-每条规则变体保留独立样本、触发前提、原生执行记录、单条决定、最终决定、状态、消息、副作用与读回。条件不同的候选终态拆行，禁止用任一结果成立替代条件判断。字段说明只描述线上类型，内部转换写 normalization。对字符串约束在来源 semantics 对象的 unit 指定 codepoints、bytes、utf8 或 utf16。未使用对象时字符串默认按码点。非整数边界必须在 semantics 指定正数 step，按精确有理数计算相邻值。金额、时区、别名、跨字段和专用正则按项目引擎复核。仅对安全的简单字面表达式做内置匹配。项目正则始终由独立引擎运行。
+每条规则变体保留独立样本、触发前提、原生执行记录、单条决定、最终决定、状态、消息、副作用与读回。条件不同的候选终态拆行，禁止用任一结果成立替代条件判断。字段说明只描述线上类型，内部转换写 normalization。对字符串约束在来源 semantics 对象的 unit 指定 codepoints、bytes、utf8 或 utf16。简写时直接写上述单位之一，未识别的长度单位阻断。非整数边界必须在 semantics 指定正数 step，按精确有理数计算相邻值。金额、时区、别名、跨字段和专用正则按项目引擎复核。仅对安全的简单字面表达式做内置匹配。项目正则始终由独立引擎运行。
 
 在 oracles.json 之外，`judgments.json` 保存一个文件引用。无字段用例时该策略为 `{}`。对于每个 G05 用例，原生判定报告均须提供以下各项，缺行、多行、输入变化或判定不一致均会阻断。input 是整个样本对象摘要，branch 与样例中的分支对象一致。predicate 写可追溯的判据位置。matched 表示样本确实触发指定场景，合法样本和反例都要为 true。
 
@@ -73,6 +75,8 @@ OpenAPI 接受 3.0 与 3.1 JSON 的受支持子集。3.0 的 nullable 需要显�
         {"rule":"field-<类型>","field":"$/contact","accepted":true,"normalized":"<观测值>"},
         {"rule":"field-<规则>","field":"$/contact","accepted":false,"normalized":"<观测值>"}
       ],
+      "native":{},
+      "control":{"positive":"F-<对照>","rule":"field-<规则>","peers":"<其余输入摘要>","code":"TOO_LONG"},
       "output":{"document":{},"metadata":{}}
     }
   }
@@ -80,7 +84,7 @@ OpenAPI 接受 3.0 与 3.1 JSON 的受支持子集。3.0 的 nullable 需要显�
 ```
 
 - decision 为完整 expected。局部判定不同于整体结果时填 `state.rule_accepted`，例如长度 4 满足最小 3、违反最大 3。多错误收集器要把按实际顺序拒绝的规则 ID 数组填入 `state.error_rules`，一般短路不填。返回成功码但业务拒绝时须记录 `state.business_error=true` 和真实读回。
-- output.document 包含完整脱敏输出，形如 `{"value":...}`。无体为 `{}`，显式 null 为 `{"value":null}`。metadata 是响应头、媒体或消息属性等其余可观察数据。对响应头探针，document 放完整头映射，metadata 带其余输出。动态值用预先冻结的确定性映射处理，保留对应关系。数组按从外到内的顺序在 input.context.indices 冻结每个索引。原始响应和预期必须使用相同索引。
+- output.document 包含完整脱敏输出，形如 `{"value":...}`。无体为 `{}`，显式 null 为 `{"value":null}`。metadata 是响应头、媒体或消息属性等其余可观察数据。响应头放 metadata.headers，emission.document 始终是响应体。响应头探针另在 raw.output.document.value 给出完整头映射。动态值用预先冻结的确定性映射处理，保留对应关系。数组按从外到内的顺序在 input.context.indices 冻结每个索引。原始响应和预期必须使用相同索引。
 - G06 按环境和变体核对矩阵。测试函数共享时分别记录参数实例、断言及证据 ID。同一请求涉及多个字段只给实际到达且有对应证据的目标记功。
 
 ## G07–G14 验证真实执行
@@ -89,7 +93,7 @@ G07 的每个 control 除原有字段还含 executions，键为 original 和 mut
 
 G08–G14 的 interim 与 final 对每条适用用例执行以下核对。
 
-1. 原始日志追加 trace_id、chain_sha256、emission。chain_sha256 是 hits 文件中该用例完整轨迹对象的摘要。emission 与独立判定报告 output 同结构。响应探针还需提供原有 output 的读回坐标、模式及 document。G12 自身的 terminal 仍为业务终态，单独核验。
+1. 所有尝试带 binding。字段原始日志追加 trace_id、chain_sha256、emission、control。chain_sha256 是 hits 文件中该用例完整轨迹对象的摘要。emission 与独立判定报告 output 同结构。响应探针还需提供原有 output 的读回坐标、模式及 document。G12 自身的 terminal 仍为业务终态，单独核验。
 2. 一次尝试使用唯一轨迹，重试分别采集。每个事件对应真实规则、字段和判定。先请求后响应，按字段顺序检查前序、重复、短路与最终判定。成功不得漏掉末尾规则。专项汇总排在参与规则后。预期事件与实测事件逐项比对。没有实际到达的分支不能用推测补事件。条件链、并行链或重试必须拆为可独立核验的路径，不支持的顺序不得伪造为串行。
 3. secret 探针使用合成数据，原始运行还要带非空的脱敏 logs 字符串数组。no-echo 使用至少六字符的唯一合成标记。核对消息、读回、输出、日志和副作用，不把布尔声明当作唯一证明。生产凭据不得进入任何证据文件。
 
@@ -97,7 +101,7 @@ G08–G14 的 interim 与 final 对每条适用用例执行以下核对。
 
 每个未决项都填 id、owner、impact、resume、gate、obligations、due、blocking。gate 是来源门，obligations 是非空义务 ID 数组，due 是期限，blocking 必须为布尔。blockers 精确列出所有阻断 ID。G16 以前阻断项不得通过。未通过门的恢复项用门号同时作 id、gate，并写入 obligations。G16 允许完成带阻断的交接，此时 complete、scope_complete、ready_for_release 均为 false。
 
-非阻断项必须在独立的 deferred.json 中逐 ID 预批，每项含 reviewer、basis、issue，issue 为该完整未决项对象摘要。不得将必测门、操作、规则或用例转成未来工作。历史未结项必须原样保留。解决后另建修订记录并保留关闭证据。无延期项时策略为 `{}`。发布仍需额外授权。
+非阻断项只能指向 future.json 预留的未来义务，必须在独立的 deferred.json 中逐 ID 预批，每项含 reviewer、basis、issue，issue 为该完整未决项对象摘要。不得将必测门、操作、规则或用例转成未来工作。历史未结项必须原样保留。解决后另建修订记录并保留关闭证据。无延期项时策略为 `{}`。发布仍需额外授权。
 
 报告中的 operations、fields、documented、designed_rules、designed 分别展示入口、字段、文档、规则设计和分支设计。执行门另列 executed、hit、passed、complete_ratio、失败与缺失集合。按操作、环境、变体、规则、字段、方向、专项和状态分组。case_history 保留逐 ID 的批次、版本与有效性，denominator 为适用义务集合摘要。来源未核实时保留 UNKNOWN。按确认无义务处理的分母不给百分比。失败时可保留独立核验的命中，不能获得放行分。封存失效后不沿用旧命中。完整报告由 G16 再次核对。
 

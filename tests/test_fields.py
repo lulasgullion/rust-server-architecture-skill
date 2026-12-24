@@ -28,7 +28,7 @@ def source(root, payload, kind="schema"):
     checksum = hashlib.sha256((root / rel).read_bytes()).hexdigest()
     save(authority(root) / "fields.json", {OP: [dict(
         kind=kind, location="message", file=rel, sha256=checksum, direction="request", outcome="",
-        environments=["worker-a", "worker-b"], semantics="Unicode code points after decoding")]})
+        environments=["worker-a", "worker-b"], semantics="codepoints")]})
 
 
 def raw_rules(root):
@@ -60,7 +60,8 @@ def observed_chain(rules, rule_id, sample):
     keys = []
     if rule["constraint"] == "profile":
         keys = [k for k, r in rules.items() if r["slot"] == rule["slot"] and k != rule_id]
-    return [dict(rule=k, field="$", accepted=evaluate(rules[k], sample)["accepted"],
+    return [dict(rule=k, field="$", accepted=(not sample["present"] and k != rule_id)
+                 or evaluate(rules[k], sample)["accepted"],
                  normalized=sample["value"]) for k in keys + [rule_id]]
 
 
@@ -80,6 +81,15 @@ def judgments(root, examples, rules):
         entries[name] = dict(input=digest(sample), branch=row["branch"], predicate="worker:3",
                              matched=True, decision=evaluate(rules[key], sample),
                              events=observed_chain(rules, key, sample), output=terminal(rules[key], sample))
+    for name, entry in entries.items():
+        branch = entry["branch"]
+        target = rules[branch["rule"]]
+        entry.update(native={}, control=None)
+        if not entry["decision"]["accepted"]:
+            positive = next(k for k, other in entries.items() if other["decision"]["accepted"]
+                            and other["branch"]["environment"] == branch["environment"]
+                            and rules[other["branch"]["rule"]]["slot"] == target["slot"])
+            entry["control"] = dict(positive=positive, rule=branch["rule"], peers=digest({}), code="INVALID")
     return fx.export(root, "evidence/judge.json", dict(engine="worker", version="1",
                      source="worker:1", observations=entries))
 
@@ -96,13 +106,18 @@ def probes(root, gate, phase, record):
                     case=case["id"], version=record["version"], run_id=record["run_id"],
                     input_sha256=case["input"], original=case["expected"],
                     mutant=dict(field="$", accepted=True))
+        invocations, builds = {}, {}
         for rule, item in controls.items():
             item["executions"] = {}
             for side in ("original", "mutant"):
                 result = {k: item[k] for k in ("case", "run_id", "version", "input_sha256")}
                 result.update(rule=rule, artifact=digest([side, rule]), invocation=rule + side,
                               observed=item[side])
+                builds[result["artifact"]] = [] if side == "original" else [rule]
+                invocations[result["invocation"]] = dict(result, side=side, changed=builds[result["artifact"]])
                 item["executions"][side] = fx.export(root, "evidence/" + rule + side + ".json", result)
+        save(root / "evidence/mutation-runs.json", dict(run_id=record["run_id"], version=record["version"],
+                                                       invocations=invocations, artifacts=builds))
         save(root / CONTROLS, controls)
     if not "G08" <= gate <= "G14":
         return
@@ -126,7 +141,9 @@ def probes(root, gate, phase, record):
     if data:
         log = root / f"evidence/{gate}-{phase}.txt"
         raw = read(log)
+        judged = read(root / "evidence/judge.json")["observations"]
         for name in data:
+            raw[name]["control"] = judged[name]["control"]
             raw[name]["trace_id"] = data[name]["trace_id"]
             raw[name]["chain_sha256"] = digest(data[name])
             wire = data[name]["wire"]
@@ -290,9 +307,12 @@ class FullFields(unittest.TestCase):
             # Re-seal a fresh collection, not merely a stale-file check.
             lock = self.root / "G16/collect.lock.json"
             old_lock = lock.read_bytes()
+            saved = {p: p.read_bytes() for p in (self.root / "evidence/G16-deliveries.json",
+                     self.root / "evidence/G16-review.json", authority(self.root) / "accept-G16.json")}
             try:
                 lock.unlink()
                 obj["blockers"] = ["G14"]
+                fx.approve(self.root, "G16", obj)
                 save(path, obj)
                 self.assertFalse(Audit(self.root).run(("G16", "collect"))["scope_complete"])
                 result = Audit(self.root).run()
@@ -301,6 +321,8 @@ class FullFields(unittest.TestCase):
                 self.assertFalse(result["ready_for_release"])
             finally:
                 lock.write_bytes(old_lock)
+                for p, data in saved.items():
+                    p.write_bytes(data)
         finally:
             path.write_bytes(original)
 
@@ -330,6 +352,95 @@ class FullFields(unittest.TestCase):
         finally:
             log.write_bytes(original)
             lock.write_bytes(seal)
+
+    def test_full_scope_cannot_defer_cases_or_slots(self):
+        from gate_checks import Evidence, validate_receipt
+        policy = authority(self.root) / "deferred.json"
+        saved = policy.read_bytes()
+        ctx = Audit(self.root)
+        ctx.run()
+        slot = next(iter(ctx.contracts[OP]["fields"]))
+        try:
+            for obligation in ("C1", slot, "G14", self.name, "unmapped"):
+                with self.subTest(obligation=obligation):
+                    item = dict(id="later", owner="reviewer", impact="open issue", resume="repeat",
+                                blocking=False, gate="G14", obligations=[obligation], due="next revision")
+                    save(policy, {"later": dict(reviewer="signed", basis="postpone", issue=digest(item))})
+                    receipt = read(self.root / "G16/collect.json")
+                    receipt["open_items"] = [item]
+                    with self.assertRaisesRegex(ValueError, "cannot defer"):
+                        validate_receipt("G16", receipt, Evidence(self.root), ctx)
+        finally:
+            policy.write_bytes(saved)
+
+    def test_extra_raw_attempt(self):
+        def extra(data):
+            data["extra-attempt"] = dict(data["C1"], actual="FAILED")
+        self.reject("G14", "evidence/G14-final.txt", extra, "raw attempt")
+
+    def test_jointly_wrong_oracle_and_input(self):
+        paths = [self.root / EXAMPLES, self.root / "evidence/judge.json",
+                 authority(self.root) / "judgments.json", authority(self.root) / "oracles.json"]
+        saved = {p: p.read_bytes() for p in paths}
+        for mode in ("TYPE", "BOUND", "CONTROL"):
+            with self.subTest(mode=mode):
+                try:
+                    examples = read(paths[0])
+                    entries = read(paths[1])
+                    row_id = next(k for k, row in examples.items()
+                                  if row["branch"]["variant"] == "unicode-text")
+                    row = examples[row_id]
+                    observed = entries["observations"][row_id]
+                    if mode == "BOUND":
+                        row["input"]["value"] = row["expected"]["normalized"] = "甲乙丙丁"
+                        observed.update(input=digest(row["input"]), decision=row["expected"])
+                        for event in observed["events"]:
+                            event["normalized"] = row["input"]["value"]
+                        save(paths[0], examples)
+                        save(paths[3], {k: digest(v) for k, v in examples.items()})
+                        error = "accepted sample violates"
+                    elif mode == "TYPE":
+                        observed["output"]["document"]["value"] = 42
+                        error = "terminal model violation"
+                    else:
+                        target = next(v for v in entries["observations"].values() if v["control"])
+                        target["control"]["peers"] = digest(["different"])
+                        error = "non-target input changed"
+                    save(paths[2], fx.export(self.root, "evidence/judge.json", entries))
+                    result = Audit(self.root).run()
+                    self.assertFalse(result["ready_for_release"])
+                    self.assertIn(error, result["gates"]["G05"]["error"])
+                finally:
+                    for path, data in saved.items():
+                        path.write_bytes(data)
+
+    def test_business_terminal_and_stale_execution(self):
+        self.reject("G14", "evidence/G14-final.txt",
+                    lambda log: log["C1"]["emission"].update(document={"value": 42}),
+                    "terminal model violation")
+        self.reject("G14", "evidence/G14-final.txt",
+                    lambda log: log["C1"].update(binding=log["C3"]["binding"]), "attempt binding")
+
+    def test_unreported_mutation_child(self):
+        self.reject("G07", "evidence/mutation-runs.json", lambda log: log["invocations"].update(extra={}),
+                    "mutation child execution log")
+
+    def test_shared_mutation_process(self):
+        p = self.root / CONTROLS
+        controls = read(p)
+        saved = {p: p.read_bytes()}
+        try:
+            for item in controls.values():
+                for side, ref in item["executions"].items():
+                    path = self.root / ref["file"]
+                    saved[path] = path.read_bytes()
+                    row = dict(read(path), invocation="common-" + side, artifact=digest([side]))
+                    item["executions"][side] = fx.export(self.root, ref["file"], row)
+            save(p, controls)
+            self.assertIn("reused mutation", Audit(self.root).run()["gates"]["G07"]["error"])
+        finally:
+            for path, data in saved.items():
+                path.write_bytes(data)
 
     def test_cli_does_not_overwrite(self):
         with self.assertRaises(subprocess.CalledProcessError):
