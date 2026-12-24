@@ -250,6 +250,13 @@ class Extractor(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "negative"):
                 artifacts(Audit(root), "extract")
 
+    def test_assist_cli_success_and_protocol_filter(self):
+        command = [sys.executable, "-B", str(SCRIPTS / "refactor.py"), "assist", "G06"]
+        for args, count in [([], 2), (["--non-http"], 1)]:
+            result = subprocess.run(command + args, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(json.loads(result.stdout)), count)
+
     def test_offline_fallback_and_file_pin(self):
         routes = assistants(route("G14"), roots=[])
         self.assertEqual(len(routes), 6)

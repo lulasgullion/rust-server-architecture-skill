@@ -327,7 +327,7 @@ def main():
                     result.update(complete=False, scope_complete=False, ready_for_release=False,
                                   rollout_observed=False, error="untrusted digest")
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        return int(not result.get("complete", True))
+        return int(args.command == "report" and not result["complete"])
     except ERRORS as exc:
         print(f"refactor: {exc}", file=sys.stderr)
         return 2
