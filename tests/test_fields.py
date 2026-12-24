@@ -207,6 +207,7 @@ class FullFields(unittest.TestCase):
                     fx.fill(root, gate, phase)
                     if phase in ("interim", "final"):
                         probes(root, gate, phase, read(root / gate / (phase + ".json")))
+                        fx.runtime_fixture.capture(root, gate, phase, read(root / gate / (phase + ".json")))
                     Audit(root).run((gate, phase))
 
     def test_full_report_and_recovery(self):

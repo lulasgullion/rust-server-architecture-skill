@@ -6,6 +6,7 @@ import hashlib
 import sys
 from pathlib import Path
 
+import runtime_evidence as runtime
 from assistants import assistants
 from field_rules import artifacts, failed_hits, coverage, field_observation, field_plan
 from gate_checks import (
@@ -36,11 +37,11 @@ def authority(root, trust=None):
 
 
 def initialize(root, through, scope, source, target, rust_workspace=False, *,
-               baseline="baseline-v1", environment="isolated", trust=None, revision="1"):
+               baseline="baseline-v1", environment="isolated", trust=None, revision="1", workspace=None):
     root = root.resolve()
     policy = authority(root, trust)
     require(through in TASKS.values(), "unsupported scope")
-    project = dict(version=VERSION, scope=scope, source=source, target=target,
+    project = dict(version=VERSION, workspace=workspace or digest(str(root.parent)), scope=scope, source=source, target=target,
                    through=through, rust_workspace=rust_workspace, baseline=baseline,
                    environment=environment, revision=revision, package=package(through))
     texts(project, "scope source target baseline environment revision")
@@ -66,9 +67,9 @@ class Audit:
         self.root = root.resolve()
         self.trust = authority(self.root, trust)
         p = self.project = read(safe_path(self.root, "project.json"))
-        fields(p, ("version scope source target through rust_workspace baseline environment "
+        fields(p, ("version workspace scope source target through rust_workspace baseline environment "
                    "revision package").split())
-        texts(p, "scope source target baseline environment revision")
+        texts(p, "workspace scope source target baseline environment revision")
         require(p["version"] == VERSION and p["through"] in TASKS.values()
                 and type(p["rust_workspace"]) is bool, "invalid project")
         same(p, outside(self, "mandate"), "external mandate")
@@ -82,6 +83,8 @@ class Audit:
         self.plans = {}
         self.report = {}
         self.seen_runs = set()
+        self.runtime = {}
+        self.execution_ids = set()
         self.cases = {}
         self.trace_ids = set()
         self.trace_links = {}
@@ -139,6 +142,7 @@ class Audit:
             validate_plan(self, gate, record, proof)
             external = check_contract(self, gate, record)
             external = field_plan(self, gate, record, proof, external)
+            external = runtime.plan_evidence(self, gate, record, proof, external)
             self.input_digest[gate] = proof.files[record["inputs"]]
             self.plans[gate] = record
             row.update({k: record[k] for k in ("version", "environment", "mode", "exclusions")
@@ -161,7 +165,7 @@ class Audit:
                     require(not missing, f"missing recovery instructions: {sorted(missing)}")
             else:
                 require(record["run_id"] not in self.archive, "STALE archived attempt")
-                require(record["run_id"] not in self.seen_runs, "duplicate run ID")
+                require(record["run_id"] not in self.seen_runs | self.execution_ids, "duplicate run ID")
                 stats = row[phase] = {}
                 try:
                     validate_observation(self, gate, phase, plan, record,
@@ -175,6 +179,7 @@ class Audit:
                 try:
                     inspect_observation(self, gate, phase, plan, record, proof)
                     field_observation(self, gate, phase, record, proof, stats)
+                    external = runtime.observe(self, gate, phase, record, proof)
                 except ERRORS:
                     # A PASS is provisional until independently sourced evidence matches.
                     stats.clear()
@@ -204,6 +209,8 @@ class Audit:
             write(lock_path, lock)
         require(lock_path.exists(), f"unsealed {prefix}")
         require(read(safe_path(self.root, name)) == lock, f"STALE seal {prefix}")
+        if "G08" <= gate <= "G15" and phase in ("interim", "final"):
+            self.runtime.setdefault(gate, {})[phase] = external
         self.parent = row["seal"] = seal
         row.setdefault("files", {}).update(proof.files)
         row["sealed"] = phase
@@ -239,6 +246,12 @@ class Audit:
                     self.inspect(gate, phase, row, commit)
                 except ERRORS as exc:
                     if stop and stop[0] == gate:
+                        if commit and phase in ("interim", "final") and "G08" <= gate <= "G15":
+                            try:
+                                draft_record = read(safe_path(self.root, f"{gate}/{phase}.json"))
+                                runtime.retain_failure(self, gate, phase, draft_record, row.get(phase, {}))
+                            except ERRORS as error:
+                                raise ValueError(f"{gate}/{phase}: {exc}, failure journal: {error}") from exc
                         raise ValueError(f"{gate}/{phase}: {exc}") from exc
                     blocked = True
                     self.delivered.pop(gate, None)
@@ -278,11 +291,14 @@ class Audit:
         passed_fields = (cov["status"] == "NO_FIELDS" or
                          (cov["status"] == "TRACKED" and "G14" in passed and
                           not cov["executions"]["G14"]["passed"]["missing"]))
+        business = runtime.coverage(self)
         complete = not blocked and not self.release_blockers
         return dict(project=self.project, gates=self.report, field_coverage=cov, complete=complete,
-                    case_history=self.history, open_items=self.open_items, release_blockers=self.release_blockers,
+                    business_coverage=business, case_history=self.history, open_items=self.open_items,
+                    release_blockers=self.release_blockers,
                     highest=passed[-1] if passed else None, digest=self.parent,
-                    scope_complete=complete, ready_for_release=complete and passed_fields and "G14" in passed,
+                    scope_complete=complete, ready_for_release=(complete and passed_fields and
+                        business["status"] == "VERIFIED" and "G14" in passed),
                     rollout_observed=not blocked and "G15" in passed)
 
 
@@ -315,6 +331,7 @@ def main():
     for key in ("scope", "source", "target", "baseline", "environment"):
         init.add_argument("--" + key)
     init.add_argument("--revision", default="1")
+    init.add_argument("--workspace-id", help="stable trusted checkout identity, defaults to digest of project path")
     init.add_argument("--rust-workspace", action="store_true")
     seal = sub.add_parser("seal", help="verify and freeze a phase and its evidence")
     seal.add_argument("directory", type=Path)
@@ -358,7 +375,8 @@ def main():
                        args.source or source, args.target or args.source or source,
                        args.rust_workspace or rust, baseline=args.baseline or baseline,
                        environment=args.environment or "isolated",
-                       trust=args.policy, revision=args.revision)
+                       trust=args.policy, revision=args.revision,
+                       workspace=args.workspace_id or digest(str(args.project.resolve())))
             result = {"created": str(args.directory), "route": route(through),
                       "assistants": assistants(route(through)),
                       "policy": str(authority(args.directory.resolve(), args.policy))}

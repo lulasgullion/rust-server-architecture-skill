@@ -1,10 +1,10 @@
-"""Fixed controls for the 1.8.0 backend refactoring workflow."""
+"""Fixed controls for the 1.9.0 backend refactoring workflow."""
 
 import json
 import re
 from pathlib import Path
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 GATES = tuple(f"G{i:02}" for i in range(17))
 PHASES = ("plan", "interim", "final", "collect")
 STATES = ("FAIL", "BLOCKED", "PARTIAL", "STALE", "SKIPPED", "NOT_RUN", "PASS")

@@ -104,10 +104,13 @@ def verify_sample(ctx, case, sample, row):
     if result["accepted"]:
         require(pair is None, "positive case cannot replace a negative")
         return
+    from runtime_evidence import exact_code
+    exact_code(result["code"])
     priority = case["variant"].startswith("priority")
     if priority:
         same(sorted(bad), sorted(sample["context"]["conflicts"]), "simultaneous violations")
     elif not local:
+        require(not sample["context"].get("conflicts"), "mixed negative")
         require(len(bad) <= 1 and (kind == "profile" or bad == {kind}), "non-isolated negative")
     fields(pair, ("positive", "rule", "peers", "code"))
     base = ctx.cases[pair["positive"]]

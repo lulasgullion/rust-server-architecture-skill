@@ -13,6 +13,7 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
+import runtime_fixture
 from gate_checks import Evidence, digest, read, validate_receipt
 from gate_contracts import PACKAGES, UNITS
 from gate_policy import CARDS, CONTROLS, COVERAGE, ENGINEERING, GATES, LIMITS, PHASES, ROLES, ZERO
@@ -96,6 +97,8 @@ def prepare_plan(root, gate, obj):
     obj["inputs"] = f"evidence/{gate}-input.txt"
     (root / obj["inputs"]).write_text(f"{gate} event-22")
     obj["cases"] = CASES[:1]
+    if gate == "G08" and CASES[0]["rule"].startswith("field-"):
+        obj["cases"] += [next(c for c in CASES if c["id"] == "C1")]
     if gate == "G02":
         obj["operations"].update(enable=[OP], disable=[DISABLED])
         save(policy / "G02.json", dict(sources={"dispatcher": [OP, DISABLED]}, operations=obj["operations"]))
@@ -267,7 +270,7 @@ def observation(root, gate, phase, obj):
         row.update(status="PASS", actual=case["expected"], evidence=log)
         raw = dict(run_id=obj["run_id"], version=obj["version"], actual=row["actual"],
                    environment=case["environment"], variant=case["variant"])
-        if "G08" <= gate <= "G14":
+        if "G08" <= gate <= "G15":
             raw["binding"] = digest([read(root / "project.json")["revision"], obj["version"], obj["run_id"],
                                      case["id"], case["input"], case["environment"], case["variant"]])
             if case["subject"] == OP and not case["rule"].startswith("field-"):
@@ -327,10 +330,12 @@ def fill(root, gate, phase):
     obj = read(path)
     if phase == "plan":
         prepare_plan(root, gate, obj)
+        runtime_fixture.prepare(root, gate, obj)
     elif phase == "collect":
         receipt(root, gate, obj)
     else:
         observation(root, gate, phase, obj)
+        runtime_fixture.capture(root, gate, phase, obj)
     save(path, obj)
 
 

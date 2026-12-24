@@ -257,7 +257,7 @@ def raw_runs(ctx, gate, plan, record, proof):
         raw = sample(row["evidence"], key)
         case = expected[key]
         required = "run_id version environment variant actual".split()
-        if "G08" <= gate <= "G14":
+        if "G08" <= gate <= "G15":
             required.append("binding")
             same(raw["binding"], digest([ctx.project["revision"], record["version"], record["run_id"],
                                          key, case["input"], case["environment"], case["variant"]]),
@@ -427,6 +427,10 @@ def handoff(ctx, detail, proof):
         proof.add(path)
         hashes[name] = proof.files[path]
     require(len(set(hashes.values())) == len(hashes), "duplicate package content")
+    if kind != "documents":
+        composition = ctx.plans["G09" if "G09" in ctx.plans else "G08"]["composition"]
+        for key in ("source", "dependencies"):
+            same(hashes[key], composition[key], "handoff " + key)
     if kind == "release":
         same(hashes["artifact"], ctx.plans["G09"]["composition"]["artifact"], "release artifact")
     check = read(proof.add(detail["verification"]))
@@ -507,6 +511,17 @@ def failed_snapshot(ctx, gate, phase, state, stats):
     if "G08" <= gate <= "G14":
         for stage in ("interim", "final"):
             capture(trace_name(gate, stage))
+    if "G08" <= gate <= "G15":
+        for stage in ("interim", "final"):
+            for path in (ctx.root / "evidence").glob(f"failed-{gate}-{stage}-*.json"):
+                capture("evidence/" + path.name)
+            name = f"witness-{gate}-{stage}"
+            try:
+                obj = outside(ctx, name)
+                files["policy/" + name + ".json"] = digest(obj)
+                visit(obj)
+            except (OSError, ValueError, RecursionError) as exc:
+                files["policy/" + name + ".json"] = {"missing": type(exc).__name__}
     if gate in ("G03", "G05"):
         if gate == "G03":
             try:
@@ -569,4 +584,6 @@ def trust_templates(project):
                                      "dependencies", "instances", "flags"), "")
     if through == "G15":
         spec["G15"] = dict(approval={}, starts="", expires="", bands=[])
+    from runtime_evidence import templates
+    spec.update(templates(through, project["workspace"]))
     return spec
