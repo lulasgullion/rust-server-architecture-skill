@@ -125,7 +125,7 @@ def cell(value):
 
 def label(value):
     # Never interpolate project IDs as Mermaid identifiers or executable syntax.
-    return re.sub(r"[^\w .\-/\u4e00-\u9fff]", lambda m: f"#{ord(m[0])};", value)
+    return re.sub(r"[^\w .\-/\u4e00-\u9fff，。、：；！？（）《》…]", lambda m: f"#{ord(m[0])};", value)
 
 
 def diagrams(model):
@@ -268,6 +268,7 @@ def verify(ctx, records, proof, run_id):
     expected = render(ctx, model, {**ctx.delivered, "G03": records}, run_id)
     require(proof.add(REPORT).read_bytes() == expected.encode("utf8"),
             "project analysis report or diagrams differ from reviewed model")
+    ctx.analysis_model = model
     ctx.analysis_report = expected
 
 

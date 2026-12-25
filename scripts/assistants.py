@@ -42,7 +42,7 @@ def assistants(gates, http=None, roots=None):
         if not applicable or (http is False and spec["http_only"]):
             continue
         paths = resolve(spec, roots)
-        required = any(g <= "G03" for g in applicable)
+        required = any(g <= "G04" for g in applicable)
         routes.append(dict(id=spec["id"], gates=applicable, task=spec["task"], required=required,
                            http_only=spec["http_only"], references=paths,
                            mode="local-reference" if paths else ("missing" if required else "builtin")))
@@ -68,12 +68,22 @@ TOPICS = {
 }
 
 
+DESIGN_TOPICS = {
+    BLUEPRINT: {**TOPICS[BLUEPRINT],
+                "components": "4. Core Architectural Components",
+                "implementation": "10. Implementation Patterns",
+                "evolution": "13. Extension and Evolution Patterns"},
+    WRITING: {**TOPICS[WRITING], "runbook": "Runbook"},
+}
+
+
 def instructions(gate, roots=None):
     """Bind stable, portable method inputs to a seal, never machine-specific paths."""
     import re
     selected = {s["id"]: s for s in assistants([gate], roots=roots)}
     methods = {}
-    for name in ([BLUEPRINT, WRITING] if gate == "G03" else [BLUEPRINT]):
+    topics = DESIGN_TOPICS if gate == "G04" else TOPICS
+    for name in ([BLUEPRINT, WRITING] if gate in ("G03", "G04") else [BLUEPRINT]):
         route = selected.get(name)
         require(route and route["mode"] == "local-reference", f"required analysis skill missing or invalid: {name}")
         raw = Path(route["references"][0]).read_bytes().replace(b"\r\n", b"\n")
@@ -83,7 +93,7 @@ def instructions(gate, roots=None):
         require(sha == spec["files"]["SKILL.md"], "analysis skill changed during read")
         text = raw.decode("utf8")
         sections = {}
-        for key, heading in TOPICS[name].items():
+        for key, heading in topics[name].items():
             match = re.search(r"^#{2,3} " + re.escape(heading) + r"\n(.*?)(?=^#{2,3} |\Z)", text, re.M | re.S)
             require(match and match[1].strip(), "missing analysis instruction " + key)
             sections[key] = dict(heading=heading, guidance=match[1].strip())

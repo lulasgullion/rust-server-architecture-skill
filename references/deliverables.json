@@ -185,18 +185,18 @@
       "topology": "rows",
       "trust": "rows",
       "writers": "rows",
-      "responsibilities": "rows"
+      "responsibilities": "#design.modules"
     }
   },
   "waves": {
     "fields": "wave operations dependencies entry exit rollback",
     "requirement": "批次 ID、所含操作、依赖闭包、准入准出、回退",
     "checks": {
-      "wave": "rows",
+      "wave": "#design.waves",
       "operations": "@operations",
       "dependencies": "@external.dependencies",
-      "entry": "rows",
-      "exit": "rows",
+      "entry": "#design.waves",
+      "exit": "#design.waves",
       "rollback": "text"
     }
   },
@@ -231,6 +231,19 @@
       "before": "rows",
       "after": "rows",
       "unresolved": "zero"
+    }
+  },
+  "refactoring-plan": {
+    "fields": "analysis_sha256 model_sha256 report_sha256 trace_sha256 methods operations review",
+    "requirement": "项目重构设计与实施方案、八类图、模块与批次任务、验收和回退、第一阶段追溯表及独立复核",
+    "checks": {
+      "analysis_sha256": "@design.analysis_sha256",
+      "model_sha256": "@design.model_sha256",
+      "report_sha256": "@design.report_sha256",
+      "trace_sha256": "@design.trace_sha256",
+      "methods": "@design.methods",
+      "operations": "@operations",
+      "review": "text"
     }
   },
   "contracts": {

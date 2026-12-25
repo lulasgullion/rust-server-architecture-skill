@@ -129,7 +129,7 @@ def prepare_plan(root, gate, obj):
     if gate == "G04":
         spec = read(policy / "G04.json")
         graph = dict(components={"core": [], "task": ["core"]}, changed=["core"],
-                     operations={OP: ["task"], DISABLED: ["core"]})
+                     operations={OP: ["task", "core"], DISABLED: ["core"]})
         spec.update(graph=graph, comparison={OP: "paired", DISABLED: "replay"},
                     dependencies=["store"], requirements=[
                         {k: c[k] for k in ("subject", "rule", "environment", "variant")} for c in CASES])
@@ -219,6 +219,16 @@ def approve(root, gate, obj):
         save(root / "G03/collect.json", obj)
         make_analysis(root)
         entries["project-analysis"]["content"].update(hashes(root, plans["G02"]["operations"]))
+    if gate == "G04":
+        from refactoring_plan import artifacts, facts as design_facts, REPORT, TRACE, ROLE
+        save(root / report, entries)
+        save(root / "G04/collect.json", obj)
+        files = artifacts(Audit(root), "render")
+        save(root / TRACE, files[TRACE])
+        (root / REPORT).write_bytes(files[REPORT].encode("utf8"))
+        result = design_facts(root)
+        for name in ("trace_sha256", "report_sha256"):
+            entries[ROLE]["content"][name] = result[name]
     src = export(root, source, sources)
     for role, item in entries.items():
         approvals[role] = dict(reviewer="second-reader", basis="compared records for " + role,
@@ -364,9 +374,47 @@ def observation(root, gate, phase, obj):
     save(root / obj["evidence"], measured)
 
 
+def make_design(root):
+    from refactoring_plan import artifacts, MODEL
+    from design_model import forms
+    model = artifacts(Audit(root), "prepare")["refactoring.template.json"]
+    for topic, note in model["methods"].items():
+        note.update(anchor="handler.py#L3", finding=f"Check {topic} at worker boundary", task="dispatch")
+    for module, wave, task, op_ids in [("core", "library", "compute", [OP, DISABLED]),
+                                        ("task", "worker", "dispatch", [OP])]:
+        target = model["modules"][module]
+        for field in target:
+            if target[field] == "":
+                target[field] = f"{field} for {module}"
+        target.update(unit="worker", wave=wave, path="src/" + module)
+        model["waves"].append(dict(forms()["wave"], id=wave, owner="team", goal="deliver " + module,
+            operations=[op_ids[-1]], depends=[] if module == "core" else ["library"],
+            entry="baseline verified", resources="isolated runner", risk="incorrect output",
+            acceptance="observe frozen results", trigger="changed output",
+            rollback="switch back to the previous build", restored="repeat baseline cases"))
+        model["tasks"][task] = dict(forms()["task"], module=module, wave=wave, owner="team",
+            operations=op_ids, file=f"src/{module}/main.py", work="implement " + module,
+            verify="run worker tests", expected="expected result for " + module,
+            trigger="unexpected response", rollback="restore original code", restored="check prior response")
+    model["migration"]["core"].update(tasks=["compute"], rationale="preserve result")
+    model["migration"]["adapter"].update(tasks=["dispatch", "compute"], rationale="split route handling")
+    for op, row in model["operations"].items():
+        action = "dispatch" if op == OP else "compute"
+        module = model["tasks"][action]["module"]
+        row["rules"] = dict.fromkeys(row["rules"], action)
+        row.update(compatibility="retain expected responses", origins={"adapter": [action], "core": ["compute"]},
+                   steps=[dict(module=module, action="process event")],
+                   data=[dict(origin="@caller", target=module, value="test event")])
+        if op == OP:
+            row["steps"].append(dict(module="core", action="compute result"))
+    save(root / MODEL, model)
+
+
 def fill(root, gate, phase):
     path = root / gate / (phase + ".json")
     obj = read(path)
+    if (gate, phase) == ("G04", "final"):
+        make_design(root)
     if phase == "plan":
         prepare_plan(root, gate, obj)
         runtime_fixture.prepare(root, gate, obj)
@@ -558,7 +606,7 @@ class Workflow(unittest.TestCase):
         report = Audit(self.root).run()
         self.assertTrue(report["complete"], report)
         self.assertEqual(len(report["gates"]), 17)
-        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 76)
+        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 77)
         self.assertEqual(report["highest"], "G15")
         self.assertEqual(report["gates"]["G12"]["final"]["passed"], 3)
         self.assertEqual(report["gates"]["G16"]["status"], "PASS")
@@ -572,7 +620,7 @@ class Workflow(unittest.TestCase):
             with self.subTest(gate=gate, phase="collect"):
                 self.mutate(gate, "collect", lambda o: o["deliveries"].popitem(), "fields")
 
-    def test_all_76_deliverables_are_required(self):
+    def test_all_77_deliverables_are_required(self):
         for gate in GATES:
             for role in CARDS[gate]["roles"]:
                 with self.subTest(gate=gate, role=role):
@@ -711,8 +759,8 @@ class ShortRun(unittest.TestCase):
         self.assertEqual(read(authority(full) / "case_oracles.json"), {})
         self.assertEqual(Audit(full).run()["operation_coverage"], {"status": "UNKNOWN"})
         project = read(full / "project.json")
-        self.assertEqual(project["version"], "3")
-        for old in ("1.9.1", "2"):
+        self.assertEqual(project["version"], "4")
+        for old in ("1.9.1", "2", "3"):
             project["version"] = old
             save(full / "project.json", project)
             save(authority(full) / "mandate.json", project)

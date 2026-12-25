@@ -1,6 +1,6 @@
 # 第一阶段 · 项目分析与四类图验收
 
-仅分析时使用 `--task analysis`，依次完成 G00、G01、G02、G03 和 G16。方案、契约、完整重构等任务沿用原任务参数，通过同一套分析验收后再进入 G04。每门仍按[操作手册](refactor-cli.md)依次封存 plan、interim、final、collect。
+仅分析时使用 `--task analysis`，依次完成 G00、G01、G02、G03 和 G16。方案、契约、完整重构等任务沿用原任务参数，通过同一套分析验收后再进入[第二阶段 G04](refactoring-plan.md)。每门仍按[操作手册](refactor-cli.md)依次封存 plan、interim、final、collect。
 
 交给读者的主文件是 **`evidence/project-analysis.md`**。报告包含执行摘要、架构与技术栈、部署、模块职责、决策与风险、操作行为、四类 Mermaid 图、候选入口核对、原有 15 项证据和来源索引。随附 `evidence/analysis-sources.json` 与 `evidence/analysis-model.json` 供独立复验。项目资料留在授权目录，禁止写入公共 Skill。
 

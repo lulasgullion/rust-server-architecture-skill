@@ -61,6 +61,9 @@ def facts(root, gate, receipt, project, plans, policy):
         groups = plans["G02"]["operations"]
         result.update(operations=sorted(sum(groups.values(), [])), enabled=groups["enable"],
                       disabled=groups["disable"])
+    if gate == "G04":
+        from refactoring_plan import facts as design_facts
+        result["design"] = design_facts(root)
     if gate == "G03":
         from project_analysis import hashes
         result["analysis"] = hashes(root, plans["G02"]["operations"])
@@ -152,6 +155,9 @@ def verify(gate, receipt, records, proof, ctx):
     if gate == "G03":
         from project_analysis import verify as verify_analysis
         verify_analysis(ctx, records, proof, values["final"]["run_id"])
+    if gate == "G04":
+        from refactoring_plan import verify as verify_design
+        verify_design(ctx, records, proof, values["final"]["run_id"])
     ctx.delivered[gate] = records
     return policy
 
@@ -184,4 +190,5 @@ def bundle(ctx):
         api = safe_path(ctx.root, "evidence/field-api.md").read_text(encoding="utf8")
     return dict(project=ctx.project, gates=ctx.index(), deliveries={g: d for g, d in ctx.delivered.items() if g != "G16"},
                 history=ctx.history, operation_coverage=coverage(ctx), api=api,
-                analysis_report=ctx.analysis_report if "G03" in ctx.delivered else None)
+                analysis_report=ctx.analysis_report if "G03" in ctx.delivered else None,
+                refactoring_plan=ctx.refactoring_plan if "G04" in ctx.delivered else None)
