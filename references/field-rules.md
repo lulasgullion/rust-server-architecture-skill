@@ -98,9 +98,9 @@ G08 试点有字段时至少带一个冻结字段用例。G09、G10、G11、G12�
 
 响应类用例还要按[双向读回要求](api-contracts.md)提供 output。字段用例对应的原始运行日志每项还必须增加相同的 trace_id、chain_sha256、binding、control 和 emission，逐例关联本轮运行和探针。事件来自验证器插桩或受控的分支探针。每条断言用独立事件标识，必要时用请求 ID 加 span ID。验证器必须对目标规则恰有一次匹配。result 必须与原始运行结果及完整预期一致。仅有响应、命中其他规则、缺归一化读回、错误版本、复用事件标识或额外写入均不放行。采集器、策略和原始日志需由可信边界保护。摘要与结构核对无法鉴别整套伪造的采集资料。
 
-## G16 回收和复验
+## 字段覆盖率与复验
 
-`report.field_coverage` 和 G16 终验 recovered.G03.field_coverage 保留规则数、分支 ID 及映射。按提取、计划、文档、设计和各执行门分别列出数量、百分比和缺失 ID。分母来自来源清单与变更图。G04 前为盘点集合。来源无法确认时是 UNKNOWN，确认无适用字段时百分比为空。试点及专项按同一总分母展示，不将局部成功解释为全量通过。
+`report.field_coverage` 和 可选导出的 `bundle.gates.G03.field_coverage` 保留规则数、分支 ID 及映射。按提取、计划、文档、设计和各执行门分别列出数量、百分比和缺失 ID。分母来自来源清单与变更图。G04 前为盘点集合。来源无法确认时是 UNKNOWN，确认无适用字段时百分比为空。试点及专项按同一总分母展示，不将局部成功解释为全量通过。
 
 执行统计只看终验。executed 是有运行结果的用例，hit 和 passed 只计已封存且验证命中与断言的用例。终验未封存时不为目标命中授信。每条规则的全部环境和变体通过才计 complete_rules。对照原始门状态查失败、过期、未执行和阻断，补录负责人、恢复条件及复验位置。覆盖率只描述登记并独立确认的规则，无法证明所有可能输入都已测试。
 
@@ -111,7 +111,7 @@ G08 试点有字段时至少带一个冻结字段用例。G09、G10、G11、G12�
 | 阶段 | 上游与适用范围 | 执行任务 |
 |---|---|---|
 | G00–G04 必需 | [architecture-blueprint-generator](https://github.com/github/awesome-copilot/tree/72b50b3a8e3730d0d4f715cb8202740894414f74/skills/architecture-blueprint-generator) | 按部署单元梳理入口、依赖和副作用，与运行注册及消费者交叉验证。 |
-| G03–G05 必需，G16 可选 | [documentation](https://github.com/anthropics/knowledge-work-plugins/tree/cda82fc853026cda5cfac488ea6d931cf5c89859/engineering/skills/documentation) | G03 组织读者摘要、设计取舍、图与证据索引。G04 编写目标设计与执行、回退步骤。后续从冻结规则生成契约、示例与错误表，核对恢复步骤和读者可复现性。 |
+| G03–G05 必需 | [documentation](https://github.com/anthropics/knowledge-work-plugins/tree/cda82fc853026cda5cfac488ea6d931cf5c89859/engineering/skills/documentation) | G03 组织读者摘要、设计取舍、图与证据索引。G04 编写目标设计与执行、回退步骤。后续从冻结规则生成契约、示例与错误表，核对恢复步骤和读者可复现性。 |
 | G05 HTTP 必需 | [openapi-spec-generation](https://github.com/wshobson/agents/tree/dcc9d9131f7005a1b21e215919c591c916f7900f/plugins/documentation-generation/skills/openapi-spec-generation)，仅 HTTP | 核对 HTTP 操作、参数位置、请求模型、响应和错误示例，按操作 ID 与字段清单对照。 |
 | G06 必需 | [test-design-techniques](https://github.com/aks-builds/quality-skills/tree/dbe5dcc80cf4c457152379b38038e26ab992737f/skills/test-design-techniques) | 由每条约束生成等价类、上下界、决策表与状态迁移，保留单条变体。 |
 | G07–G14 必需 | [property-based-testing](https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/property-based-testing/skills/property-based-testing) | 用项目测试框架验证归一化幂等和往返性质，缩减反例，固定种子并加入回归。 |

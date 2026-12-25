@@ -50,7 +50,7 @@ def engine(root, run, version, suite, status="PASS", command="go test ./...", im
 
 
 def capture(root, gate, phase, record):
-    if not "G08" <= gate <= "G15":
+    if not "G08" <= gate <= "G14":
         return
     from test_refactor import authority, save, export, iso, OP
     policy = authority(root)

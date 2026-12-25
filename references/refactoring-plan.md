@@ -1,6 +1,6 @@
 # 第二阶段 · 项目重构设计与实施方案
 
-G04 承接同一委托中通过验收的 G00–G03。仅制定方案时从启动起使用 `--task plan`，在 G04 后做 G16。更长委托保持原任务参数，G04 通过后可进入 G05。原委托只到 analysis 时保留原件，另建覆盖新范围的修订，按[操作手册](refactor-cli.md)重验，禁止直接改终点或版本。G04 只授权规划与委托允许的可行性验证。
+G04 承接同一委托中通过验收的 G00–G03。仅制定方案时从启动起使用 `--task plan`，在 G04 收件后结束。更长委托保持原任务参数，G04 通过后可进入 G05。原委托只到 analysis 时保留原件，另建覆盖新范围的修订，按[操作手册](refactor-cli.md)重验，禁止直接改终点或版本。G04 只授权规划与委托允许的可行性验证。
 
 ## 交付给谁，交付什么
 
@@ -92,7 +92,7 @@ python -B $gate preview $run G04 --task plan
 # 独立复核八图、追溯表、任务和回退步骤，完成外部验收
 python -B $gate seal $run G04 collect --task plan --project .
 python -B $gate bundle $run --task plan
-# 完成 G16 四步后按受控摘要复验
+# bundle 为可选导出。按受控摘要复验 G04 收件
 python -B $gate report $run --task plan
 ```
 

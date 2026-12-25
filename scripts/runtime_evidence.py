@@ -15,7 +15,7 @@ def templates(through, workspace):
     for gate in ("G08", "G09"):
         if gate <= through:
             spec["build-" + gate] = dict(workspace=workspace, version="", files={}, registry={}, runner="", entrypoint="")
-    for n in range(8, min(15, int(through[1:])) + 1):
+    for n in range(8, int(through[1:]) + 1):
         for phase in ("interim", "final"):
             spec[f"witness-G{n:02}-{phase}"] = dict(observer="", file="", sha256="", attempts=[])
     return spec
@@ -129,18 +129,13 @@ def plan_evidence(ctx, gate, plan, proof, external):
         return [external, specification(ctx, plan)]
     if gate in ("G08", "G09"):
         external = [external, build(ctx, gate, plan, proof)]
-    if gate in ("G08", "G09", "G10", "G11", "G12", "G14", "G15"):
+    if gate in ("G08", "G09", "G10", "G11", "G12", "G14"):
         names = {c["id"] for c in plan["cases"]}
         required = set(ctx.execution["positives"])
         if gate == "G08":
             chosen = {c["subject"] for c in plan["cases"]} & ctx.enabled
             expected = {r["subject"] for r in ctx.matrix if r["id"] in names & required}
             require(chosen == expected, "pilot positive case missing")
-        elif gate == "G15":
-            from gate_contracts import frozen_cases
-            frozen_cases(ctx, gate, plan)
-            chosen = {r["subject"] for r in ctx.matrix if r["id"] in names & required}
-            require(chosen == ctx.enabled, "missing live positive observation")
         else:
             require(required <= names, "missing frozen success cases")
     return external
@@ -296,13 +291,13 @@ def reconcile_history(ctx, gate, phase, record, witness, proof, observer, cases)
             item = {k: v for k, v in item.items() if k != "native"}
         incident(ctx, item, conditions, proof, record, observer, ctx.plans[gate]["owner"])
     ctx.execution_ids.update(run for run, _ in seen if run not in ctx.archive)
-    if phase == "final" and gate == min("G14", ctx.project["through"]):
+    if phase == "final" and gate == ctx.project["through"]:
         require(earlier.keys() <= seen, "unresolved historical failures or skipped tests")
     return [dict(prior=r, case=c, rerun=record["run_id"]) for r, c in sorted(seen)]
 
 
 def observe(ctx, gate, phase, record, proof):
-    if not "G08" <= gate <= "G15":
+    if not "G08" <= gate <= "G14":
         return None
     plan = ctx.plans[gate]
     pointer = outside(ctx, f"witness-{gate}-{phase}")
@@ -407,7 +402,7 @@ def coverage(ctx):
 
 def retain_failure(ctx, gate, phase, record, stats):
     """Preserve observed failures on an attempted first seal, never on read-only audit."""
-    if not ("G08" <= gate <= "G15" and phase in ("interim", "final")):
+    if not ("G08" <= gate <= "G14" and phase in ("interim", "final")):
         return
     from gate_checks import encode
     folder = ctx.root / "evidence"

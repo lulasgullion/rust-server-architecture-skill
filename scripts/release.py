@@ -118,6 +118,9 @@ def render(ctx):
     kit.update(files)
     for rel in ctx.release_receipt["files"]:
         kit[rel] = safe_path(ctx.root, rel).read_bytes()
+    for paths in docs["release-readiness.json"]["materials"].values():
+        for rel in paths:
+            require(rel in kit, "missing preparation material " + rel)
     kit["README.md"] = content(report.readme(ctx))
     files[KIT] = pilot_model.archive(kit)
     return files
@@ -133,6 +136,7 @@ def verify(ctx, proof):
     files = render(ctx)
     for rel, data in files.items():
         require(proof.add(rel).read_bytes() == data, "release delivery differs " + rel)
+    ctx.release_kit = dict(path=KIT, sha256=proof.files[KIT])
     ctx.release_report = files[REPORT].decode()
     ctx.release_acceptance = read(proof.add(m.BASE + "release-readiness.json"))
 

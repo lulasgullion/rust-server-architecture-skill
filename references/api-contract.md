@@ -1,6 +1,6 @@
 # 第三阶段 · 项目 API 接口与行为契约规范
 
-G05 接收同一委托中已通过验收的[现状分析](analysis.md)和[重构方案](refactoring-plan.md)。产物描述拟实施的接口与行为。实际路由可达、状态读回、双端等价和发布资格由后续门禁另行核实。只委托契约时从启动起带 `--task contract`，通过 G05 后执行 G16。完整重构保持原任务。历史分析或设计委托要扩展时，保留原件并另开修订。
+G05 接收同一委托中已通过验收的[现状分析](analysis.md)和[重构方案](refactoring-plan.md)。产物描述拟实施的接口与行为。实际路由可达、状态读回、双端等价和发布资格由后续门禁另行核实。只委托契约时从启动起带 `--task contract`，G05 收件后结束。完整重构保持原任务。历史分析或设计委托要扩展时，保留原件并另开修订。
 
 ## 1. 实际采用辅助 Skill
 
@@ -74,4 +74,4 @@ check 和 final 对照独立范围，逐字段检查嵌套数组、必填、显�
 | api-compatibility.json、api-compatibility.md | 按操作、字段、规则、状态及副作用列出新旧值，变更项附影响范围和审批。 |
 | contract-coverage.json、contract-coverage.md | 接口、请求字段、响应字段、规则、成功示例、失败示例、状态变化、副作用、对照项和任务追溯分别列出分母、覆盖数、比例及缺失和多余 ID。规则区分来源规则与目标约束，状态只统计有变化的场景。零分母显示不适用，未验收显示 UNKNOWN。 |
 
-按[验收规则](acceptance.md)提交 contracts、examples、compatibility-diff、contract-check 和 api-contract 五项。独立工具另验 OpenAPI 结构与报文样例，记录版本、输入摘要、结果和限制。逐一复核八图、协议细节、差异、恢复、原始状态读回与证据。将差异 ID 写入 compatibility-diff.difference。由独立复核人在 api-contract.review 和对应原件中记载结论，确认各文件摘要后提供 accept-G05.json。缺件、改图、字段或状态漏列、来源漂移及未经批准的差异均阻断 G06。G16 仅回收通过验收的 api_contract 正文与 contract_coverage。停止时仍按实际缺口交接。
+按[验收规则](acceptance.md)提交 contracts、examples、compatibility-diff、contract-check 和 api-contract 五项。独立工具另验 OpenAPI 结构与报文样例，记录版本、输入摘要、结果和限制。逐一复核八图、协议细节、差异、恢复、原始状态读回与证据。将差异 ID 写入 compatibility-diff.difference。由独立复核人在 api-contract.review 和对应原件中记载结论，确认各文件摘要后提供 accept-G05.json。缺件、改图、字段或状态漏列、来源漂移及未经批准的差异均阻断 G06。可用 bundle 导出通过验收的 api_contract 正文与 contract_coverage。停止时仍按实际缺口交接。

@@ -1,6 +1,5 @@
 """Cross-stage requirements. External inputs are owned by the caller, never by a receipt."""
 
-import datetime as dt
 import hashlib
 import json
 import re
@@ -13,16 +12,7 @@ from gate_policy import CONTROLS, ENGINEERING, LIMITS, case_template
 
 LEVELS = ("static", "replay", "paired")
 UNITS = {"duration_seconds": "s", "recovery_seconds": "s", "rpo_seconds": "s", "samples": "count",
-         "lost_units": "count", "traffic_percent": "%"}
-PACKAGES = {"documents": {"documents"},
-            "runnable": {"documents", "source", "dependencies", "startup"},
-            "release": {"documents", "source", "dependencies", "startup", "artifact", "restore"}}
-
-
-def package(through):
-    if through >= "G14":
-        return "release"
-    return "runnable" if through >= "G08" else "documents"
+         "lost_units": "count"}
 
 
 def hash_value(value):
@@ -167,7 +157,7 @@ def check_contract(ctx, gate, plan):
         same(plan["commands"], ctx.strategy["commands"][gate], "native commands")
     if gate in LIMITS:
         same(plan["limits"], ctx.strategy["limits"][gate], "committed limits")
-    if "G09" <= gate <= "G15":
+    if "G09" <= gate <= "G14":
         same(plan["environment"], ctx.project["environment"], "target environment")
     if gate == "G09":
         equal_sets(ctx.affected, ids(plan["affected"], "affected"), "affected operations")
@@ -185,35 +175,6 @@ def check_contract(ctx, gate, plan):
     if gate == "G11":
         require(all(LEVELS.index(plan["mode"]) >= LEVELS.index(level)
                     for level in ctx.strategy["comparison"].values()), "comparison level too low")
-    if gate == "G15":
-        return rollout_policy(ctx, plan)
-
-
-def rollout_policy(ctx, plan):
-    auth = outside(ctx, "G15")
-    fields(auth, "approval starts expires bands".split())
-    same(auth["approval"], read(safe_path(ctx.root, plan["authorization"])), "external authorization")
-    require(timestamp(auth["starts"]) < instant(auth["expires"]), "empty authorization interval")
-    bands = auth["bands"]
-    require(type(bands) is list and len(bands) >= 2, "need checkpoint and final band")
-    last = 0
-    for band in bands:
-        fields(band, "samples duration_seconds traffic_percent".split())
-        require(count(band["samples"], 1) and number(band["duration_seconds"])
-                and band["duration_seconds"] > 0 and number(band["traffic_percent"])
-                and last < band["traffic_percent"] <= 100, "invalid rollout band")
-        last = band["traffic_percent"]
-    same(bands[0], plan["checkpoint"], "first band")
-    same(bands[-1], {k: plan["limits"][k]["target"] for k in bands[0]}, "last band")
-    ctx.ready_at = ctx.last_verified
-    ctx.authorization = auth
-    return auth
-
-
-def instant(value):
-    point = dt.datetime.fromisoformat(string(value).replace("Z", "+00:00"))
-    require(point.utcoffset() is not None, "timezone required")
-    return point
 
 
 def check_time(ctx, gate, phase, record, proof):
@@ -221,9 +182,9 @@ def check_time(ctx, gate, phase, record, proof):
     verified = timestamp(record["verified_at"])
     require(verified >= captured, "review before observation")
     if ctx.last_verified and captured < ctx.last_verified:
-        require(record["reuse"] is not None and gate != "G15", "out-of-order capture without reuse review")
+        require(record["reuse"] is not None, "out-of-order capture without reuse review")
     if record["reuse"] is not None:
-        require(not "G08" <= gate <= "G15", "candidate observations must be fresh")
+        require(not "G08" <= gate <= "G14", "candidate observations must be fresh")
         review = record["reuse"]
         fields(review, "basis reviewer version inputs".split())
         texts(review, "reviewer")
@@ -257,7 +218,7 @@ def raw_runs(ctx, gate, plan, record, proof):
         raw = sample(row["evidence"], key)
         case = expected[key]
         required = "run_id version environment variant actual".split()
-        if "G08" <= gate <= "G15":
+        if "G08" <= gate <= "G14":
             required.append("binding")
             same(raw["binding"], digest([ctx.project["revision"], record["version"], record["run_id"],
                                          key, case["input"], case["environment"], case["variant"]]),
@@ -391,118 +352,17 @@ def quality_windows(detail, record, plan):
             (last - first).total_seconds() == actual["duration_seconds"], "window totals mismatch")
 
 
-def rollout_windows(ctx, phase, record, detail):
-    auth = ctx.authorization
-    bands = auth["bands"]
-    if phase == "interim":
-        bands = bands[:1]
-        ctx.first_band = detail["bands"]
-    else:
-        same(detail["bands"][:1], ctx.first_band, "changed checkpoint")
-    fields(detail, ["bands"])
-    rows = detail["bands"]
-    require(isinstance(rows, list) and len(rows) == len(bands), "incomplete rollout bands")
-    last = max(timestamp(auth["starts"]), ctx.ready_at)
-    for target, row in zip(bands, rows):
-        fields(row, "start end eligible served decision breaches version".split())
-        start, end = timestamp(row["start"]), timestamp(row["end"])
-        require(last <= start < end <= min(timestamp(record["at"]), instant(auth["expires"])),
-                "unauthorized or overlapping band")
-        last = end
-        require(count(row["eligible"], 1) and count(row["served"], 1), "invalid sample denominator")
-        passed(row["version"] == record["version"] and row["decision"] == "continue"
-               and row["breaches"] == [], "rollout halted")
-        elapsed = (end-start).total_seconds()
-        require(row["served"] >= target["samples"] and elapsed >= target["duration_seconds"]
-                and row["served"] * 100 == target["traffic_percent"] * row["eligible"],
-                "rollout band outside policy")
-    measured = record["checkpoint" if phase == "interim" else "measurements"]
-    require(elapsed == measured["duration_seconds"] and row["served"] == measured["samples"],
-            "rollout totals mismatch")
-
-
-def handoff(ctx, detail, proof):
-    fields(detail, "kind files revision receiver verification".split())
-    texts(detail, "revision receiver")
-    pending = any(r["status"] not in ("PASS", "OUT_OF_SCOPE") for r in ctx.index().values())
-    kind = "documents" if pending else ctx.project["package"]
-    same(detail["kind"], kind, "delivery grade")
-    fields(detail["files"], PACKAGES[kind])
-    hashes = {}
-    for name, path in detail["files"].items():
-        proof.add(path)
-        hashes[name] = proof.files[path]
-    require(len(set(hashes.values())) == len(hashes), "duplicate package content")
-    if kind != "documents":
-        composition = ctx.plans["G09" if "G09" in ctx.plans else "G08"]["composition"]
-        for key in ("source", "dependencies"):
-            same(hashes[key], composition[key], "handoff " + key)
-    if kind == "runnable" and "G09" not in ctx.plans:
-        from pilot import KIT
-        proof.add(KIT)
-        same(hashes["startup"], proof.files[KIT], "pilot startup")
-    if kind != "documents" and "G09" in ctx.plans:
-        if "G14" in ctx.plans:
-            from release import KIT
-        elif "G13" in ctx.plans:
-            from quality import KIT
-        elif "G12" in ctx.plans:
-            from consumer import KIT
-        elif "G11" in ctx.plans:
-            from comparison import KIT
-        elif "G10" in ctx.plans:
-            from integration import KIT
-        else:
-            from implementation import KIT
-        proof.add(KIT)
-        same(hashes["startup"], proof.files[KIT], "implementation startup")
-    if kind == "release":
-        from release_model import BASE
-        runbook = BASE + "rollback-runbook.md"
-        proof.add(runbook)
-        same(hashes["restore"], proof.files[runbook], "G14 rollback runbook")
-        same(hashes["artifact"], ctx.plans["G09"]["composition"]["artifact"], "release artifact")
-    check = read(proof.add(detail["verification"]))
-    fields(check, "hashes revision clean_copy checks".split())
-    same(check["hashes"], hashes, "clean copy manifest")
-    from deliveries import bundle
-    try:
-        contents = read(proof.add(detail["files"]["documents"]))
-    except ValueError as error:
-        raise ValueError("invalid document bundle") from error
-    same(contents, bundle(ctx), "document contents")
-    receipt = read(proof.add(check["checks"]["documents"]["log"]))
-    same(receipt, dict(revision=detail["revision"], file=hashes["documents"],
-                       contents=digest(contents), roles=sum(len(x) for x in contents["deliveries"].values()),
-                       run_id=ctx.final_run), "clean document readback")
-    same(check["revision"], detail["revision"], "delivery revision")
-    require(check["clean_copy"] is True, "clean copy required")
-    fields(check["checks"], PACKAGES[kind])
-    for name, run in check["checks"].items():
-        fields(run, "method exit_code observed log".split())
-        texts(run, "method")
-        require(count(run["exit_code"]) and run["exit_code"] == 0 and
-                count(run["observed"], 1), "failed handoff check " + name)
-        proof.add(run["log"])
-    ctx.receiver = detail["receiver"]
-
-
 def inspect_observation(ctx, gate, phase, plan, record, proof):
     check_time(ctx, gate, phase, record, proof)
     raw_runs(ctx, gate, plan, record, proof)
     if phase == "final" and gate in ENGINEERING:
         native_results(plan, record, proof)
     if "detail" in record:
-        ctx.final_run = record["run_id"]
         detail = read(proof.add(record["detail"]))
         if gate == "G07":
             controls(detail, proof)
         elif gate == "G13":
             quality_windows(detail, record, plan)
-        elif gate == "G15":
-            rollout_windows(ctx, phase, record, detail)
-        elif gate == "G16":
-            handoff(ctx, detail, proof)
 
 
 def failed_snapshot(ctx, gate, phase, state, stats):
@@ -580,8 +440,6 @@ def failed_snapshot(ctx, gate, phase, state, stats):
     if "G08" <= gate <= "G14":
         for stage in ("interim", "final"):
             capture(trace_name(gate, stage))
-    if "G08" <= gate <= "G15":
-        for stage in ("interim", "final"):
             for path in (ctx.root / "evidence").glob(f"failed-{gate}-{stage}-*.json"):
                 capture("evidence/" + path.name)
             name = f"witness-{gate}-{stage}"
@@ -634,7 +492,7 @@ def trust_templates(project):
     spec = {"mandate": project, "deferred": {}, "future": {}, "history": {}}
     from gate_policy import CARDS
     for gate, card in CARDS.items():
-        if gate <= through or gate == "G16":
+        if gate <= through:
             spec["accept-" + gate] = {
                 role: dict.fromkeys(("reviewer", "basis", "source_sha256", "content_sha256"), "")
                 for role in card["roles"]}
@@ -682,8 +540,6 @@ def trust_templates(project):
         if g <= through:
             spec[g] = dict.fromkeys(("source", "artifact", "configuration",
                                      "dependencies", "instances", "flags"), "")
-    if through == "G15":
-        spec["G15"] = dict(approval={}, starts="", expires="", bands=[])
     from runtime_evidence import templates
     spec.update(templates(through, project["workspace"]))
     return spec

@@ -226,7 +226,10 @@ class FullFields(unittest.TestCase):
             for key in ("executed", "hit", "passed"):
                 self.assertEqual(summary[key]["percent"], 100)
         self.assertEqual(cov["executions"]["G08"]["passed"]["count"], 1)
-        self.assertEqual(read(self.root / "G16/final.json")["recovered"]["G03"]["field_coverage"], cov)
+        from deliveries import bundle
+        audit = Audit(self.root)
+        audit.run()
+        self.assertEqual(bundle(audit)["gates"]["G03"]["field_coverage"], cov)
 
     def reject(self, gate, path, mutate, message):
         file = self.root / path
@@ -294,37 +297,29 @@ class FullFields(unittest.TestCase):
                             and t["result"]["accepted"])
             accepted["events"].insert(0, dict(rule=reply, field="$", accepted=False, normalized=None))
         self.reject("G14", trace_name("G14", "final"), cross, "direction order")
-        path = self.root / "G16/collect.json"
+
+    def test_blocker_prevents_preparation_acceptance(self):
+        path = self.root / "G14/collect.json"
         original = path.read_bytes()
         try:
             obj = read(path)
-            obj["open_items"].append(dict(id="G14", owner="qa", impact="required output unverified",
+            obj["open_items"].append(dict(id="required-output", owner="qa", impact="required output unverified",
                                           resume="repeat", blocking=True, gate="G14",
                                           obligations=[self.name], due="before release"))
             save(path, obj)
             result = Audit(self.root).run()
-            self.assertIn("blockers", result["gates"]["G16"]["error"])
+            self.assertIn("blockers", result["gates"]["G14"]["error"])
+            obj["blockers"] = ["required-output"]
+            save(path, obj)
+            result = Audit(self.root).run()
+            self.assertIn("unresolved blockers", result["gates"]["G14"]["error"])
+            self.assertEqual(result["release_blockers"], ["required-output"])
+            self.assertFalse(result["complete"])
             self.assertFalse(result["ready_for_release"])
-            # Re-seal a fresh collection, not merely a stale-file check.
-            lock = self.root / "G16/collect.lock.json"
-            old_lock = lock.read_bytes()
-            saved = {p: p.read_bytes() for p in (self.root / "evidence/G16-deliveries.json",
-                     self.root / "evidence/G16-review.json", authority(self.root) / "accept-G16.json")}
-            try:
-                lock.unlink()
-                obj["blockers"] = ["G14"]
-                fx.approve(self.root, "G16", obj)
-                save(path, obj)
-                self.assertFalse(Audit(self.root).run(("G16", "collect"))["scope_complete"])
-                result = Audit(self.root).run()
-                self.assertEqual(result["release_blockers"], ["G14"])
-                self.assertEqual(result["gates"]["G16"]["status"], "PASS")
-                self.assertFalse(result["ready_for_release"])
-            finally:
-                lock.write_bytes(old_lock)
-                for p, data in saved.items():
-                    p.write_bytes(data)
+            self.assertIsNone(result["release_kit"])
         finally:
+            path.write_bytes(original)
+
             path.write_bytes(original)
 
     def test_independent_sources_and_complete_response(self):
@@ -367,10 +362,10 @@ class FullFields(unittest.TestCase):
                     item = dict(id="later", owner="reviewer", impact="open issue", resume="repeat",
                                 blocking=False, gate="G14", obligations=[obligation], due="next revision")
                     save(policy, {"later": dict(reviewer="signed", basis="postpone", issue=digest(item))})
-                    receipt = read(self.root / "G16/collect.json")
+                    receipt = read(self.root / "G14/collect.json")
                     receipt["open_items"] = [item]
                     with self.assertRaisesRegex(ValueError, "cannot defer"):
-                        validate_receipt("G16", receipt, Evidence(self.root), ctx)
+                        validate_receipt("G14", receipt, Evidence(self.root), ctx)
         finally:
             policy.write_bytes(saved)
 

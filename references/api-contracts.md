@@ -104,6 +104,6 @@ G05 同时执行[项目 API 接口与行为契约规范](api-contract.md)，按�
 
 document.value 是媒体类型对应的完整脱敏响应体或响应头映射。无响应体时用空对象 document，显式 null 时用 `{"value":null}`。数组通配符按顺序消耗 indices，须与样本 context.indices 相同，不使用数组则填空数组。schema 和以 $/ 开头的原生路径从根读回。原生非路径标识由采集器在 document.value 放入对应投影。独立核对实际值、字段是否存在、状态和运行模式。响应头名需与契约一致。任何项目特有的变换由采集端保留原始证据并说明。
 
-## G16 分组统计
+## 按委托范围统计覆盖率
 
 报告 field_coverage.segments 展示各方向、字段、状态和专项分母，executions 下每个门的 segments 列出执行、命中、通过、通过率及缺失 ID。response/live、response/mutation 分开回收，待定结果在设计前记作 response/pending。分组之间可能重叠，禁止将其相加作为总数。总分母按复合键去重。只在适用的终点和已核实来源上报告结论。未取证的整套源码或采集记录的真实性无法由结构检查代替。

@@ -15,7 +15,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 import runtime_fixture
 from gate_checks import Evidence, digest, read, validate_receipt
-from gate_contracts import PACKAGES, UNITS
+from gate_contracts import UNITS
 from gate_policy import CARDS, CONTROLS, COVERAGE, ENGINEERING, GATES, LIMITS, PHASES, ROLES, ZERO
 from refactor import Audit, authority, initialize, route
 
@@ -161,7 +161,7 @@ def prepare_plan(root, gate, obj):
             implementation_fixture.configure(root, obj)
         obj["version"] = digest(obj["composition"])
         save(policy / (gate + ".json"), obj["composition"])
-    if "G10" <= gate <= "G15":
+    if "G10" <= gate <= "G14":
         obj["version"] = digest(read(policy / "G09.json"))
     if gate == "G10":
         import integration_fixture
@@ -184,25 +184,10 @@ def prepare_plan(root, gate, obj):
         obj["commands"] = read(policy / "G04.json")["commands"][gate]
     if gate in LIMITS:
         obj["limits"] = read(policy / "G04.json")["limits"][gate]
-    if gate == "G15":
-        obj["checkpoint"] = dict.fromkeys(obj["checkpoint"], 5)
-        obj["authorization"] = "evidence/auth.json"
-        approval = dict(approved=True, authority="fixture-owner", reference="ticket",
-                        scope=obj["scope"], version=obj["version"],
-                        environment=obj["environment"], traffic_percent=10)
-        save(root / obj["authorization"], approval)
-        save(policy / "G15.json", dict(approval=approval, starts=iso(0), expires=iso(5000),
-                                     bands=[obj["checkpoint"], dict.fromkeys(obj["checkpoint"], 10)]))
 
 
 def receipt(root, gate, obj):
     obj.update(receiver="operator", reproduce="compare clean copy", next_action="read resume")
-    if gate == "G16":
-        obj["open_items"] = [dict(id=g, owner="fixture", impact="blocked", resume="check inputs",
-                                 blocking=True, gate=g, obligations=[g], due="before resuming")
-                             for g, row in read(root / gate / "final.json")["recovered"].items()
-                             if row["status"] not in ("PASS", "OUT_OF_SCOPE")]
-        obj["blockers"] = [issue["id"] for issue in obj["open_items"]]
     approve(root, gate, obj)
 
 
@@ -352,58 +337,7 @@ def detail(root, gate, phase, obj, log):
                     units={k: UNITS.get(k, "ms") for k in obj["measurements"]},
                     windows=[dict(start=iso(t), end=iso(t+5), samples=5, metrics={"quality_metric": 10})
                              for t in (1300, 1305)])
-    if gate == "G15":
-        rows = [dict(start=iso(t), end=iso(t+n), eligible=100, served=n, decision="continue",
-                     version=obj["version"], breaches=[]) for t, n in [(1500, 5), (1510, 10)]]
-        return dict(bands=rows[:1] if phase == "interim" else rows)
-    pending = any(r["status"] not in ("PASS", "OUT_OF_SCOPE") for r in obj["recovered"].values())
-    kind = "documents" if pending else read(root / "project.json")["package"]
-    files = {name: "evidence/package-" + name for name in PACKAGES[kind]}
-    result = dict(kind=kind, files=files, revision="build-1", receiver="operator",
-                  verification="evidence/replica.json")
-    hashes = {}
-    for name, rel in files.items():
-        (root / rel).write_bytes((name + "G09").encode())
-        hashes[name] = content_hash(name + "G09")
-    from deliveries import bundle
-    from gate_checks import digest
-    audit = Audit(root)
-    audit.run()
-    pkg = bundle(audit)
-    if kind == "runnable" and "G09" not in audit.plans:
-        from pilot_model import SOURCE
-        from pilot import KIT
-        for name, rel in [("source", SOURCE), ("dependencies", "evidence/G08-dependencies.bin"), ("startup", KIT)]:
-            files[name] = rel
-            hashes[name] = hashlib.sha256((root / rel).read_bytes()).hexdigest()
-    if kind != "documents" and "G09" in audit.plans:
-        if "G14" in audit.plans:
-            from release import KIT
-        elif "G13" in audit.plans:
-            from quality import KIT
-        elif "G12" in audit.plans:
-            from consumer import KIT
-        elif "G11" in audit.plans:
-            from comparison import KIT
-        elif "G10" in audit.plans:
-            from integration import KIT
-        else:
-            from implementation import KIT
-        for name in ("source", "startup", "artifact"):
-            if name in files:
-                files[name] = KIT if name == "startup" else f"evidence/G09-{name}.bin"
-                hashes[name] = hashlib.sha256((root / files[name]).read_bytes()).hexdigest()
-    if kind == "release":
-        files["restore"] = "evidence/release/rollback-runbook.md"
-        hashes["restore"] = hashlib.sha256((root/files["restore"]).read_bytes()).hexdigest()
-    hashes["documents"] = export(root, files["documents"], pkg)["sha256"]
-    checks = {k: dict(method="native verification", exit_code=0, observed=1, log=log) for k in files}
-    checks["documents"]["log"] = "evidence/clean-readback.json"
-    save(root / checks["documents"]["log"], dict(revision="build-1", file=hashes["documents"],
-         contents=digest(pkg), roles=sum(len(v) for v in pkg["deliveries"].values()), run_id=obj["run_id"]))
-    save(root / result["verification"], dict(
-        hashes=hashes, clean_copy=True, revision="build-1", checks=checks))
-    return result
+    raise AssertionError("unexpected detail for "+gate)
 
 
 def observation(root, gate, phase, obj):
@@ -422,7 +356,7 @@ def observation(root, gate, phase, obj):
         row.update(status="PASS", actual=case["expected"], evidence=log)
         raw = dict(run_id=obj["run_id"], version=obj["version"], actual=row["actual"],
                    environment=case["environment"], variant=case["variant"])
-        if "G08" <= gate <= "G15":
+        if "G08" <= gate <= "G14":
             raw["binding"] = digest([read(root / "project.json")["revision"], obj["version"], obj["run_id"],
                                      case["id"], case["input"], case["environment"], case["variant"]])
             if case["subject"] == OP and not case["rule"].startswith("field-"):
@@ -448,8 +382,6 @@ def observation(root, gate, phase, obj):
         save(root / source_path, sources)
     save(root / log, emitted)
     if not final:
-        if gate == "G15":
-            obj["checkpoint"] = dict.fromkeys(obj["checkpoint"], 5)
         obj["counterexample"] = "wrong result"
     else:
         obj["independent_method"] = "read ledger"
@@ -475,7 +407,7 @@ def observation(root, gate, phase, obj):
         save(root / obj["detail"], detail(root, gate, phase, obj, log))
     obj["evidence"] = f"evidence/{gate}-{phase}.json"
     measured = {key: obj[key] for key in ("run_id", "environment", "version", "counts", "mode",
-                "measurements", "checkpoint", "mapped_operations", "reachable", "rejected") if key in obj}
+                "measurements", "mapped_operations", "reachable", "rejected") if key in obj}
     measured["values"] = {k: v["actual"] for k, v in emitted.items()}
     if gate in ENGINEERING and final:
         measured["commands"] = {"tests": dict(command="go test ./...", exit_code=0,
@@ -687,7 +619,7 @@ class Workflow(unittest.TestCase):
         cls.work = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.work.cleanup)
         cls.root = Path(cls.work.name) / "record"
-        initialize(cls.root, "G15", "scope-v1", "Python MQ", "Go worker")
+        initialize(cls.root, "G14", "scope-v1", "Python MQ", "Go worker")
         complete(cls.root, GATES)
 
     def mutate(self, gate, phase, change, error=None):
@@ -776,13 +708,16 @@ class Workflow(unittest.TestCase):
         self.edited_file("G11", "final", "evidence/G11-final-source.json",
                          lambda d: d["C1"].update(value=4), "independent reference")
 
-    def test_f11_rollout_bands(self):
-        self.edited_file("G15", "final", "evidence/G15-final-detail.json",
-                         lambda d: d["bands"].pop(), "incomplete rollout")
-        self.edited_file("G15", "final", "evidence/G15-final-detail.json",
-                         lambda d: d["bands"][1].update(eligible=200), "outside policy")
-        self.edited_file("G15", "final", "evidence/G15-final-detail.json",
-                         lambda d: d["bands"][1].update(end=iso(1510)), "overlapping")
+    def test_release_preparation_only(self):
+        from gate_policy import TASKS
+        self.assertEqual(max(TASKS.values()), "G14")
+        self.assertEqual(TASKS["full"], "G14")
+        result = Audit(self.root).run()
+        self.assertFalse(result["release_authorized"])
+        self.assertTrue(result["ready_for_release"])
+        self.assertEqual(result["release_kit"]["path"], "evidence/release-kit.zip")
+        self.assertEqual(result["digest"], result["gates"]["G14"]["seal"])
+
 
     def test_f12_graph_and_f13_composition(self):
         from gate_contracts import scope_graph
@@ -802,56 +737,60 @@ class Workflow(unittest.TestCase):
         self.assertEqual(proposed["operations"]["operation"], audit.groups)
         self.assertEqual({r["id"] for r in proposed["operations"]["owner"]}, {OP, DISABLED})
         self.assertIsNone(proposed["operations"]["owner"][0]["finding"])
-        path = read(self.root / "evidence/G16-final-detail.json")["files"]["documents"]
         handoff = bundle(audit)
-        self.assertEqual(handoff, read(self.root / path))
+        self.assertEqual(handoff["release_report"], (self.root / "evidence/release/release-readiness-report.md").read_text("utf8"))
         self.assertEqual(handoff["operation_coverage"], Audit(self.root).run()["operation_coverage"])
+        self.assertEqual(set(handoff["deliveries"]), set(GATES))
+        self.assertFalse(handoff["release_authorized"])
 
     def test_alternating_filler_and_wrong_semantic_content(self):
         def fill_all(data):
             for item in data.values():
                 for i, key in enumerate(item["content"]):
                     item["content"][key] = ("xx", "yy")[i % 2]
-        self.edited_file("G16", "collect", "evidence/G16-deliveries.json", fill_all, "missing content")
-        self.edited_file("G16", "collect", "evidence/G16-deliveries.json",
-                         lambda d: d["open-items"]["content"].update(items=[{"id": "unverified"}]),
-                         "open-items.items")
+        self.edited_file("G14", "collect", "evidence/G14-deliveries.json", fill_all, "missing content")
+        self.edited_file("G14", "collect", "evidence/G14-deliveries.json",
+                         lambda d: d["readiness"]["content"].update(pending=["unverified"]),
+                         "unresolved items")
         self.edited_file("G02", "collect", "evidence/G02-deliveries.json",
                          lambda d: d["operations"]["content"]["owner"].pop(), "missing coverage")
         self.edited_file("G00", "collect", "evidence/G00-deliveries.json",
                          lambda d: d["scope"]["content"].update(disposition="unrelated decision"),
                          "independent facts")
 
-    def test_corrupt_documents_with_updated_manifest(self):
-        detail = read(self.root / "evidence/G16-final-detail.json")
-        doc = self.root / detail["files"]["documents"]
-        verify = self.root / detail["verification"]
-        data, saved = doc.read_bytes(), verify.read_bytes()
+    def test_corrupt_preparation_kit(self):
+        path = self.root / "evidence/release-kit.zip"
+        saved = path.read_bytes()
         try:
-            doc.write_bytes(b"X")
-            manifest = read(verify)
-            manifest["hashes"]["documents"] = content_hash("X")
-            save(verify, manifest)
-            with self.assertRaisesRegex(ValueError, "document"):
-                Audit(self.root).run(("G16", "final"))
+            path.write_bytes(b"changed")
+            result = Audit(self.root).run()
+            self.assertEqual(result["gates"]["G14"]["status"], "STALE")
+            self.assertIsNone(result["release_kit"])
+            self.assertFalse(result["ready_for_release"])
         finally:
-            doc.write_bytes(data)
-            verify.write_bytes(saved)
+            path.write_bytes(saved)
 
-    def test_f14_delivery_grade(self):
-        self.edited_file("G16", "final", "evidence/G16-final-detail.json",
-                         lambda d: d.update(kind="documents"), "delivery grade")
-        self.edited_file("G16", "final", "evidence/replica.json",
-                         lambda d: d.update(clean_copy=False), "clean copy")
+    def test_preparation_index(self):
+        import zipfile
+        result = Audit(self.root).run()
+        manifest = result["release_acceptance"]["materials"]
+        self.assertEqual(len(manifest), 9)
+        kit = self.root / result["release_kit"]["path"]
+        self.assertEqual(result["release_kit"]["sha256"], hashlib.sha256(kit.read_bytes()).hexdigest())
+        with zipfile.ZipFile(kit) as z:
+            for paths in manifest.values():
+                for path in paths:
+                    self.assertIn(path, z.namelist())
+            self.assertIn("上线准备清单", z.read("evidence/release/release-readiness-report.md").decode())
 
     def test_full_workflow_and_inventory(self):
         report = Audit(self.root).run()
         self.assertTrue(report["complete"], report)
-        self.assertEqual(len(report["gates"]), 17)
-        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 87)
-        self.assertEqual(report["highest"], "G15")
+        self.assertEqual(len(report["gates"]), 15)
+        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 78)
+        self.assertEqual(report["highest"], "G14")
         self.assertEqual(report["gates"]["G12"]["final"]["passed"], 3)
-        self.assertEqual(report["gates"]["G16"]["status"], "PASS")
+        self.assertEqual(report["gates"]["G14"]["status"], "PASS")
 
     def test_every_gate_rejects_defects_and_missing_receipt(self):
         for gate in GATES:
@@ -862,7 +801,7 @@ class Workflow(unittest.TestCase):
             with self.subTest(gate=gate, phase="collect"):
                 self.mutate(gate, "collect", lambda o: o["deliveries"].popitem(), "fields")
 
-    def test_all_87_deliverables_are_required(self):
+    def test_all_78_deliverables_are_required(self):
         for gate in GATES:
             for role in CARDS[gate]["roles"]:
                 with self.subTest(gate=gate, role=role):
@@ -905,10 +844,6 @@ class Workflow(unittest.TestCase):
         self.mutate("G13", "final", lambda o: o["measurements"].update(duration_seconds=9), "threshold")
         self.mutate("G14", "final", lambda o: o["measurements"].update(lost_units=11), "threshold")
         self.mutate("G14", "plan", lambda o: o.update(version="replacement"), "STALE")
-        self.mutate("G15", "interim", lambda o: o["checkpoint"].update(samples=1), "shortfall")
-        self.mutate("G15", "final", lambda o: o["measurements"].update(traffic_percent=20), "traffic")
-        self.mutate("G15", "plan", lambda o: o.update(environment="other"), "authorization")
-        self.mutate("G16", "final", lambda o: o.update(recovered={}), "recovery")
 
     def test_receipts_and_paths(self):
         self.mutate("G00", "collect", lambda o: o.update(blockers=["open"]), "blockers")
@@ -941,7 +876,7 @@ class Workflow(unittest.TestCase):
             pin = Audit(self.root).run()["digest"]
             for expected, code in ((pin, 0), ("tampered", 1)):
                 result = subprocess.run([sys.executable, "-B", str(SCRIPTS / "refactor.py"),
-                                         "report", str(dest), "--task", "rollout",
+                                         "report", str(dest), "--task", "full",
                                          "--policy", str(authority(self.root)), "--pin", expected], capture_output=True)
                 self.assertEqual(result.returncode, code, result.stderr or [v.get("error") for v in json.loads(result.stdout)["gates"].values()])
                 self.assertEqual(json.loads(result.stdout)["complete"], code == 0)
@@ -970,6 +905,28 @@ class ShortRun(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside"):
             Audit(self.root, self.root / "evidence")
 
+    def test_routes_stop_at_requested_endpoint(self):
+        from gate_policy import TASKS
+        for task, gate in TASKS.items():
+            self.assertEqual(route(gate), GATES[:int(gate[1:])+1], task)
+        self.assertEqual(set(GATES), {f"G{i:02}" for i in range(15)})
+        self.assertEqual({p.name for p in self.root.glob("G*")}, set(route("G03")))
+        self.assertEqual({p.stem for p in authority(self.root).glob("accept-*")},
+                         {"accept-"+g for g in route("G03")})
+        for gate in route("G03"):
+            for phase in PHASES:
+                fill(self.root, gate, phase)
+                result = seal(self.root, gate, phase)
+                self.assertEqual(result["scope_complete"], gate == "G03" and phase == "collect")
+        self.assertEqual(Audit(self.root).run()["digest"],result["digest"])
+
+    def test_removed_commands_rejected(self):
+        cli = [sys.executable, "-B", str(SCRIPTS / "refactor.py")]
+        dest = self.root.parent / "invalid"
+        for args in (["start", str(dest), "--task", "rollout"], ["assist", "G15"], ["assist", "G16"]):
+            self.assertEqual(subprocess.run(cli+args, capture_output=True).returncode, 2)
+        self.assertFalse(dest.exists())
+
     def test_f06_failure_snapshot_changes(self):
         for phase in PHASES[:3]:
             fill(self.root, "G00", phase)
@@ -979,16 +936,16 @@ class ShortRun(unittest.TestCase):
         obj = read(path)
         obj["runs"][0].update(actual=9, status="FAIL")
         save(path, obj)
-        complete(self.root, ["G16"])
         before = Audit(self.root).run()
         self.assertFalse(before["complete"])
-        self.assertEqual(before["gates"]["G16"]["status"], "PASS")
+        self.assertEqual(before["gates"]["G00"]["status"], "FAIL")
+        self.assertIn("incomplete", before["gates"]["G00"])
         for file in (path, self.root / "evidence/G00-final.txt"):
             original = file.read_bytes()
             file.write_bytes(original + b" ")
             after = Audit(self.root).run()
             self.assertNotEqual(before["digest"], after["digest"])
-            self.assertEqual(after["gates"]["G16"]["status"], "STALE")
+            self.assertFalse(after["complete"])
             file.write_bytes(original)
         obj["runs"][0].update(actual=999)
         save(path, obj)
@@ -1001,8 +958,8 @@ class ShortRun(unittest.TestCase):
         self.assertEqual(read(authority(full) / "case_oracles.json"), {})
         self.assertEqual(Audit(full).run()["operation_coverage"], {"status": "UNKNOWN"})
         project = read(full / "project.json")
-        self.assertEqual(project["version"], "13")
-        for old in ("1.9.1", "2", "3", "4", "5", "6", "7", "8", "9", "10"):
+        self.assertEqual(project["version"], "14")
+        for old in ("1.9.1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"):
             project["version"] = old
             save(full / "project.json", project)
             save(authority(full) / "mandate.json", project)
@@ -1047,14 +1004,15 @@ class ShortRun(unittest.TestCase):
         result = Audit(self.root).run()
         self.assertTrue(result["complete"])
         self.assertEqual(result["highest"], "G03")
-        self.assertEqual(result["gates"]["G15"]["status"], "OUT_OF_SCOPE")
+        self.assertEqual(result["gates"]["G14"]["status"], "OUT_OF_SCOPE")
 
     def test_blocked_recovery(self):
         with self.assertRaisesRegex(ValueError, "upstream"):
             Audit(self.root).run(("G01", "plan"))
-        complete(self.root, ["G16"])
         result = Audit(self.root).run()
-        self.assertEqual(result["gates"]["G16"]["status"], "PASS")
+        self.assertEqual(result["gates"]["G03"]["status"], "BLOCKED")
+        self.assertIsNone(result["highest"])
+        self.assertFalse(result["release_authorized"])
         self.assertFalse(result["complete"])
 
     def test_missing_case_stays_in_denominator(self):

@@ -10,7 +10,7 @@ KIT = "evidence/pilot-kit.zip"
 
 
 def kit(ctx, outputs):
-    """The G16 startup role must carry every file needed on a clean machine."""
+    """Include all files needed to reproduce the pilot on a clean machine."""
     rels = [*testing.FILES["G06"], *testing.FILES["G07"], m.LAUNCH, m.RUNNER, m.SOURCE,
             m.MODEL, m.HISTORY, m.RUN, m.CHECKS, *ctx.pilot_result["checks"]["actions"].values(),
             *ctx.pilot_result["checks"]["readbacks"].values()]

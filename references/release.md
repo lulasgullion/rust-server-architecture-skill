@@ -1,6 +1,6 @@
-# 第十一阶段 · 项目发布候选制品终验、系统切换与回退演练
+# 第十一阶段 · 上线准备与隔离演练
 
-G14 使用 full 任务，位于[专项质量验收](quality.md)之后。沿用[原生检查及独立见证](runtime-evidence.md)、[阶段卡](backend-refactor.md#g14)和[收件规则](acceptance.md)。仅在授权、可隔离且可以恢复的环境运行实际制品。禁止把演练运行号、脚本或就绪报告视为生产授权。真实切换另走 G15。
+G14 使用 full 任务，位于[专项质量验收](quality.md)之后。沿用[原生检查及独立见证](runtime-evidence.md)、[阶段卡](backend-refactor.md#g14)和[收件规则](acceptance.md)。仅在授权、可隔离且可以恢复的环境运行实际制品。禁止把演练运行号、脚本或就绪报告视为生产授权。G14 收件是完整重构的终点。
 
 ## 从冻结到交接
 
@@ -36,7 +36,25 @@ python -B $cli seal $run G14 collect @options
 python -B $cli report $run @options
 ```
 
-8. render 输出 evidence/release/ 下的 55 份文件以及 evidence/release-kit.zip。检查 release-manifest、readiness、rollback-runbook、rehearsal-results、final-checks、release-report 六个角色，另按外部 accept-G14.json 审查来源与内容。收件逐字节复建报告、每个附件和交接包。G16 以该包作为 startup，按 README.md 在干净目录解包、重建并复跑，另核验交付制品，restore 须与 G14 的 rollback-runbook.md 字节一致。未收件、缺失独立证据或仍有阻断项均不得就绪。
+8. render 输出 evidence/release/ 下的 55 份文件及 evidence/release-kit.zip。按外部 accept-G14.json 独立核对 release-manifest、readiness、rollback-runbook、rehearsal-results、final-checks、release-report 六个角色的来源与内容。封存 collect 时逐字节复建报告、附件和准备包，检查清单路径和实物。缺少独立证据、未收件或有阻断项均不得判为就绪。
+
+## 最终交付的上线准备材料
+
+交付《项目发布候选制品终验、系统切换与回退演练报告》、上线准备包及独立保管的验收摘要。从包内 README.md 进入报告第 38 章。机器可读清单位于 `evidence/release/release-readiness.json` 的 `materials`，所有路径相对于解压根目录。以下九组索引复用既有文件。
+
+| 准备事项 | 发布方可以核对的材料 |
+|---|---|
+| 候选版本与构建 | 源码和制品清单、候选版本、两次复建的一致性 |
+| 部署环境与配置 | 部署方案、拓扑、配置清单和环境差异 |
+| 依赖与数据迁移 | 依赖就绪检查、数据切换步骤、恢复与逐记录对账 |
+| 健康、权限与监控 | 探活结果、权限、告警和资源预算 |
+| 流量与在途交接 | 切换顺序、消息与任务归属、在途操作和写入责任 |
+| 停止条件与回退 | 停止阈值、回退手册、替代恢复方案、恢复时间和数据损失 |
+| 回归与验收 | 测试矩阵、切换前与回退后两轮结果、覆盖率和追溯表 |
+| 风险与阻断 | 风险清单、例外、尚未消除的阻断及其影响 |
+| 实物与复验脚本 | 源码、制品、依赖、配置、实例、开关、构建入口和隔离复验入口 |
+
+`release render` 只生成待验收材料。完成 G14 收件后用 `report` 核对 `release_kit.path`、`release_kit.sha256` 和 `ready_for_release`。需要复验时，在干净目录按包内 README.md 核对并重建。发布方仍须确认生产环境差异、密钥引用、审批及变更窗口、值守与告警接收人、回退权限。重构在此结束，不接管生产流量。
 
 ## 适配器与证据格式
 
@@ -104,7 +122,7 @@ python -B $cli report $run @options
 35. 前十阶段双向追溯
 36. 最终验收覆盖率
 37. 风险、例外及发布阻断事项
-38. 最终发布就绪结论与后续准入
+38. 上线准备清单与验收结论
 
 ## 八类图
 

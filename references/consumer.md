@@ -1,6 +1,6 @@
 # 第九阶段 · 项目真实调用方联调与端到端操作验收
 
-G12 要求 [G11 差分与兼容性](comparison.md)完成收件，沿用 G09 末批候选。按[运行证据](runtime-evidence.md)、[字段要求](field-rules.md)和[独立复核](acceptance.md)共同执行。仅到本阶段取 `--task integration`，完整重构沿用 full。记录格式 13，旧目录按原版本复验。完成 G12 后才可进入 G13，任何范围结束均须 G16。
+G12 要求 [G11 差分与兼容性](comparison.md)完成收件，沿用 G09 末批候选。按[运行证据](runtime-evidence.md)、[字段要求](field-rules.md)和[独立复核](acceptance.md)共同执行。仅到本阶段取 `--task integration`，完整重构沿用 full。记录格式见[操作手册](refactor-cli.md)，旧目录按原版本复验。完成 G12 后才可进入 G13。
 
 ## 十一个辅助 Skill
 
@@ -66,7 +66,7 @@ python -B $cli consumer $run render @options
 python -B $cli preview $run G12 @options
 ```
 
-12. 独立核对 consumer-matrix、journey-results、enabled-vs-tested、terminal-evidence、consumer-report，完成角色来源、accept-G12.json 与 collect。执行 `python -B $cli seal $run G12 collect @options`。G16 startup 自 G12 起为 evidence/consumer-kit.zip。包内保留前期工程和脚本。按 README.md 在新目录解包、构建、复跑并重新见证。
+12. 独立核对 consumer-matrix、journey-results、enabled-vs-tested、terminal-evidence、consumer-report，完成角色来源、accept-G12.json 与 collect。执行 `python -B $cli seal $run G12 collect @options`。G12 交付 evidence/consumer-kit.zip。包内保留前期工程和脚本。按 README.md 在新目录解包、构建、复跑并重新见证。
 
 ## 运行协议和验收边界
 

@@ -1,6 +1,6 @@
 # 第六阶段 · 项目分批重构开发与实施验证
 
-G08 收件后，以 G04 的有序批次为实施单位。按每批任务编写能构建和启动的实际工程，直至全部目标操作、原生入口、字段、行为与公共设施完成。只做至本阶段时用 `--task batch`，之后照常执行 G16。完整委托继续 G10–G14，G15 另需授权。任务选择、策略路径和四阶段封存见[操作手册](refactor-cli.md)。
+G08 收件后，以 G04 的有序批次为实施单位。按每批任务编写能构建和启动的实际工程，直至全部目标操作、原生入口、字段、行为与公共设施完成。只做至本阶段时用 `--task batch`，在 G09 收件后结束。完整委托继续 G10–G14。任务选择、策略路径和四阶段封存见[操作手册](refactor-cli.md)。
 
 ## 执行八个辅助 Skill
 
@@ -79,7 +79,7 @@ python -B $cli implementation $run seal --batch $wave @options
 python -B $cli implementation $run status @options
 ```
 
-9. 最后一批完成后，以该批的六项指纹填写 G09 plan 和独立构建清单，按[运行证据](runtime-evidence.md)封存 plan、interim、final。plan 重新复算每批输入、见证和全部交付物。final 核对原生矩阵对应的结果、响应和终态。运行 `python -B $cli implementation $run render @options`，再用 preview 补齐独立收件，封存 collect。G16 交接的 source 等于末批源码，startup 等于 evidence/implementation-kit.zip，在全新目录按包中 README.md 逐批重跑。simulation 仅能进入下一层验证。
+9. 最后一批完成后，以该批的六项指纹填写 G09 plan 和独立构建清单，按[运行证据](runtime-evidence.md)封存 plan、interim、final。plan 重新复算每批输入、见证和全部交付物。final 核对原生矩阵对应的结果、响应和终态。运行 `python -B $cli implementation $run render @options`，再用 preview 补齐独立收件，封存 collect。交付末批源码和 evidence/implementation-kit.zip。可在全新目录按包中 README.md 逐批重跑。simulation 仅能进入下一层验证。
 
 ## 二十项强制验收
 

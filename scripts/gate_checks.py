@@ -199,8 +199,6 @@ def validate_plan(ctx, gate, plan, proof):
                     f"invalid limit {name}")
             if required:
                 require(target >= 0 and (op == "<=" or target > 0), f"invalid target {name}")
-            if name == "traffic_percent":
-                require(target <= 100, "invalid traffic")
             if name == "samples":
                 require(count(target, 1), "invalid sample count")
     if gate == "G10" and plan["mode"] == "no-dependency":
@@ -211,22 +209,8 @@ def validate_plan(ctx, gate, plan, proof):
                 "G11 static reference insufficient for readiness")
         for earlier, restricted in (("G09", "simulation"), ("G11", "static"), ("G12", "equivalent-replay")):
             require(ctx.plans[earlier]["mode"] != restricted, f"{earlier} insufficient for readiness")
-    if "G10" <= gate <= "G15":
+    if "G10" <= gate <= "G14":
         require(plan["version"] == ctx.plans["G09"]["version"], "STALE candidate version")
-    if gate == "G15":
-        point = plan["checkpoint"]
-        fields(point, ("duration_seconds", "samples", "traffic_percent"))
-        require(count(point["samples"], 1), "invalid checkpoint samples")
-        for key, v in point.items():
-            require(number(v) and 0 < v <= plan["limits"][key]["target"], f"invalid checkpoint {key}")
-        auth = read(proof.add(plan["authorization"]))
-        fields(auth, "approved authority reference scope version environment traffic_percent".split())
-        texts(auth, "authority reference")
-        require(auth["approved"] is True and auth["scope"] == ctx.project["scope"]
-                and auth["version"] == plan["version"] and auth["environment"] == plan["environment"]
-                and number(auth["traffic_percent"])
-                and auth["traffic_percent"] == plan["limits"]["traffic_percent"]["target"],
-                "release authorization mismatch")
 
 
 def timestamp(value):
@@ -281,8 +265,6 @@ def validate_final(ctx, gate, plan, record, proof):
                 require(actual >= 0, f"invalid measurement {name}")
             if name == "samples":
                 require(count(actual, 1), "invalid sample count")
-            if name == "traffic_percent":
-                require(actual == limit["target"], "unauthorized traffic")
         require(not shortfalls, f"PARTIAL missed threshold {shortfalls}")
     if gate in ENGINEERING:
         fields(record["commands"], plan["commands"])
@@ -307,8 +289,6 @@ def validate_final(ctx, gate, plan, record, proof):
         controls = {"missing", "duplicate", "wrong-version", "empty-observation",
                     "wrong-value", "extra-effect", "out-of-order", "early-stop"}
         require(controls <= ids(record["rejected"], "rejected"), "missing negative controls")
-    if gate == "G16":
-        require(encode(record["recovered"]) == encode(ctx.index()), "incorrect recovery index")
 
 
 def validate_observation(ctx, gate, phase, plan, record, interim, proof, stats):
@@ -330,20 +310,12 @@ def validate_observation(ctx, gate, phase, plan, record, interim, proof, stats):
                 and record["evidence"] != interim["evidence"], "reused or out-of-order observation")
     else:
         string(record["counterexample"])
-        if gate == "G15":
-            point = record["checkpoint"]
-            fields(point, plan["checkpoint"])
-            for key, target in plan["checkpoint"].items():
-                passed(number(point[key]) and point[key] >= target, f"checkpoint shortfall {key}")
-            passed(count(point["samples"], 1) and
-                   point["traffic_percent"] == plan["checkpoint"]["traffic_percent"],
-                   "invalid checkpoint samples or traffic")
     validate_runs(plan, record, proof, final, stats)
     if final:
         validate_final(ctx, gate, plan, record, proof)
     # Independently exported observations bind each value to a run and candidate.
     measured = {k: record[k] for k in ("run_id", "version", "environment", "mode", "counts",
-                                      "measurements", "checkpoint", "reachable", "mapped_operations", "rejected")
+                                      "measurements", "reachable", "mapped_operations", "rejected")
                 if k in record}
     measured["values"] = {r["id"]: r["actual"] for r in record["runs"]}
     if final and gate in ENGINEERING:
@@ -367,8 +339,9 @@ def validate_receipt(gate, receipt, proof, ctx=None):
         index[item["id"]] = item
     blockers = {k for k, v in index.items() if v["blocking"]}
     require(ids(receipt["blockers"], "blockers") == blockers, "blockers disagree with open items")
-    if gate != "G16":
-        require(not blockers, "unresolved blockers")
+    if ctx is not None and blockers:
+        ctx.release_blockers = sorted(blockers)
+    require(not blockers, "unresolved blockers")
     if ctx is not None:
         for key, item in index.items():
             if not item["blocking"]:
@@ -393,12 +366,9 @@ def validate_receipt(gate, receipt, proof, ctx=None):
                     require(obligation in future and obligation not in protected and
                             obligation.startswith("future/"), "cannot defer required evidence")
                     string(future[obligation])
-        if gate == "G16":
+        if gate == ctx.project["through"]:
             from gate_contracts import outside, same
-            same(sorted(outside(ctx, "deferred")), sorted(set(index) - blockers), "deferred register")
-            for key, item in ctx.open_items.items():
-                same(index.get(key), item, "dropped recovery issue")
-            ctx.release_blockers = sorted(blockers)
+            same(sorted(outside(ctx, "deferred")), sorted(ctx.open_items.keys() | index.keys()), "deferred register")
         for key, item in index.items():
             require(key not in ctx.open_items or ctx.open_items[key] == item, "changed open issue")
             ctx.open_items[key] = item

@@ -115,9 +115,7 @@ def facts(root, gate, receipt, project, plans, policy):
     if gate == "G13":
         import quality
         result["quality"] = quality.facts(root)
-    if gate in ("G13", "G15", "G16"):
         result["detail"] = at(final["detail"])
-    if gate in ("G13", "G15"):
         result.update(targets={k: v["target"] for k, v in plan["limits"].items()},
                       samples=final["measurements"]["samples"],
                       duration=final["measurements"]["duration_seconds"])
@@ -126,14 +124,6 @@ def facts(root, gate, receipt, project, plans, policy):
         result["release"] = release.facts(root)
         result.update(candidate=plans["G09"]["composition"],
                       previous={g: digest(at(g + "/collect.lock.json")) for g in plans if g < gate})
-    if gate == "G16":
-        prior = final["recovered"]
-        failed = sorted(g for g, r in prior.items() if r["status"] not in ("PASS", "OUT_OF_SCOPE"))
-        result.update(states={g: r["status"] for g, r in prior.items()},
-                      locks={g: r.get("seal") for g, r in prior.items()}, failed=failed,
-                      earliest=failed[0] if failed else "complete")
-        for label, key in (("impacts", "impact"), ("owners", "owner"), ("conditions", "resume")):
-            result[label] = {i["id"]: i[key] for i in receipt["open_items"]}
     return result
 
 
@@ -231,13 +221,15 @@ def preview(ctx, gate):
 
 
 def bundle(ctx):
-    """The G16 delivery includes the actual accepted records, not only filenames."""
+    """Export accepted records and diagnostic evidence at the current endpoint."""
     from runtime_evidence import coverage
     api = None
     if "G05" in ctx.delivered:
         api = safe_path(ctx.root, "evidence/field-api.md").read_text(encoding="utf8")
-    return dict(project=ctx.project, gates=ctx.index(), deliveries={g: d for g, d in ctx.delivered.items() if g != "G16"},
+    return dict(project=ctx.project, gates=ctx.index(), deliveries=dict(ctx.delivered),
+                open_items=ctx.open_items, release_blockers=ctx.release_blockers, release_authorized=False,
                 history=ctx.history, operation_coverage=coverage(ctx), api=api,
+                release_kit=ctx.release_kit if "G14" in ctx.delivered else None,
                 release_report=ctx.release_report if "G14" in ctx.delivered else None,
                 release_acceptance=ctx.release_acceptance if "G14" in ctx.delivered else None,
                 quality_report=ctx.quality_report if "G13" in ctx.delivered else None,

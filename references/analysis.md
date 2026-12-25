@@ -1,6 +1,6 @@
 # 第一阶段 · 项目分析与四类图验收
 
-仅分析时使用 `--task analysis`，依次完成 G00、G01、G02、G03 和 G16。方案、契约、完整重构等任务沿用原任务参数，通过同一套分析验收后再进入[第二阶段 G04](refactoring-plan.md)。每门仍按[操作手册](refactor-cli.md)依次封存 plan、interim、final、collect。
+仅分析时使用 `--task analysis`，依次完成 G00、G01、G02 和 G03。方案、契约、完整重构等任务沿用原任务参数，通过同一套分析验收后再进入[第二阶段 G04](refactoring-plan.md)。每门仍按[操作手册](refactor-cli.md)依次封存 plan、interim、final、collect。
 
 交给读者的主文件是 **`evidence/project-analysis.md`**。报告包含执行摘要、架构与技术栈、部署、模块职责、决策与风险、操作行为、四类 Mermaid 图、候选入口核对、原有 15 项证据和来源索引。随附 `evidence/analysis-sources.json` 与 `evidence/analysis-model.json` 供独立复验。项目资料留在授权目录，禁止写入公共 Skill。
 
@@ -85,13 +85,13 @@ python -B $gate preview $run G03 --task analysis
 # 复核报告并补齐第六个角色、独立来源及外部验收
 python -B $gate seal $run G03 collect --task analysis --project .
 python -B $gate bundle $run --task analysis
-# 按 G16 复验交接包与干净副本，完成 G16 四步
+# bundle 为可选导出。核对本次委托的完成状态
 python -B $gate report $run --task analysis
 ```
 
 1. render 重新扫描并比对 G01 基线。[生成器](../scripts/project_analysis.py)按部署单元汇总架构图，按直接依赖画模块依赖图，逐操作生成调用链时序图和数据流图。四图共用模型，关联模块、操作和源码位置。所有生成命令拒绝覆盖已有文件。
 2. 独立复核者逐项核对四图、入口排除依据、调用方向、数据边界、失败与恢复语义，并在支持 Mermaid 的阅读器检查显示。第二次 preview 提供 project-analysis 的三份摘要、方法和操作清单。第一次 preview 中尚未生成的摘要为空，不能作为最终值。review 填复核结论，同时提交独立来源中的 observations.review，按原规则提供外部 accept-G03.json。报告不嵌入自身摘要。
 3. G03 collect 复扫工作区，检查收件摘要、逐主题依据、逐操作覆盖及图中引用，从封存证据和模型重新生成报告，按 UTF-8、LF 逐字节比对。缺图、改图、旧批次、缺少独立复核均阻断。必要时保留原件并新建修订。未通过不得推进 G04。
-4. report 的 project_analysis 给出已通过报告的路径。G16 的 bundle 在 analysis_report 中包含完整正文。若分析未通过则该值为 null，按现有失败快照、未决项和恢复条件交接，不能宣称已完成分析。
+4. report 的 project_analysis 给出已通过报告的路径。可选的 bundle 在 analysis_report 中包含完整正文。若分析未通过则该值为 null，按现有失败快照、未决项和恢复条件交接，不能宣称已完成分析。
 
 离线 report 复核封存时的证据，对随后发生的工作树变化需重新扫描。摘要与模型能验证材料一致性，无法判定每条推论的语义是否正确，也无法替代独立复核或真实运行。动态可达性、字段命中与实测结果仍按[运行证据规范](runtime-evidence.md)验收。

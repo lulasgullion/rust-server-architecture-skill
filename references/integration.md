@@ -1,6 +1,6 @@
 # 第七阶段 · 项目真实依赖、存储与历史数据集成验证
 
-G10 接受 [G09 末批工程](implementation.md)和已验收的 [G06、G07 测试资产](test-design.md)。以同一候选、同一授权环境和独立判据核实真实调用、存储变更和恢复结果。仅到本阶段取 `--task dependencies`，完整委托沿用 `full`。`--task integration` 是 G12 的终点。验收后均按[操作手册](refactor-cli.md)执行 G16。
+G10 接受 [G09 末批工程](implementation.md)和已验收的 [G06、G07 测试资产](test-design.md)。以同一候选、同一授权环境和独立判据核实真实调用、存储变更和恢复结果。仅到本阶段取 `--task dependencies`，完整委托沿用 `full`。`--task integration` 是 G12 的终点。每项委托按[操作手册](refactor-cli.md)在相应终点收件。
 
 ## 九个辅助 Skill 如何使用
 
@@ -80,7 +80,7 @@ python -B $cli integration $run render @options
 python -B $cli preview $run G10 @options
 ```
 
-完成 dependency-results、snapshot-manifest、data-reconciliation、fault-timeline、integration-report 五个角色的独立复核，补齐 collect 和受控 accept-G10.json，封存 G10 collect。渲染结果逐字节复算，少图、错行、文件被替换、漏用例或修改清单均不得通过。仅执行至 G10 时，G16 使用 `evidence/integration-kit.zip` 作为 startup，内含 G09 完整工程材料、G06/G07 套件和 G10 原始记录、报告、脚本与说明。按包内 README.md 在新目录解包、构建、复测与清理。交接包保留所有批准后的脱敏快照，分发前复核权限。未通过 G10 的报告和验收值不计入已通过结果。
+完成 dependency-results、snapshot-manifest、data-reconciliation、fault-timeline、integration-report 五个角色的独立复核，补齐 collect 和受控 accept-G10.json，封存 G10 collect。渲染结果逐字节复算，少图、错行、文件被替换、漏用例或修改清单均不得通过。仅执行至 G10 时，交付 `evidence/integration-kit.zip`，内含 G09 完整工程材料、G06/G07 套件和 G10 原始记录、报告、脚本与说明。按包内 README.md 在新目录解包、构建、复测与清理。交接包保留所有批准后的脱敏快照，分发前复核权限。未通过 G10 的报告和验收值不计入已通过结果。
 
 ## 报告与配套文件
 

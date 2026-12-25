@@ -1,6 +1,6 @@
 # 第八阶段 · 项目新旧系统差分测试与兼容性验证
 
-G11 以 [G10 收件](integration.md)为前提。检验同样输入、上下文和初始数据下，新旧系统的可观测结果是否相容。验收通过后才能进入 G12。仅委托到本阶段时选 `--task compare`，随后仍须执行 G16。全程保留相同任务和独立策略目录。记录格式为 10，旧任务按原提交复验。
+G11 以 [G10 收件](integration.md)为前提。检验同样输入、上下文和初始数据下，新旧系统的可观测结果是否相容。验收通过后才能进入 G12。仅委托到本阶段时选 `--task compare`，在 G11 收件后结束。全程保留相同任务和独立策略目录。记录格式见[操作手册](refactor-cli.md)，旧任务按原提交复验。
 
 ## 十个辅助 Skill 的实际工作
 
@@ -59,7 +59,7 @@ python -B $cli comparison $run render @options
 python -B $cli preview $run G11 @options
 ```
 
-9. 完成 comparison-plan、paired-results、diff-register、compatibility-verdict、comparison-report 五项角色及其独立 source、accept-G11.json 和 collect。运行 `python -B $cli seal $run G11 collect @options`。按[操作手册](refactor-cli.md)执行 G16。仅到 G11 时交接 startup 采用 evidence/comparison-kit.zip，继承 G10 工程与测试资产。按包内 README.md 在空目录复跑，复跑结果需要新的见证。
+9. 完成 comparison-plan、paired-results、diff-register、compatibility-verdict、comparison-report 五项角色及其独立 source、accept-G11.json 和 collect。运行 `python -B $cli seal $run G11 collect @options`。仅到 G11 时交付 evidence/comparison-kit.zip，继承 G10 工程与测试资产。按包内 README.md 在空目录复跑，复跑结果需要新的见证。
 
 ## 适配器与证据协议
 

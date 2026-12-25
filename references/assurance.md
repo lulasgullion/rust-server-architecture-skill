@@ -99,13 +99,13 @@ G08–G14 的 interim 与 final 对每条适用用例执行以下核对。
 2. 一次尝试使用唯一轨迹，重试分别采集。每个事件对应真实规则、字段和判定。先请求后响应，按字段顺序检查前序、重复、短路与最终判定。成功不得漏掉末尾规则。专项汇总排在参与规则后。预期事件与实测事件逐项比对。没有实际到达的分支不能用推测补事件。条件链、并行链或重试必须拆为可独立核验的路径，不支持的顺序不得伪造为串行。
 3. secret 探针使用合成数据，原始运行还要带非空的脱敏 logs 字符串数组。no-echo 使用至少六字符的唯一合成标记。核对消息、读回、输出、日志和副作用，不把布尔声明当作唯一证明。生产凭据不得进入任何证据文件。
 
-## G16 结果回收与放行
+## 各门收件与上线准备验收
 
-每个未决项都填 id、owner、impact、resume、gate、obligations、due、blocking。gate 是来源门，obligations 是非空义务 ID 数组，due 是期限，blocking 必须为布尔。blockers 精确列出所有阻断 ID。G16 以前阻断项不得通过。未通过门的恢复项用门号同时作 id、gate，并写入 obligations。G16 允许完成带阻断的交接，此时 complete、scope_complete、ready_for_release 均为 false。
+每个未决项都填 id、owner、impact、resume、gate、obligations、due、blocking。gate 是来源门，obligations 是非空义务 ID 数组，due 是期限，blocking 必须为布尔。blockers 精确列出所有阻断 ID。存在阻断项时当前门不能收件，后续门受阻。report 保留失败快照和已验收的范围，complete、scope_complete、ready_for_release 均为 false。
 
-非阻断项只能指向 future.json 预留的未来义务，必须在独立的 deferred.json 中逐 ID 预批，每项含 reviewer、basis、issue，issue 为该完整未决项对象摘要。不得将必测门、操作、规则或用例转成未来工作。历史未结项必须原样保留。解决后另建修订记录并保留关闭证据。无延期项时策略为 `{}`。发布仍需额外授权。
+非阻断项只能指向 future.json 预留的未来义务，必须在独立的 deferred.json 中逐 ID 预批，每项含 reviewer、basis、issue，issue 为该完整未决项对象摘要。不得将必测门、操作、规则或用例转成未来工作。历史未结项必须原样保留。解决后另建修订记录并保留关闭证据。无延期项时策略为 `{}`。委托终点收件时核对延期登记与各门累计未决项的 ID 集合。生产发布由发布方另行决定。
 
-报告中的 operations、fields、documented、designed_rules、designed 分别展示入口、字段、文档、规则设计和分支设计。执行门另列 executed、hit、passed、complete_ratio、失败与缺失集合。按操作、环境、变体、规则、字段、方向、专项和状态分组。case_history 保留逐 ID 的批次、版本与有效性，denominator 为适用义务集合摘要。来源未核实时保留 UNKNOWN。按确认无义务处理的分母不给百分比。失败时可保留独立核验的命中，不能获得放行分。封存失效后不沿用旧命中。完整报告由 G16 再次核对。
+报告中的 operations、fields、documented、designed_rules、designed 分别展示入口、字段、文档、规则设计和分支设计。执行门另列 executed、hit、passed、complete_ratio、失败与缺失集合。按操作、环境、变体、规则、字段、方向、专项和状态分组。case_history 保留逐 ID 的批次、版本与有效性，denominator 为适用义务集合摘要。来源未核实时保留 UNKNOWN。按确认无义务处理的分母不给百分比。失败时可保留独立核验的命中，不能获得放行分。封存失效后不沿用旧命中。使用 report 按封存链复核当前结论。
 
 ## 维护人员复验
 

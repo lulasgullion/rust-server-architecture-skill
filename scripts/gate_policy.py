@@ -4,8 +4,8 @@ import json
 import re
 from pathlib import Path
 
-RECORD_VERSION = "13"
-GATES = tuple(f"G{i:02}" for i in range(17))
+RECORD_VERSION = "14"
+GATES = tuple(f"G{i:02}" for i in range(15))
 PHASES = ("plan", "interim", "final", "collect")
 STATES = ("FAIL", "BLOCKED", "PARTIAL", "STALE", "SKIPPED", "NOT_RUN", "PASS")
 GUIDE = Path(__file__).resolve().parents[1] / "references" / "backend-refactor.md"
@@ -22,7 +22,7 @@ def catalog():
             "roles": rows["必须回收"].split("。")[0].split("、"),
         }
     roles = [r for card in cards.values() for r in card["roles"]]
-    if tuple(cards) != GATES or len(set(roles)) != len(roles) or len(roles) != 87:
+    if tuple(cards) != GATES or len(set(roles)) != len(roles) or len(roles) != 78:
         raise ValueError("invalid bundled gate catalog")
     return cards
 
@@ -36,7 +36,7 @@ for role, schema in ROLES.items():
         raise ValueError("incomplete acceptance rules for " + role)
 TASKS = {"analysis": "G03", "plan": "G04", "contract": "G05", "tests": "G07",
          "pilot": "G08", "batch": "G09", "dependencies": "G10", "compare": "G11",
-         "integration": "G12", "quality": "G13", "full": "G14", "rollout": "G15"}
+         "integration": "G12", "quality": "G13", "full": "G14"}
 CONTROLS = ("missing", "duplicate", "wrong-version", "empty-observation",
             "wrong-value", "extra-effect", "out-of-order", "early-stop")
 
@@ -58,24 +58,20 @@ ZERO = {
     "G12": ("consumer_workarounds", "missing_terminal_reads incomplete_journeys"),
     "G13": ("missing_windows", "unauthorized_success duplicates unexplained_losses"),
     "G14": ("artifact_mismatches", "unowned_inflight duplicate_actions"),
-    "G15": ("stop_triggers", "unreconciled version_mismatches"),
-    "G16": ("missing_files", "unassigned_items unaccounted_resources"),
 }
 # Required measured bounds. Projects set their own targets before collecting observations.
 LIMITS = {
     "G13": {"duration_seconds": ">=", "samples": ">=", "quality_metric": None},
     "G14": {"recovery_seconds": "<=", "rpo_seconds": "<=", "lost_units": "<="},
-    "G15": {"duration_seconds": ">=", "samples": ">=", "traffic_percent": ">="},
 }
 ENGINEERING = ("G08", "G09", "G14")
-COVERAGE = ("G12", "G14", "G15")
+COVERAGE = ("G12", "G14")
 MODES = {
     "G08": ("runtime",), "G09": ("runtime", "simulation"),
     "G10": ("real-dependency", "no-dependency"),
     "G11": ("paired", "replay", "static"),
     "G12": ("consumer", "equivalent-replay"),
-    "G13": ("runtime",), "G14": ("rehearsal",), "G15": ("live",),
-    "G16": ("clean-copy",),
+    "G13": ("runtime",), "G14": ("rehearsal",),
 }
 DISPOSITIONS = ("enable", "retain", "later", "disable", "pending")
 
@@ -97,9 +93,6 @@ def plan_template(gate):
         plan["operations"] = {k: [] for k in DISPOSITIONS}
     if gate == "G06":
         plan["matrix"] = [dict(case_template(), gate="G09")]
-    if gate == "G15":
-        plan["authorization"] = ""
-        plan["checkpoint"] = dict(samples=None, duration_seconds=None, traffic_percent=None)
     if gate in MODES:
         plan["mode"] = MODES[gate][0]
     return plan
@@ -109,7 +102,7 @@ def case_template():
     return dict(id="", subject="", rule="", input="", environment="", variant="", op="eq", expected=None)
 
 
-def draft(gate, phase, plan, previous):
+def draft(gate, phase, plan):
     if phase == "collect":
         return dict(receiver="", reproduce="", next_action="", open_items=[], blockers=[],
                     deliveries={r: {"file": f"evidence/{gate}-deliveries.json", "anchor": r}
@@ -119,14 +112,12 @@ def draft(gate, phase, plan, previous):
                   environment=plan["environment"], counts=dict.fromkeys(counts),
                   runs=[dict(id=c["id"], status="NOT_RUN", actual=None, evidence="")
                         for c in plan["cases"]])
-    if gate == "G15" or (phase == "final" and gate in ("G07", "G13", "G16")):
+    if phase == "final" and gate in ("G07", "G13"):
         result["detail"] = ""
     if "mode" in plan:
         result["mode"] = plan["mode"]
     if phase == "interim":
         result["counterexample"] = ""
-        if gate == "G15":
-            result["checkpoint"] = dict.fromkeys(plan["checkpoint"])
         return result
     result["independent_method"] = ""
     if gate in LIMITS:
@@ -140,6 +131,4 @@ def draft(gate, phase, plan, previous):
         result["mapped_operations"] = []
     if gate == "G07":
         result["rejected"] = []
-    if gate == "G16":
-        result["recovered"] = previous
     return result

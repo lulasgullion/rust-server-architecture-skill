@@ -24,7 +24,7 @@ TITLES = """项目最终验收概述 前十阶段输入及验收基线 发布范
 系统切换总体方案 流量及入口切换验证 数据库迁移及读写接管 消息及后台任务接管 在途操作处理及最终归属
 切换异常及故障注入验证 回退触发条件与决策机制 回退操作手册 不可逆变更及替代恢复方案 实际回退演练结果
 数据恢复及逐记录对账 RTO、RPO及数据损失复算 回退后系统功能及运行复验 前十阶段双向追溯 最终验收覆盖率
-风险、例外及发布阻断事项 最终发布就绪结论与后续准入""".split()
+风险、例外及发布阻断事项 上线准备清单与验收结论""".split()
 VIEWS = """最终发布部署架构图 候选制品构建与发布流程图 新旧系统共存及依赖拓扑图 流量切换及系统接管流程图
 在途操作与任务交接时序图 数据迁移与恢复数据流图 故障回退与恢复时间线图 前十阶段至发布终验双向追溯图""".split()
 DIMENSIONS = """发布候选清单完整率 工程源码一致性 构建制品一致性 干净环境构建复现率 配置及功能开关一致性 依赖版本一致性
@@ -36,6 +36,33 @@ DIMENSIONS = """发布候选清单完整率 工程源码一致性 构建制品�
 切换故障场景验证覆盖率 回退操作执行及验证覆盖率 不可逆变更替代恢复验证覆盖率 恢复后数据逐记录对账覆盖率
 回退后累计回归通过率 前十阶段双向追溯覆盖率 恢复时间RTO 恢复点RPO及数据损失数量 无归属在途操作数量
 非预期重复执行数量 未解释数据差异及副作用数量 未执行、失效及缺失必测项数量 未解决发布阻断问题数量 未恢复资源及演练残留数量""".split()
+
+
+def preparation(ctx):
+    """Index materials inside the offline kit. Paths are relative to the kit root."""
+    cfg = ctx.release_config
+    files = {
+        "候选版本与构建": ["release-manifest.json", "source-manifest.json", "artifact-manifest.json",
+                       "build-reproducibility.json"],
+        "部署环境与配置": ["deployment-plan.json", "deployment-topology.json", "configuration-manifest.json",
+                       "configuration-diff.json", "environment-comparison.json"],
+        "依赖与数据迁移": ["dependency-manifest.json", "dependency-readiness.json", "database-cutover.json",
+                       "data-restoration.json", "record-reconciliation.json"],
+        "健康、权限与监控": ["health-check-results.json", "security-readiness.json", "observability-results.json",
+                        "resource-readiness.json"],
+        "流量与在途交接": ["cutover-plan.json", "message-handover.json", "task-handover.json",
+                       "inflight-operations.json", "execution-ownership.json"],
+        "停止条件与回退": ["rollback-triggers.json", "rollback-runbook.md", "rollback-plan.json",
+                       "alternative-recovery.json", "recovery-metrics.json"],
+        "回归与验收": ["final-test-matrix.json", "final-regression-results.json", "quality-revalidation.json",
+                    "post-rollback-regression.json", "release-trace.json", "release-coverage.json"],
+        "风险与阻断": ["release-risks.json", "release-blockers.json"],
+    }
+    materials = {key: [m.BASE + name for name in names] for key, names in files.items()}
+    materials["实物与复验脚本"] = [cfg["base"] + p for p in (
+        "source.zip", "artifact.bin", "dependencies.bin", "configuration.bin", "instances.bin",
+        "flags.bin", "run_batch.py")] + [m.SCRIPTS + "run_all.py"]
+    return materials
 
 
 def trace(ctx):
@@ -278,7 +305,10 @@ def markdown(ctx, acceptance, jobs, history):
           for k,v in ctx.release_metrics.items()))
     chapter(37,ctx.release_model["limitations"])
     pairs(dict(exclusions=s["exclusions"], risks=s["risks"], blockers=[]))
-    chapter(38,"已核对本轮演练证据。正式发布就绪仍需独立见证、收件和 G16 交接结论。实际发布须另行授权。")
+    chapter(38,"本次重构以提交上线准备材料为终点。下表路径相对 release-kit.zip 根目录。"
+            "核对候选版本、包摘要及独立收件结果。隔离演练不构成生产授权。")
+    table(lines, ["准备事项", "材料与复验入口"], ((k, "、".join(paths)) for k,paths in preparation(ctx).items()))
+    lines.append("实际上线前仍需由发布方确认生产环境差异、密钥引用、审批与变更窗口、值守人员、告警接收人和回退权限。")
     lines.extend(["", "### 附件", "", *[f"- [{p}]({p})" for p in FILES[1:]], ""])
     return "\n".join(lines)
 
@@ -301,7 +331,7 @@ def outputs(ctx):
     acceptance = {g:{key:dict(criterion=criteria[g][key], steps={k:jobs[k] for k in keys})
                       for key,keys in cfg["groups"][g].items()} for g in criteria}
     history = {k:jobs[job] for k,job in s["defects"].items()}
-    verdict = dict(status="rehearsed", release_authorized=False, receipt=ctx.release_receipt,
+    verdict = dict(status="rehearsed", release_authorized=False, materials=preparation(ctx), receipt=ctx.release_receipt,
                    limitations=ctx.release_model["limitations"], coverage=ctx.release_metrics)
     def events(phase):
         return "".join(encode(dict(x, step=p["id"], run_id=ctx.release_run))+"\n"
@@ -344,9 +374,12 @@ def outputs(ctx):
 
 def readme(ctx):
     base = ctx.release_config["base"]
-    return "\n".join(["# G14 发布终验与回退演练", "", "阅读 G13.md 和上游说明，审核所有输入与适配器。",
+    return "\n".join(["# G14 上线准备包", "", "本包供上线前审查和隔离复验使用，不执行生产发布。",
+        "先读 [上线准备清单与演练报告](evidence/release/release-readiness-report.md) 第 38 章。",
+        "机器可读清单见 [release-readiness.json](evidence/release/release-readiness.json) 的 materials。",
+        "确认报告中的演练范围、实际限制和回退条件，再读 G13.md 及上游说明，审核所有输入与适配器。",
         "仅限已授权的隔离环境，每次使用全新短目录和运行号。", "", "\x60\x60\x60sh",
         f"python -B {base}run_batch.py unpack --project candidate",
         f"python -B {base}run_batch.py build --project candidate --run-id build-1 --output build-1.json",
         "python -B scripts/release/run_all.py --project candidate --authorize-isolated --run-id demo-1 --output demo-1",
-        "\x60\x60\x60", "", "原始记录和清理回执须重新独立复核。任何失败均停止放量，禁止真实上线。", ""])
+        "\x60\x60\x60", "", "复核本轮原始记录和清理回执。失败时保留现场和阻断原因。", ""])

@@ -101,4 +101,4 @@ python -B $gate report $run @options
 | 测试与契约 | test-execution.json、test-coverage.md、contract-verification.json |
 | 追溯与复用 | pilot-trace.json、rollback-report.md、reuse-guide.md、pilot-acceptance.json |
 
-`evidence/pilot-kit.zip` 附 README、启动器、配置、源码包、G06/G07 测试资产、20 份交付和试点复验记录。按 README 在空目录复跑，保留原始归档。仅完成试点时，G16 runnable 的 startup 交付此 ZIP，同时交 documents、source、dependencies。仍需按[交接说明](acceptance.md)对照完整记录目录、独立策略及实物做干净副本验收。受阻时交资料和接续包，禁止把试点通过扩大为全量完成或发布就绪。
+`evidence/pilot-kit.zip` 附 README、启动器、配置、源码包、G06/G07 测试资产、20 份交付和试点复验记录。按 README 在空目录复跑，保留原始归档。仅委托试点时，按[验收规则](acceptance.md)核对该包和独立策略，G08 收件后结束。受阻时交资料和接续包，禁止把试点通过扩大为全量完成或发布就绪。

@@ -39,7 +39,7 @@ python -B $cli preview $run G13 @options
 python -B $cli seal $run G13 collect @options
 ```
 
-9. 终验后渲染，独立审核 quality-plan、load-results、fault-results、resource-series、ledger、retest 和 quality-report。确认原始来源及 accept-G13.json，补齐 collect.json 后收件。检查器对标准文件和交接包重新生成并逐字节比较。未收件时总报告保留 UNKNOWN。技术检查通过不授权上线。仅到此阶段时执行 G16，使用 evidence/quality-kit.zip 在干净副本重新构建、执行并读回。
+9. 终验后渲染，独立审核 quality-plan、load-results、fault-results、resource-series、ledger、retest 和 quality-report。确认原始来源及 accept-G13.json，补齐 collect.json 后收件。检查器对标准文件和交接包重新生成并逐字节比较。未收件时总报告保留 UNKNOWN。技术检查通过不授权上线。仅到此阶段时交付 evidence/quality-kit.zip。复验时在干净副本重新构建、执行并读回。
 
 ## 执行及读回协议
 
