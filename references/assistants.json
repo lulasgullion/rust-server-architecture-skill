@@ -40,6 +40,10 @@
     "task": "核对 HTTP 操作、参数位置、请求模型、响应和错误示例，按操作 ID 与字段清单对照。",
     "files": {
       "SKILL.md": "8071736973f8a99cbe8644e21f638493ac062c77d650d8fabc4a469285485d7e",
+      "references/details.md": "eb1a652632123766d901f1382d8eee3f705935e8417d9ec5ba15747479ba7f0d"
+    },
+    "upstream_files": {
+      "SKILL.md": "8071736973f8a99cbe8644e21f638493ac062c77d650d8fabc4a469285485d7e",
       "references/details.md": "b7c681062118a47126662bc6463b9be9430a45b983ddde71d1bdaf7fd091ad51"
     }
   },

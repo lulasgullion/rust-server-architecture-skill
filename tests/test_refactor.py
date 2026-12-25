@@ -126,6 +126,8 @@ def prepare_plan(root, gate, obj):
         save(root / "evidence/field-examples.json", {})
         doc = "evidence/field-api.md"
         (root / doc).write_text(artifacts(Audit(root), "render")[doc], encoding="utf-8")
+    if gate == "G05":
+        make_contract_scope(root)
     if gate == "G04":
         spec = read(policy / "G04.json")
         graph = dict(components={"core": [], "task": ["core"]}, changed=["core"],
@@ -229,6 +231,18 @@ def approve(root, gate, obj):
         result = design_facts(root)
         for name in ("trace_sha256", "report_sha256"):
             entries[ROLE]["content"][name] = result[name]
+    if gate == "G05":
+        from api_contract import artifacts, facts as api_facts
+        for rel, content in artifacts(Audit(root), "render").items():
+            if type(content) is str:
+                (root / rel).write_bytes(content.encode("utf8"))
+            else:
+                save(root / rel, content)
+        entries["api-contract"]["content"].update(api_facts(root))
+        decisions = read(authority(root) / "contract-scope.json")["approvals"]
+        rows = [dict(id=k, finding=v["reason"], basis=v["approval"]) for k, v in decisions.items()]
+        entries["compatibility-diff"]["content"]["difference"] = rows
+        sources["compatibility-diff"]["observations"]["difference"] = rows
     src = export(root, source, sources)
     for role, item in entries.items():
         approvals[role] = dict(reviewer="second-reader", basis="compared records for " + role,
@@ -410,11 +424,55 @@ def make_design(root):
     save(root / MODEL, model)
 
 
+def make_contract_scope(root):
+    from api_contract import artifacts
+    from contract_model import BEHAVIOR, changes, scenario
+    scope = artifacts(Audit(root), "scope")["contract-scope.template.json"]
+    for op, entry in scope["operations"].items():
+        entry.update(anchor="handler.py#L3", basis="isolated dispatch trace")
+        for side in ("baseline", "target"):
+            t = entry[side]
+            t.update({k: "worker policy for " + k for k in BEHAVIOR.split()})
+            if op == DISABLED:
+                t.update(protocol="worker", entry="former dispatch", summary="former operation",
+                         authentication="scheduler", permissions="local only", idempotency="read only",
+                         effects="no writes", absent={"request": "empty event", "response": "no payload"},
+                         outcomes={"done": "dispatch decision"})
+                if side == "baseline":
+                    t["scenarios"]["success"] = scenario("success", "done")
+            else:
+                t["dependencies"]["store"] = dict(exchange="lookup state", failure="abort dispatch")
+            for key, s in t["scenarios"].items():
+                s.update(outcome="done", condition="worker " + key, code=key, priority="dispatch first",
+                         before="idle", after="idle", rules=["result" if op == OP else "removed"])
+    scope["approvals"] = changes(scope)
+    for approval in scope["approvals"].values():
+        approval.update(task="compute", reason="retire previous dispatch", consumers=["worker"],
+                        approval="review#42", expiry="until next revision")
+    save(authority(root) / "contract-scope.json", scope)
+
+
+def make_contract(root):
+    from api_contract import artifacts, MODEL
+    model = artifacts(Audit(root), "prepare")["contract.template.json"]
+    for topic, note in model["methods"].items():
+        note.update(operation=OP, anchor="handler.py#L3", finding="Verified contract section " + topic)
+    for op, entry in model["operations"].items():
+        for k, example in entry["examples"].items():
+            example.update(anchor="handler.py#L3", task="dispatch" if op == OP else "compute",
+                           evidence="worker captured " + k)
+            if entry["target"]["fields"]:
+                example.update(request={"value": "ok"}, response={"value": k == "success"})
+    save(root / MODEL, model)
+
+
 def fill(root, gate, phase):
     path = root / gate / (phase + ".json")
     obj = read(path)
     if (gate, phase) == ("G04", "final"):
         make_design(root)
+    if (gate, phase) == ("G05", "final"):
+        make_contract(root)
     if phase == "plan":
         prepare_plan(root, gate, obj)
         runtime_fixture.prepare(root, gate, obj)
@@ -606,7 +664,7 @@ class Workflow(unittest.TestCase):
         report = Audit(self.root).run()
         self.assertTrue(report["complete"], report)
         self.assertEqual(len(report["gates"]), 17)
-        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 77)
+        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 78)
         self.assertEqual(report["highest"], "G15")
         self.assertEqual(report["gates"]["G12"]["final"]["passed"], 3)
         self.assertEqual(report["gates"]["G16"]["status"], "PASS")
@@ -620,7 +678,7 @@ class Workflow(unittest.TestCase):
             with self.subTest(gate=gate, phase="collect"):
                 self.mutate(gate, "collect", lambda o: o["deliveries"].popitem(), "fields")
 
-    def test_all_77_deliverables_are_required(self):
+    def test_all_78_deliverables_are_required(self):
         for gate in GATES:
             for role in CARDS[gate]["roles"]:
                 with self.subTest(gate=gate, role=role):
@@ -759,8 +817,8 @@ class ShortRun(unittest.TestCase):
         self.assertEqual(read(authority(full) / "case_oracles.json"), {})
         self.assertEqual(Audit(full).run()["operation_coverage"], {"status": "UNKNOWN"})
         project = read(full / "project.json")
-        self.assertEqual(project["version"], "4")
-        for old in ("1.9.1", "2", "3"):
+        self.assertEqual(project["version"], "5")
+        for old in ("1.9.1", "2", "3", "4"):
             project["version"] = old
             save(full / "project.json", project)
             save(authority(full) / "mandate.json", project)

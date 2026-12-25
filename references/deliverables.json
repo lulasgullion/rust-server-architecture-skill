@@ -246,6 +246,22 @@
       "review": "text"
     }
   },
+  "api-contract": {
+    "fields": "model_sha256 report_sha256 trace_sha256 comparison_sha256 compatibility_sha256 coverage_sha256 coverage_report_sha256 openapi_sha256 yaml_sha256 review",
+    "requirement": "项目 API 接口与行为契约规范、八类图、双格式 HTTP 定义、逐项对照、十项覆盖率、跨阶段追溯与独立审查",
+    "checks": {
+      "model_sha256": "@contract.model_sha256",
+      "report_sha256": "@contract.report_sha256",
+      "trace_sha256": "@contract.trace_sha256",
+      "comparison_sha256": "@contract.comparison_sha256",
+      "compatibility_sha256": "@contract.compatibility_sha256",
+      "coverage_sha256": "@contract.coverage_sha256",
+      "coverage_report_sha256": "@contract.coverage_report_sha256",
+      "openapi_sha256": "@contract.openapi_sha256",
+      "yaml_sha256": "@contract.yaml_sha256",
+      "review": "text"
+    }
+  },
   "contracts": {
     "fields": "operations positive negative outcome compatibility",
     "requirement": "操作 ID、成功及拒绝契约、最终状态、兼容策略",
@@ -272,7 +288,7 @@
     "fields": "difference semantics consumers exception expiry",
     "requirement": "差异 ID、语义变化、适用客户端、例外及失效条件",
     "checks": {
-      "difference": "list",
+      "difference": "#contract_changes",
       "semantics": "text",
       "consumers": "rows",
       "exception": "list",

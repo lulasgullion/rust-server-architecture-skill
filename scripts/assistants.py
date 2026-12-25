@@ -42,7 +42,7 @@ def assistants(gates, http=None, roots=None):
         if not applicable or (http is False and spec["http_only"]):
             continue
         paths = resolve(spec, roots)
-        required = any(g <= "G04" for g in applicable)
+        required = any(g <= "G05" for g in applicable)
         routes.append(dict(id=spec["id"], gates=applicable, task=spec["task"], required=required,
                            http_only=spec["http_only"], references=paths,
                            mode="local-reference" if paths else ("missing" if required else "builtin")))
@@ -77,13 +77,24 @@ DESIGN_TOPICS = {
 }
 
 
-def instructions(gate, roots=None):
+OPENAPI = "openapi-spec-generation"
+CONTRACT_TOPICS = {
+    WRITING: {"summary": "Principles", "docs": "API Documentation",
+              "flows": "Architecture Doc", "recovery": "Runbook"},
+    OPENAPI: {"standard": "1. OpenAPI 3.1 Structure", "approach": "2. Design Approaches",
+              "security": "Don'ts", "examples": "Do's", "template": "Template 1: Complete API Specification"},
+}
+
+
+def instructions(gate, roots=None, http=True):
     """Bind stable, portable method inputs to a seal, never machine-specific paths."""
     import re
-    selected = {s["id"]: s for s in assistants([gate], roots=roots)}
+    selected = {s["id"]: s for s in assistants([gate], roots=roots, http=http)}
     methods = {}
     topics = DESIGN_TOPICS if gate == "G04" else TOPICS
-    for name in ([BLUEPRINT, WRITING] if gate in ("G03", "G04") else [BLUEPRINT]):
+    if gate == "G05":
+        topics = CONTRACT_TOPICS if http else {WRITING: CONTRACT_TOPICS[WRITING]}
+    for name in (topics if gate >= "G03" else [BLUEPRINT]):
         route = selected.get(name)
         require(route and route["mode"] == "local-reference", f"required analysis skill missing or invalid: {name}")
         raw = Path(route["references"][0]).read_bytes().replace(b"\r\n", b"\n")
@@ -92,10 +103,16 @@ def instructions(gate, roots=None):
         sha = hashlib.sha256(raw).hexdigest()
         require(sha == spec["files"]["SKILL.md"], "analysis skill changed during read")
         text = raw.decode("utf8")
+        for rel, path in zip(list(spec["files"])[1:], route["references"][1:]):
+            extra = Path(path).read_bytes().replace(b"\r\n", b"\n")
+            require(hashlib.sha256(extra).hexdigest() == spec["files"][rel], "skill template changed")
+            text += "\n" + extra.decode("utf8")
         sections = {}
         for key, heading in topics[name].items():
             match = re.search(r"^#{2,3} " + re.escape(heading) + r"\n(.*?)(?=^#{2,3} |\Z)", text, re.M | re.S)
             require(match and match[1].strip(), "missing analysis instruction " + key)
             sections[key] = dict(heading=heading, guidance=match[1].strip())
         methods[name] = dict(source=spec["source"], sha256=sha, sections=sections)
+        if gate == "G05":
+            methods[name]["files"] = spec["files"]
     return methods

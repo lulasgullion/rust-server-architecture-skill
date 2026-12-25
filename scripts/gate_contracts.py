@@ -508,9 +508,10 @@ def failed_snapshot(ctx, gate, phase, state, stats):
     from field_rules import INVENTORY, EXAMPLES, DOCUMENT, CONTROLS, trace_name
     from project_analysis import INDEX, MODEL, REPORT
     import design_model as design
+    from api_contract import FILES
     for rel in {"G01": [INDEX], "G03": [INVENTORY, INDEX, MODEL, REPORT],
                 "G04": [design.MODEL, design.TRACE, design.REPORT],
-                "G05": [DOCUMENT, EXAMPLES], "G07": [CONTROLS]}.get(gate, []):
+                "G05": [DOCUMENT, EXAMPLES, *FILES.values()], "G07": [CONTROLS]}.get(gate, []):
         capture(rel)
     if "G08" <= gate <= "G14":
         for stage in ("interim", "final"):
@@ -526,6 +527,11 @@ def failed_snapshot(ctx, gate, phase, state, stats):
                 visit(obj)
             except (OSError, ValueError, RecursionError) as exc:
                 files["policy/" + name + ".json"] = {"missing": type(exc).__name__}
+    if gate == "G05":
+        try:
+            files["policy/contract-scope.json"] = digest(outside(ctx, "contract-scope"))
+        except (OSError, ValueError, RecursionError) as exc:
+            files["policy/contract-scope.json"] = {"missing": type(exc).__name__}
     if gate in ("G03", "G05"):
         if gate == "G03":
             try:
@@ -580,6 +586,7 @@ def trust_templates(project):
             limits={g: {k: dict(op=op or "", unit=UNITS.get(k, ""), target=None)
                         for k, op in limits.items()} for g, limits in LIMITS.items() if g <= through})
     if through >= "G05":
+        spec["contract-scope"] = {}
         spec["oracles"] = {}
         spec["judgments"] = {}
     for g in ("G08", "G09"):
