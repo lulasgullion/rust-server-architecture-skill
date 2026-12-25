@@ -42,7 +42,7 @@ def assistants(gates, http=None, roots=None):
         if not applicable or (http is False and spec["http_only"]):
             continue
         paths = resolve(spec, roots)
-        required = any(g <= "G13" for g in applicable)
+        required = any(g <= "G14" for g in applicable)
         routes.append(dict(id=spec["id"], gates=applicable, task=spec["task"], required=required,
                            http_only=spec["http_only"], references=paths,
                            mode="local-reference" if paths else ("missing" if required else "builtin")))
@@ -90,6 +90,21 @@ TECHNIQUES = "test-design-techniques"
 GENERATOR = "api-to-testcase-generator"
 PROPERTIES = "property-based-testing"
 TEST_TOPICS = {
+    "G14": {
+        "release-engineering": {"manifest": "Bind release inputs", "enabled": "Compare entry sets"},
+        "reproducible-build-verification": {"clean": "Isolate both builds", "reproduce": "Compare binary digests"},
+        "deployment-validation": {"deploy": "Inspect the deployed instance", "health": "Check live endpoints"},
+        "release-readiness-review": {"blockers": "Resolve release blockers", "limits": "Evaluate recovery bounds"},
+        "cutover-rehearsal": {"traffic": "Verify traffic steps", "transfer": "Transfer write ownership"},
+        "rollback-rehearsal": {"rollback": "Execute the recovery plan", "fallback": "Exercise restoration"},
+        "observability-validation": {"signals": "Correlate observable signals", "resources": "Enforce operating budgets"},
+        "inflight-operation-reconciliation": {"ledger": "Reconcile accepted operations", "once": "Check ambiguous acknowledgements"},
+        "fault-injection-testing": {"inject": "Contain injected faults", "recover": "Confirm recovery"},
+        "database-compatibility-testing": {"schema": "Inspect the schema", "transaction": "Exercise transactions"},
+        "data-migration-validation": {"snapshot": "Preserve representative history", "balance": "Reconcile every key"},
+        "property-based-testing": {"property": "Property catalog", "seeds": "Pin the edge cases you already know about"},
+        "regression-impact-analysis": {"impact": "Follow consumers", "history": "Replay accepted history"},
+    },
     "G13": {
         "performance-testing": {"baseline": "Match performance inputs", "latency": "Recompute latency"},
         "load-testing": {"load": "Check load bands", "stress": "Observe peak traffic"},

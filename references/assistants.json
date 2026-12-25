@@ -195,7 +195,8 @@
       "G10",
       "G11",
       "G12",
-      "G13"
+      "G13",
+      "G14"
     ],
     "http_only": false,
     "task": "沿反向依赖计算影响闭包，逐批重跑累计测试与属性反例。 G10 追溯依赖验证和累计回归。 G11 按双端证据复核兼容性。 G12 关联实际调用方、版本与终态观测。",
@@ -221,7 +222,8 @@
     "gates": [
       "G10",
       "G11",
-      "G13"
+      "G13",
+      "G14"
     ],
     "http_only": false,
     "task": "核对表结构、字段、索引、约束、事务与新旧系统读写组合。 G11 按双端证据复核兼容性。",
@@ -260,7 +262,8 @@
       "G10",
       "G11",
       "G12",
-      "G13"
+      "G13",
+      "G14"
     ],
     "http_only": false,
     "task": "验证历史快照、结构变化、逐记录对账及回退。 G11 按双端证据复核兼容性。 G12 关联实际调用方、版本与终态观测。",
@@ -275,7 +278,8 @@
       "G10",
       "G11",
       "G12",
-      "G13"
+      "G13",
+      "G14"
     ],
     "http_only": false,
     "task": "在独立授权的隔离环境验证故障、重试及恢复。 G11 按双端证据复核兼容性。 G12 关联实际调用方、版本与终态观测。",
@@ -463,6 +467,102 @@
     "task": "分析受控采样的处理器、内存、连接、队列及资源泄漏。",
     "files": {
       "SKILL.md": "8361ae0cab13e85820c80c6ddec7bd0a1cf9c6dcf7a89d7f971b9b9d42778474"
+    }
+  },
+  {
+    "id": "release-engineering",
+    "source": "references/skills/release-engineering/SKILL.md",
+    "gates": [
+      "G14"
+    ],
+    "http_only": false,
+    "task": "从冻结版本组合核对发布候选清单和启用集合。",
+    "files": {
+      "SKILL.md": "80f748ab11c6501e891ada148a005410266301c50246f5d400422a1279fc7be9"
+    }
+  },
+  {
+    "id": "reproducible-build-verification",
+    "source": "references/skills/reproducible-build-verification/SKILL.md",
+    "gates": [
+      "G14"
+    ],
+    "http_only": false,
+    "task": "在两个独立干净目录中复建同一候选并比较字节。",
+    "files": {
+      "SKILL.md": "dce4396e2ba7b92d7169f5c82162a3e52cf3df27e516ee1f002f23817549b07f"
+    }
+  },
+  {
+    "id": "deployment-validation",
+    "source": "references/skills/deployment-validation/SKILL.md",
+    "gates": [
+      "G14"
+    ],
+    "http_only": false,
+    "task": "在隔离环境逐实例核对部署、依赖、配置与服务探活。",
+    "files": {
+      "SKILL.md": "8687d1fde53112760033df86bdb9e3885b80724d7780fac386e4023f70c707f1"
+    }
+  },
+  {
+    "id": "release-readiness-review",
+    "source": "references/skills/release-readiness-review/SKILL.md",
+    "gates": [
+      "G14"
+    ],
+    "http_only": false,
+    "task": "独立审查发布阻断、风险、回归和准入条件。",
+    "files": {
+      "SKILL.md": "e9d5baa859684b9c083f5d81c611fad5dcd7252a4c462ac677a2c89502ee7cc4"
+    }
+  },
+  {
+    "id": "cutover-rehearsal",
+    "source": "references/skills/cutover-rehearsal/SKILL.md",
+    "gates": [
+      "G14"
+    ],
+    "http_only": false,
+    "task": "按流量档位演练并验证新旧版本共存、写入接管和游标。",
+    "files": {
+      "SKILL.md": "dd7d6cb039b9d9672e436e1406fded1eed645356c91260752334730d164f8e54"
+    }
+  },
+  {
+    "id": "rollback-rehearsal",
+    "source": "references/skills/rollback-rehearsal/SKILL.md",
+    "gates": [
+      "G14"
+    ],
+    "http_only": false,
+    "task": "按触发条件实测停止、恢复、回切及替代恢复路径。",
+    "files": {
+      "SKILL.md": "abc7050bd0d3152104db1ed0b8e53e3b8b49d610c8a36a3be0d2605abf3cc2ee"
+    }
+  },
+  {
+    "id": "observability-validation",
+    "source": "references/skills/observability-validation/SKILL.md",
+    "gates": [
+      "G14"
+    ],
+    "http_only": false,
+    "task": "检验服务日志、度量、告警和资源预算。",
+    "files": {
+      "SKILL.md": "3ed38848942079bd0ae022b0724b8ede7ab63ccb30371393c68ce4cc1ed25f08"
+    }
+  },
+  {
+    "id": "inflight-operation-reconciliation",
+    "source": "references/skills/inflight-operation-reconciliation/SKILL.md",
+    "gates": [
+      "G14"
+    ],
+    "http_only": false,
+    "task": "将每个已受理操作对到账本、终态和副作用。",
+    "files": {
+      "SKILL.md": "48c16d95244fc6e9dd426e7a92f21b02db584db146bbe6c7f22a67c644395eb7"
     }
   }
 ]

@@ -2,6 +2,8 @@
 
 G13 在 [G12 实际调用方验收](consumer.md)收件后，复用 G09 候选、G10 实例和快照，按 G11 同一输入做双端负载对照。仅到本阶段使用 quality 任务，完整流程保持 full。遵循[运行证据](runtime-evidence.md)、[独立收件](acceptance.md)和[操作手册](refactor-cli.md)。执行器会运行真实代码，限于获得授权、可停止和恢复的隔离环境。先核实脱敏、预算、停止权限和外发隔离，禁止对生产流量做实验。缺少授权旧制品、实际调用程序或必要数据时记录缺口，保留阻断。
 
+完整重构须继续[第十一阶段终验与演练](release.md)，两轮重新采集本阶段和上游原始证据。
+
 ## 运行次序
 
 示例为 PowerShell。$cli 指向 scripts/refactor.py，$run 是记录根目录，$policy 是由独立复核方管理的目录。检查器离线核实内容，运行工具由项目方实际执行。每个阶段须按原任务参数操作。
@@ -37,7 +39,7 @@ python -B $cli preview $run G13 @options
 python -B $cli seal $run G13 collect @options
 ```
 
-9. 终验后渲染，独立审核 quality-plan、load-results、fault-results、resource-series、ledger、retest 和 quality-report。确认原始来源及 accept-G13.json，补齐 collect.json 后收件。检查器对标准文件和交接包重新生成并逐字节比较。未收件时总报告保留 UNKNOWN。技术检查通过不授权上线。任何停止点都执行 G16，使用 evidence/quality-kit.zip 在干净副本重新构建、执行并读回。
+9. 终验后渲染，独立审核 quality-plan、load-results、fault-results、resource-series、ledger、retest 和 quality-report。确认原始来源及 accept-G13.json，补齐 collect.json 后收件。检查器对标准文件和交接包重新生成并逐字节比较。未收件时总报告保留 UNKNOWN。技术检查通过不授权上线。仅到此阶段时执行 G16，使用 evidence/quality-kit.zip 在干净副本重新构建、执行并读回。
 
 ## 执行及读回协议
 

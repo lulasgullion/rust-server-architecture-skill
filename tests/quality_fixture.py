@@ -48,26 +48,28 @@ def load(cfg, run, start, side):
                 version=cfg["versions"][side], snapshot=digest(cfg["snapshot"]), environment=cfg["environment"])
 
 
-def capture(root, record):
+def capture(root, record, nested=None, start_time=1306):
     from test_refactor import Audit, authority, save, iso
-    ctx = Audit(root)
-    ctx.run()
+    ctx = nested or Audit(root)
+    if not nested:
+        ctx.run()
     cfg = ctx.quality_config
     run = record["run_id"]
-    logs = consumer_fixture.capture(root, record, nested=ctx)
+    logs = consumer_fixture.capture(root, record, nested=ctx, when=start_time+24)
     folder = root/m.RUNS
-    for name, obj in logs.items():
+    collected = {"regression/"+k: v for k,v in logs.items()}
+    for name, obj in (() if nested else logs.items()):
         p = folder/"regression"/name
         p.parent.mkdir(exist_ok=True, parents=True)
         save(p, obj)
-    for name, data in quality.scripts(ctx).items():
+    for name, data in (() if nested else quality.scripts(ctx).items()):
         (root/name).write_bytes(data)
     plan = e.sha((root/e.CONFIG).read_bytes())
     jobs = cfg["scope"]["scenarios"]
     snapshot = cfg["snapshot"]
     observed = dict(prepare_environment=dict(ready=True, isolated=True, version=cfg["version"]),
                     verify_environment=cfg["environment"], prepare_snapshot=snapshot,
-                    run_baseline=load(cfg, run, 1306, "legacy"), run_load_test=load(cfg, run, 1316, "candidate"),
+                    run_baseline=load(cfg, run, start_time, "legacy"), run_load_test=load(cfg, run, start_time+10, "candidate"),
                     cleanup=dict(remaining=[], writes=[], outbound=[], restored=snapshot))
     for name, kind in e.SCENARIOS.items():
         observed[name] = {k: dict(id=digest([run, k]), input_sha256=digest(j["input"]), results=j["results"],
@@ -83,7 +85,7 @@ def capture(root, record):
                     for k in e.experiments(cfg, "fault")}
         observed[name] = dict(reader="audit readback", run_id=run, rows=rows)
     prior = {}
-    t = 1306
+    t = start_time
     for name in e.ACTIONS:
         val = observed[name] if name in observed else e.derive(cfg, run, name, prior, logs)
         prior[name] = val
@@ -91,11 +93,17 @@ def capture(root, record):
         if name in ("run_load_test", "run_baseline"):
             t += 10
         if name == "run_regression":
-            t = 1331
+            t = start_time+25
         if name in e.SCENARIOS:
             t += 0.01
-        save(folder/(name+".json"), dict(action=name, run_id=run, plan=plan, version=cfg["version"],
-             started=iso(start), ended=iso(t), results=val))
+        value = dict(action=name, run_id=run, plan=plan, version=cfg["version"],
+             started=iso(start), ended=iso(t), results=val)
+        if nested:
+            collected[name+".json"] = value
+        else:
+            save(folder/(name+".json"), value)
+    if nested:
+        return collected
     save(root/record["detail"], prior["recalculate_metrics"]["detail"])
     model = m.model_template(ctx)
     model["limitations"] = "synthetic worker"

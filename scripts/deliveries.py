@@ -122,6 +122,8 @@ def facts(root, gate, receipt, project, plans, policy):
                       samples=final["measurements"]["samples"],
                       duration=final["measurements"]["duration_seconds"])
     if gate == "G14":
+        import release
+        result["release"] = release.facts(root)
         result.update(candidate=plans["G09"]["composition"],
                       previous={g: digest(at(g + "/collect.lock.json")) for g in plans if g < gate})
     if gate == "G16":
@@ -201,6 +203,9 @@ def verify(gate, receipt, records, proof, ctx):
     if gate == "G13":
         from quality import verify as verify_quality
         verify_quality(ctx, proof)
+    if gate == "G14":
+        from release import verify as verify_release
+        verify_release(ctx, proof)
     ctx.delivered[gate] = records
     return policy
 
@@ -233,6 +238,8 @@ def bundle(ctx):
         api = safe_path(ctx.root, "evidence/field-api.md").read_text(encoding="utf8")
     return dict(project=ctx.project, gates=ctx.index(), deliveries={g: d for g, d in ctx.delivered.items() if g != "G16"},
                 history=ctx.history, operation_coverage=coverage(ctx), api=api,
+                release_report=ctx.release_report if "G14" in ctx.delivered else None,
+                release_acceptance=ctx.release_acceptance if "G14" in ctx.delivered else None,
                 quality_report=ctx.quality_report if "G13" in ctx.delivered else None,
                 quality_acceptance=ctx.quality_acceptance if "G13" in ctx.delivered else None,
                 consumer_report=ctx.consumer_report if "G12" in ctx.delivered else None,

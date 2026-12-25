@@ -44,7 +44,9 @@ OpenAPI 3.0/3.1 支持本地引用、无冲突 allOf、仅含互斥简单类型�
 - G08–G14 每条原始记录带 `binding = digest([revision, version, run_id, id, input, environment, variant])`。前者为项目修订，version 和 run_id 取当前观测，其余取计划行。各次调用导出独立日志，原始键集与本文件负责的用例集合一致。多余尝试先定位、保留、归类后在新修订重跑，不准删除失败记录换取通过。
 - 普通契约用例记录 outcome 和 emission。字段用例记录 emission、control、trace_id、chain_sha256，响应探针额外记录 output。original、变异、实际返回和独立读回分开保留。只有符合冻结义务并独立复验的执行才能计入通过。
 
-## 各门的 86 项交付验收
+## 各门的 87 项交付验收
+
+G14 的[发布终验与演练报告](release.md)按两轮原始证据、独立账本、恢复指标和 45 项检查强制验收。收件复建全部 55 份文件与交接包。
 
 G13 的 [专项质量报告](quality.md)将冻结计划与实测原件关联，逐步复算全部统计和窗口。收件时逐字节核验 50 份材料及独立交接包。
 

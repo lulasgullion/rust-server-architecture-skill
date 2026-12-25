@@ -40,7 +40,7 @@ def scripts(ctx):
     return files
 
 
-def evidence(ctx, proof, record, observer):
+def evidence(ctx, proof, record, observer, *, nested=None):
     pins = {}
     def capture(rel):
         if rel.startswith("scripts/"):
@@ -60,11 +60,12 @@ def evidence(ctx, proof, record, observer):
     run = ctx.quality_run = string(record["run_id"])
     require(run not in (ctx.integration_receipt["run_id"], ctx.comparison_run, ctx.consumer_run)
             and run not in ctx.batch_runs, "reused quality run")
-    cursor = timestamp(read(safe_path(ctx.root, "G13/interim.json"))["at"])
+    base = nested["folder"] if nested else m.RUNS
+    cursor = timestamp(nested["started"] if nested else read(safe_path(ctx.root, "G13/interim.json"))["at"])
     results, logs = {}, {}
-    folder = m.RUNS + "regression/"
+    folder = base + "regression/"
     for name in engine.ACTIONS:
-        log = read(capture(m.RUNS + name + ".json"))
+        log = read(capture(base + name + ".json"))
         cursor = comparison.chronology(log, name, record, pins[engine.CONFIG], cursor, timestamp(record["at"]))
         val = log["results"]
         if name in engine.LIVE:
@@ -84,13 +85,16 @@ def evidence(ctx, proof, record, observer):
         else:
             if name == "run_regression":
                 logs = {p: read(capture(folder + p)) for p in m.REGRESSION}
-                nested = copy(ctx)
-                consumer.evidence(nested, proof, dict(record, runs=[], reachable=sorted(ctx.enabled), at=log["ended"]),
+                replay = copy(ctx)
+                consumer.evidence(replay, proof, dict(record, runs=[], reachable=sorted(ctx.enabled), at=log["ended"]),
                                   observer, nested=dict(folder=folder, started=log["started"]))
-                ctx.quality_regression = nested
+                ctx.quality_regression = replay
             same(val, engine.derive(cfg, run, name, results, logs), "quality replay " + name)
         results[name] = val
     measured = results["recalculate_metrics"]
+    if nested:
+        ctx.quality_results = results
+        return measured
     same(measured["measurements"], record["measurements"], "quality measurements")
     same(measured["detail"], read(capture(record["detail"])), "quality window evidence")
     ctx.quality_results = results

@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-RECORD_VERSION = "12"
+RECORD_VERSION = "13"
 GATES = tuple(f"G{i:02}" for i in range(17))
 PHASES = ("plan", "interim", "final", "collect")
 STATES = ("FAIL", "BLOCKED", "PARTIAL", "STALE", "SKIPPED", "NOT_RUN", "PASS")
@@ -22,7 +22,7 @@ def catalog():
             "roles": rows["必须回收"].split("。")[0].split("、"),
         }
     roles = [r for card in cards.values() for r in card["roles"]]
-    if tuple(cards) != GATES or len(set(roles)) != len(roles) or len(roles) != 86:
+    if tuple(cards) != GATES or len(set(roles)) != len(roles) or len(roles) != 87:
         raise ValueError("invalid bundled gate catalog")
     return cards
 
@@ -64,7 +64,7 @@ ZERO = {
 # Required measured bounds. Projects set their own targets before collecting observations.
 LIMITS = {
     "G13": {"duration_seconds": ">=", "samples": ">=", "quality_metric": None},
-    "G14": {"recovery_seconds": "<=", "lost_units": "<="},
+    "G14": {"recovery_seconds": "<=", "rpo_seconds": "<=", "lost_units": "<="},
     "G15": {"duration_seconds": ">=", "samples": ">=", "traffic_percent": ">="},
 }
 ENGINEERING = ("G08", "G09", "G14")

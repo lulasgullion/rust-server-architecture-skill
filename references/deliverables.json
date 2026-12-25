@@ -784,6 +784,15 @@
       "unknown": "zero"
     }
   },
+  "release-report": {
+    "fields": "files fingerprint review",
+    "requirement": "候选终验、切换与回退报告、八图、四十五维度、恢复复算、追溯与交接包",
+    "checks": {
+      "files": "@release.files",
+      "fingerprint": "@release.fingerprint",
+      "review": "text"
+    }
+  },
   "release-manifest": {
     "fields": "artifact config dependencies migrations flags suite",
     "requirement": "制品、配置、依赖、迁移版本、开关、回归清单摘要",

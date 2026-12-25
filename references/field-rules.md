@@ -114,7 +114,7 @@ G08 试点有字段时至少带一个冻结字段用例。G09、G10、G11、G12�
 | G03–G05 必需，G16 可选 | [documentation](https://github.com/anthropics/knowledge-work-plugins/tree/cda82fc853026cda5cfac488ea6d931cf5c89859/engineering/skills/documentation) | G03 组织读者摘要、设计取舍、图与证据索引。G04 编写目标设计与执行、回退步骤。后续从冻结规则生成契约、示例与错误表，核对恢复步骤和读者可复现性。 |
 | G05 HTTP 必需 | [openapi-spec-generation](https://github.com/wshobson/agents/tree/dcc9d9131f7005a1b21e215919c591c916f7900f/plugins/documentation-generation/skills/openapi-spec-generation)，仅 HTTP | 核对 HTTP 操作、参数位置、请求模型、响应和错误示例，按操作 ID 与字段清单对照。 |
 | G06 必需 | [test-design-techniques](https://github.com/aks-builds/quality-skills/tree/dbe5dcc80cf4c457152379b38038e26ab992737f/skills/test-design-techniques) | 由每条约束生成等价类、上下界、决策表与状态迁移，保留单条变体。 |
-| G07–G13 必需，G14 可选 | [property-based-testing](https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/property-based-testing/skills/property-based-testing) | 用项目测试框架验证归一化幂等和往返性质，缩减反例，固定种子并加入回归。 |
+| G07–G14 必需 | [property-based-testing](https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/property-based-testing/skills/property-based-testing) | 用项目测试框架验证归一化幂等和往返性质，缩减反例，固定种子并加入回归。 |
 | G06–G12 必需 | [api-to-testcase-generator](https://github.com/lambdatest/agent-skills/tree/9ff5c6afb1a9b996139f691ec34911eda62af2b3/api-skill/api-to-testcase-generator) | 从脱敏契约提取正反请求，HTTP 核对 OpenAPI，原生协议核对对应终态，逐条核对应用码、错误字段、读回与禁止副作用。 |
 | G08 必需 | [pilot-project-engineering](skills/pilot-project-engineering/SKILL.md) | 选择代表操作、隔离构建和复核恢复。 |
 | G08–G09 必需 | [pilot-test-driven-development](skills/pilot-test-driven-development/SKILL.md) | 按任务验证失败、通过、重构过程。 |

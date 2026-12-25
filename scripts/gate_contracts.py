@@ -12,7 +12,7 @@ from gate_checks import (
 from gate_policy import CONTROLS, ENGINEERING, LIMITS, case_template
 
 LEVELS = ("static", "replay", "paired")
-UNITS = {"duration_seconds": "s", "recovery_seconds": "s", "samples": "count",
+UNITS = {"duration_seconds": "s", "recovery_seconds": "s", "rpo_seconds": "s", "samples": "count",
          "lost_units": "count", "traffic_percent": "%"}
 PACKAGES = {"documents": {"documents"},
             "runnable": {"documents", "source", "dependencies", "startup"},
@@ -442,7 +442,9 @@ def handoff(ctx, detail, proof):
         proof.add(KIT)
         same(hashes["startup"], proof.files[KIT], "pilot startup")
     if kind != "documents" and "G09" in ctx.plans:
-        if "G13" in ctx.plans:
+        if "G14" in ctx.plans:
+            from release import KIT
+        elif "G13" in ctx.plans:
             from quality import KIT
         elif "G12" in ctx.plans:
             from consumer import KIT
@@ -455,6 +457,10 @@ def handoff(ctx, detail, proof):
         proof.add(KIT)
         same(hashes["startup"], proof.files[KIT], "implementation startup")
     if kind == "release":
+        from release_model import BASE
+        runbook = BASE + "rollback-runbook.md"
+        proof.add(runbook)
+        same(hashes["restore"], proof.files[runbook], "G14 rollback runbook")
         same(hashes["artifact"], ctx.plans["G09"]["composition"]["artifact"], "release artifact")
     check = read(proof.add(detail["verification"]))
     fields(check, "hashes revision clean_copy checks".split())
@@ -535,12 +541,13 @@ def failed_snapshot(ctx, gate, phase, state, stats):
     import testing
     import pilot
     import implementation
-    if gate in ("G10", "G11", "G12", "G13"):
+    if gate in ("G10", "G11", "G12", "G13", "G14"):
         import integration
         import comparison
         import consumer
         import quality
-        stage = {"G10": integration, "G11": comparison, "G12": consumer, "G13": quality}[gate]
+        import release
+        stage = {"G10": integration, "G11": comparison, "G12": consumer, "G13": quality, "G14": release}[gate]
         for name in stage.POLICIES:
             try:
                 files["policy/" + name + ".json"] = digest(outside(ctx, name))
@@ -668,6 +675,9 @@ def trust_templates(project):
     if through >= "G13":
         import quality
         spec.update({k: {} for k in quality.POLICIES})
+    if through >= "G14":
+        import release
+        spec.update({k: {} for k in release.POLICIES})
     for g in ("G08", "G09"):
         if g <= through:
             spec[g] = dict.fromkeys(("source", "artifact", "configuration",

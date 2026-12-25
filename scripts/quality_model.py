@@ -189,24 +189,7 @@ def review(ctx, model, capture):
     same(model["inputs"], ref["inputs"], "quality inputs")
     fields(model["methods"], ACTIONS)
     meaningful(model["limitations"])
-    seen = set()
-    for name, base in ref["methods"].items():
-        row = model["methods"][name]
-        fields(row, base)
-        for key in ("skill", "heading", "method_sha256", "action"):
-            same(row[key], base[key], "quality skill " + name)
-        job = ctx.consumer_jobs[row["job"]]
-        require(job["operation"] in ctx.enabled, "inactive quality method")
-        same(row["observation"], digest(ctx.quality_results[row["action"]]), "unbound quality method")
-        path, _, line = string(row["anchor"]).rpartition("#L")
-        last = ctx.batches[-1]
-        require(path in last.archive and set(last.scope["files"][path]).intersection(job["input"]["binding"]["tasks"])
-                and re.fullmatch("[1-9][0-9]*", line), "quality source anchor")
-        lines = last.archive[path].decode("utf-8-sig").splitlines()
-        require(int(line) <= len(lines) and lines[int(line)-1].strip(), "quality source line")
-        meaningful(row["finding"])
-        require(row["finding"].strip() not in seen, "duplicate quality finding")
-        seen.add(row["finding"].strip())
+    verify_methods(ctx, model, ref, ctx.quality_results)
     require(type(model["defects"]) is dict, "defect history")
     for key, row in model["defects"].items():
         string(key)
@@ -225,3 +208,25 @@ def review(ctx, model, capture):
         require(string(prior["run_id"]) != ctx.quality_run and digest(prior["response"]) != row["retest"]["response"],
                 "no prior failure")
     return model
+
+
+def verify_methods(ctx, model, ref, results):
+    fields(model["methods"], ref["methods"])
+    seen = set()
+    for name, base in ref["methods"].items():
+        row = model["methods"][name]
+        fields(row, base)
+        for key in ("skill", "heading", "method_sha256", "action"):
+            same(row[key], base[key], "applied skill " + name)
+        job = ctx.consumer_jobs[row["job"]]
+        require(job["operation"] in ctx.enabled, "inactive applied method")
+        same(row["observation"], digest(results[row["action"]]), "unbound applied method")
+        path, _, line = string(row["anchor"]).rpartition("#L")
+        last = ctx.batches[-1]
+        require(path in last.archive and set(last.scope["files"][path]).intersection(job["input"]["binding"]["tasks"])
+                and re.fullmatch("[1-9][0-9]*", line), "applied source anchor")
+        lines = last.archive[path].decode("utf-8-sig").splitlines()
+        require(int(line) <= len(lines) and lines[int(line)-1].strip(), "applied source line")
+        meaningful(row["finding"])
+        require(row["finding"].strip() not in seen, "duplicate applied finding")
+        seen.add(row["finding"].strip())

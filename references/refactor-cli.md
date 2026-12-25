@@ -4,9 +4,9 @@
 
 必须同时执行[内容验收与执行对账](acceptance.md)和[独立证据与发布资格](assurance.md)，按该页补全来源复核、独立判定、实测事件与回收字段。
 
-## 记录格式 12
+## 记录格式 13
 
-新建记录在 `project.json` 和独立的 `mandate.json` 中写入 `"version": "12"`。这个值标识记录格式。Skill 版本、辅助资料目录和各阶段实测的程序版本各自独立。
+新建记录在 `project.json` 和独立的 `mandate.json` 中写入 `"version": "13"`。这个值标识记录格式。Skill 版本、辅助资料目录和各阶段实测的程序版本各自独立。
 
 | 位置 | 当前格式 |
 |---|---|
@@ -20,6 +20,7 @@
 | G11 差分兼容 | 十个辅助 Skill、旧端制品或归档、双端上下文和累计回归共同参与封存。三十项检查全部通过方可收件。 |
 | G12 调用方联调 | 十一个辅助 Skill、调用方资产、独立读回和嵌套累计回归参加封存。三十五项检查全部满足方可收件。 |
 | G13 专项质量 | 十二个辅助 Skill、双端负载、独立读回、逐窗复算与前九阶段累计回归。四十项检查和七个交付角色共同验收。 |
+| G14 发布终验 | 十三个辅助 Skill、复建、隔离切换、回退与恢复点复算。四十五项检查和六个交付角色共同验收。 |
 | G16 回收 | 交接包 analysis_report、refactoring_plan、api_contract、test_design、pilot_report、implementation_report、integration_report、comparison_report、consumer_report、quality_report 分别保存已验收的分析、方案、接口、测试规范、试点、分批实施、集成、差分、联调及专项质量报告全文，未通过或不在范围时为 null。 |
 | G03 字段契约 | `preconditions` 记录操作前置条件。按类型、枚举及明确声明的格式提取场景，额外类别由受控契约的 `profiles` 指定。 |
 | G05 拒绝用例 | 成功码下的应用拒绝须有 `state.application_error=true` 和实际读回。 |
@@ -64,6 +65,8 @@ python -B $gate report $run
 **G11 按[新旧系统差分测试与兼容性验证](comparison.md)执行。** 依次执行 `comparison $run scope|prepare|check|render`。仅到 G11 选择 compare，完成后执行 G16。
 
 **G12 按[真实调用方联调与端到端操作验收](consumer.md)执行。** 依次执行 `consumer $run scope|cases|prepare|check|render`。仅到 G12 选择 integration，完成后执行 G16。
+
+**G14 按[发布终验与回退演练](release.md)执行。** 使用 full，依次执行 `release $run scope|prepare|check|render`。切换前与回退后分别复跑 G13 全套资产。
 
 **G13 按[专项质量验收](quality.md)执行。** 依次执行 `quality $run scope|prepare|check|render`。仅到 G13 选择 quality，完成后执行 G16。
 
@@ -176,12 +179,12 @@ python -c "import hashlib,json,sys; d=json.load(open(sys.argv[1],encoding='utf-8
 G04 的 limits 为每个适用门保存指标名到 op、unit、target 的映射，各门计划原样引用，终验 measurements 填同名实测值。时长单位 s，样本与损失单位 count，流量单位 %。其余指标由项目定义，阈值来自服务等级约定、运行基线或批准的质量目标。不得为缩短运行而修改原计划。
 
 1. G13 采用 runtime。必须包含 duration_seconds、samples 下限及 quality_metric 上限或下限。detail 包含 complete 布尔真、stop 为 completed、target_source、units 和 windows。每个窗口有 start、end、samples、metrics，时段连续，样本正整数。metrics 覆盖除时长和样本外全部硬指标，每窗单验，汇总填各指标最差窗口值。全局分位数按原始样本另算。提前终止保持 PARTIAL，保留失败和未执行尾项。
-2. G14 采用 rehearsal。必须有 recovery_seconds 和 lost_units 上限及实测。核对同一组合上的全部必测键、原生命令、启用清单、依赖实证和回退结果。就绪通过不构成发布授权。
+2. G14 采用 rehearsal。必须有 recovery_seconds、rpo_seconds 和 lost_units 上限及实测。核对同一组合上的全部必测键、原生命令、启用清单、依赖实证和回退结果。就绪通过不构成发布授权。
 3. G15 采用 live。外部 G15.json 包含 approval、starts、expires、bands。approval 与计划 authorization 文件完全一致，字段为 approved 布尔真、authority、reference、scope、version、environment、traffic_percent。先核对真实授权、有效期和动作边界。bands 至少包括中验与终档，按样本 samples、时长 duration_seconds、流量百分比 traffic_percent 逐档定标。首档等于 checkpoint，末档等于三个登记目标，流量递增。中验和终验 detail 文件均含 bands，前者只记首档，后者保留原首档并完整列出所有档位。实测行含 start、end、eligible、served、version、decision、breaches。按 served / eligible 重算百分比，核对样本、时长、授权时间与候选。通过要求 decision 为 continue 且 breaches 为空。越线时按预案停止并保留事实，禁止将演练写成真实运行。
 
 ### 收件与 G16
 
-每门按 [86 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。运行 `python -B $gate preview $run G00`，按该门角色的 checks 填 content。@ 项逐值复算，# 项逐 ID 覆盖，其余按类型查验。每个角色同时核对独立 source 记录和外部 accept-Gxx.json。不适用的项目事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，原始操作语义需人工或项目原生工具核验。
+每门按 [87 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。运行 `python -B $gate preview $run G00`，按该门角色的 checks 填 content。@ 项逐值复算，# 项逐 ID 覆盖，其余按类型查验。每个角色同时核对独立 source 记录和外部 accept-Gxx.json。不适用的项目事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，原始操作语义需人工或项目原生工具核验。
 
 collect.json 填 receiver、reproduce、next_action。blockers 必须与 open_items 的阻断集合精确一致，G16 可带阻断交接，但不授予就绪。open_items 每项含 id、owner、impact、resume、gate、obligations、due、blocking。提前停止时 G16 按原目标保留所有未通过门，每门用门号作为未完成事项 ID，给出恢复步骤。G16 自身收件完成不会让原任务变成成功。recovered 索引由工具生成，失败草稿、引用文件、缺件及未执行项也纳入摘要。禁止覆盖旧记录，重新验证请另建版本。
 
@@ -200,4 +203,4 @@ python -B $gate report ./clean-copy --task full --policy $trustedPolicy --pin $t
 if ($LASTEXITCODE -ne 0) { throw '任务未达标或归档失效' }
 ```
 
-0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。旧记录按[版本说明](#记录格式-12)处理。
+0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。旧记录按[版本说明](#记录格式-13)处理。

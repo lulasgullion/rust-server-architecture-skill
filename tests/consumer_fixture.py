@@ -81,7 +81,7 @@ def regression(ctx, run, when=1232):
     return logs
 
 
-def capture(root, record, nested=None):
+def capture(root, record, nested=None, when=1330):
     from test_refactor import Audit, authority, iso, save
     ctx = nested or Audit(root)
     if not nested:
@@ -101,12 +101,12 @@ def capture(root, record, nested=None):
     if not nested:
         write(m.MODEL, model(ctx))
     output = {}
-    logs = regression(ctx, run, 1330 if nested else 1232)
+    logs = regression(ctx, run, when if nested else 1232)
     for name, data in logs.items():
         if not nested:
             write(m.RUNS + "regression/" + name, data)
         else:
-            data.update(started=iso(1330), ended=iso(1330))
+            data.update(started=iso(when), ended=iso(when))
             output["regression/" + name] = data
     rows, reads = {}, {}
     order = [(chain, keys, i, key) for chain, keys in cfg["flows"].items() for i, key in enumerate(keys)]
@@ -134,7 +134,7 @@ def capture(root, record, nested=None):
         entry = dict(action=name, run_id=run, version=cfg["version"], plan=pins[engine.CONFIG],
                      started=iso(1210+i), ended=iso(1211+i), results=value)
         if nested:
-            entry.update(started=iso(1330), ended=iso(1330))
+            entry.update(started=iso(when), ended=iso(when))
             output[name+".json"] = entry
         else:
             write(m.RUNS + name+".json", entry)
