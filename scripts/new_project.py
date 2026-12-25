@@ -8,28 +8,53 @@ import subprocess
 import tempfile
 
 
+TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "workspace"
+
+
+def stage_template(staged: Path) -> list[Path]:
+    """Copy only bundled sources, even when the template is a local working tree."""
+    manifest = TEMPLATE.with_name("workspace-files.txt")
+    files = []
+    for entry in manifest.read_text(encoding="utf-8").splitlines():
+        rel = Path(entry)
+        if not rel.parts or rel.anchor or ".." in rel.parts or rel in files:
+            raise ValueError(f"Invalid template entry: {entry!r}")
+        src = TEMPLATE / rel
+        if src.resolve(strict=True) != src or not src.is_file():
+            raise ValueError(f"Expected a regular template file: {entry}")
+        dst = staged / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        files.append(rel)
+    return files
+
+
 def generate(destination: Path, name: str) -> None:
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name):
         raise ValueError("Use a lowercase Cargo package name such as example-api.")
-    template = Path(__file__).resolve().parents[1] / "assets" / "workspace"
     destination = destination.resolve()
-    if destination == template or template in destination.parents:
+    if destination == TEMPLATE or TEMPLATE in destination.parents:
         raise ValueError("Choose a project directory outside the skill template.")
     if destination.exists() and (
         not destination.is_dir() or any(entry.name != ".git" for entry in destination.iterdir())
     ):
         raise ValueError(f"Project directory already contains files: {destination}")
-    packages = set(re.findall(r'^name = "([^"]+)"$', (template / "Cargo.lock").read_text(encoding="utf-8"), re.M))
-    if name in packages - {"demo-server"} or PureWindowsPath(name).is_reserved() or name in {"build", "deps", "test", "examples", "incremental"}:
-        raise ValueError(f"Choose a distinct Cargo application name: {name}")
 
     # Format and validate the named workspace before publishing any project file.
     with tempfile.TemporaryDirectory(prefix="new-rust-service-") as scratch:
         staged = Path(scratch) / "workspace"
-        shutil.copytree(template, staged, ignore=shutil.ignore_patterns("target", ".git"))
-        app = staged / "apps" / "demo-server"
+        files = stage_template(staged)
+        lock = (staged / "Cargo.lock").read_text(encoding="utf-8")
+        packages = set(re.findall(r'^name = "([^"]+)"$', lock, re.M))
+        reserved = {"build", "deps", "test", "examples", "incremental"}
+        if name in packages - {"demo-server"} or PureWindowsPath(name).is_reserved() or name in reserved:
+            raise ValueError(f"Choose a distinct Cargo application name: {name}")
+
+        app = Path("apps/demo-server")
         if name != app.name:
-            app.rename(app.with_name(name))
+            renamed = app.with_name(name)
+            (staged / app).rename(staged / renamed)
+            files = [renamed / p.relative_to(app) if p.is_relative_to(app) else p for p in files]
             for rel in (
                 "Cargo.lock", "architecture.toml", f"apps/{name}/Cargo.toml",
                 "docs/architecture.md", "xtask/tests/architecture.rs",
@@ -47,15 +72,16 @@ def generate(destination: Path, name: str) -> None:
         destination.mkdir(parents=True, exist_ok=True)
         created_files, created_dirs = [], []
         try:
-            for src in sorted(staged.rglob("*")):
-                dst = destination / src.relative_to(staged)
-                if src.is_dir():
-                    dst.mkdir()
-                    created_dirs.append(dst)
-                else:
-                    with src.open("rb") as input_file, dst.open("xb") as output_file:
-                        created_files.append(dst)
-                        shutil.copyfileobj(input_file, output_file)
+            directories = {parent for file in files for parent in file.parents if parent != Path(".")}
+            for rel in sorted(directories):
+                folder = destination / rel
+                folder.mkdir()
+                created_dirs.append(folder)
+            for rel in files:
+                dst = destination / rel
+                with (staged / rel).open("rb") as input_file, dst.open("xb") as output_file:
+                    created_files.append(dst)
+                    shutil.copyfileobj(input_file, output_file)
         except BaseException:
             for file in reversed(created_files):
                 file.unlink(missing_ok=True)

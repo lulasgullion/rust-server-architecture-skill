@@ -4,13 +4,15 @@
 
 Skill 指导决策；AGENTS.md 提供项目入口；可执行检查与测试提供反馈。Skill/AGENTS 都不是权限隔离或防篡改机制。仓库提交约束要由受保护 CI、必要状态检查、契约/检查器的代码审查共同维持；本技能不自动修改远程保护规则。
 
-新项目优先使用 [new_project.py](../scripts/new_project.py)，传入目标目录和服务包名。它同步生成项目内的 Cargo 清单、依赖锁、架构契约及反例测试。手动保留默认包名复制模板的 PowerShell 示例：
+新项目使用 [new_project.py](../scripts/new_project.py) 按[模板清单](../assets/workspace-files.txt)生成工程。清单包含 Cargo 配置、锁文件、通用源码、文档和架构测试。模板目录中的本地配置、额外模块和构建产物不会随工程分发。在 Skill 根目录执行以下命令。
+
 ```powershell
-Copy-Item -LiteralPath "<skill目录>/assets/workspace" -Destination "<不存在的新项目目录>" -Recurse
-Set-Location "<新项目目录>"
+python -B scripts/new_project.py ../example-api --name example-api
+Set-Location ../example-api
 cargo xtask verify
 ```
-Unix 可使用 cp -R。目标若已存在先盘点，只迁入确认需要的文件，不覆盖现有实现。
+
+目标已有项目文件时，先核对已有工程的目录和契约，只迁入需要的文件。
 
 日常入口：
 - `cargo xtask architecture`：检查架构，失败退出非零。
@@ -63,9 +65,9 @@ if (result.error) throw result.error;
 process.exit(result.status ?? 1);
 ```
 
-若原 Harness 有 projectType 注册或目录约束，按其真实扩展接口接入 Rust 类型；不能把 Rust 伪装成 Go/Web，也不要手改生成目录来骗过检查。本次包提供独立入口，未修改现有 Web/Go Harness。
+若已有检查流程按项目类型或目录分派任务，通过其扩展接口注册 Rust 工作区。保留原有检查，确保任何一步失败时整体返回非零退出码。
 
-在 CI 安装与项目匹配的 Rust toolchain 及 rustfmt/clippy 后执行上述命令，提交 Cargo.lock。需要同时保留原 Harness 的校验。CI/CD 配置放进实际仓库后再根据托管平台设置 required check；模板不假定仓库使用 GitHub，也不部署或发布。
+提交 Cargo.lock。在 CI 中安装与项目匹配的 Rust 工具链、rustfmt 和 Clippy，再执行上述命令。按托管平台的约定设置必需检查。模板不执行部署或发布。
 
 ## 合法架构变更
 

@@ -57,9 +57,9 @@ if (result.error) throw result.error;
 process.exit(result.status ?? 1);
 ```
 
-若原 Harness 有 projectType 注册或目录约束，按其真实扩展接口接入 Rust 类型；不能把 Rust 伪装成 Go/Web，也不要手改生成目录来骗过检查。本次包提供独立入口，未修改现有 Web/Go Harness。
+若已有检查流程按项目类型或目录分派任务，通过其扩展接口注册 Rust 工作区。保留原有检查，确保任何一步失败时整体返回非零退出码。
 
-在 CI 安装与项目匹配的 Rust toolchain 及 rustfmt/clippy 后执行上述命令，提交 Cargo.lock。需要同时保留原 Harness 的校验。CI/CD 配置放进实际仓库后再根据托管平台设置 required check；模板不假定仓库使用 GitHub，也不部署或发布。
+提交 Cargo.lock。在 CI 中安装与项目匹配的 Rust 工具链、rustfmt 和 Clippy，再执行上述命令。按托管平台的约定设置必需检查。模板不执行部署或发布。
 
 ## 合法架构变更
 

@@ -43,7 +43,7 @@ metadata:
 **新建服务**。以用户指定的目标目录和项目需求为输入。未给路径时使用当前空项目目录；当前目录已有其他项目时，按新服务名另建子目录，或使用用户指定的位置。无需打开、复制或搜索其他项目仓库。
 
 1. 阅读[新服务开发约定](assets/workspace/docs/new-service.md)和[架构边界](references/architecture.md)。明确第一项真实用例的调用方、公开接口、权限、数据与副作用，沿用用户指定的技术约束。
-2. 使用本 Skill 的 [new_project.py](scripts/new_project.py) 创建具名 workspace。调用方式为 `python <Skill目录>/scripts/new_project.py <目标目录> --name <crate-name>`。初始化器自带模板并保留锁文件，支持空目录和只有 `.git` 的目录。目标已有项目内容时按下方维护流程增量接入。Python 仅用于初始化，新项目独立使用 Cargo 构建、测试和运行。
+2. 使用本 Skill 的 [new_project.py](scripts/new_project.py) 创建具名 workspace。调用方式为 `python <Skill目录>/scripts/new_project.py <目标目录> --name <crate-name>`。初始化器按[模板清单](assets/workspace-files.txt)复制文件并保留锁文件，支持空目录和只有 `.git` 的目录。目标已有项目内容时按下方维护流程增量接入。Python 仅用于初始化，新项目独立使用 Cargo 构建、测试和运行。
 3. 模板仅提供 `GET /health`，未指定用例时保持模块入口为空。按实际需求新增模块、DTO、路由、测试与接口说明。第一项用例贯通 HTTP、Service 以及需要的基础设施。交付前检查对外路由清单，执行正常请求、输入拒绝和适用的权限、幂等或故障场景，再运行 `cargo xtask verify`。
 
 **维护已有服务**。先读目标项目的 AGENTS.md、workspace、架构契约与相关模块。如需接入检查或迁移，参照 [Harness 接入](references/harness.md)。对照[行为要求](references/behavior.md)核实改动涉及的安全、持久化与外部依赖边界。
