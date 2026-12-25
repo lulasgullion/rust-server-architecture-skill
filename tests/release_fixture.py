@@ -37,13 +37,14 @@ def e_resources(ctx):
     return ctx.quality_scope["ceilings"].keys() - set(m.previous.SERVICE)
 
 
-def capture(root, record):
+def capture(root, record, received=None):
     from test_refactor import Audit, authority, save, iso
-    ctx = Audit(root)
-    ctx.run()
+    ctx = received or Audit(root)
+    if not received:
+        ctx.run()
     cfg = ctx.release_config
     s, run = cfg["scope"], record["run_id"]
-    folder = root/m.RUNS
+    folder = root/("evidence/receiver" if received else m.RUNS)
     folder.mkdir(parents=True, exist_ok=True)
     for name, data in release.scripts(ctx).items():
         (root/name).write_bytes(data)
@@ -107,6 +108,10 @@ def capture(root, record):
         prior[name] = value
         save(folder/(name+".json"), dict(action=name, run_id=run, version=cfg["version"], plan=plan,
                                          started=iso(start), ended=iso(t), results=value))
+    if received:
+        save(folder/"receipt.data",dict(receiver="third-party", kit="", run_id=run, version=cfg["version"],
+             started=iso(1405), ended=iso(1470), build=dict(observed["build_candidate"][0],run_id=run+"-build")))
+        return
     model = m.model_template(ctx)
     model["limitations"] = "local synthetic evidence"
     job = next(iter(cfg["targets"].values()))["job"]
@@ -117,3 +122,6 @@ def capture(root, record):
     save(root/m.MODEL,model)
     receipt = release.evidence(ctx, Evidence(root), record, "independent monitor")
     save(authority(root)/"release-witness.json",receipt)
+    from unittest.mock import patch
+    with patch("test_refactor.iso", lambda seconds: iso(seconds+200)):
+        capture(root, dict(record, run_id="receiver-run"), ctx)

@@ -69,15 +69,30 @@ def evidence(ctx, proof, record, observer):
             {ctx.integration_receipt["run_id"], ctx.comparison_run, ctx.consumer_run, ctx.quality_run, *ctx.batch_runs}),
             "reused release run")
     cursor = timestamp(read(safe_path(ctx.root, "G14/interim.json"))["at"])
+    results = replay_actions(ctx, proof, record, observer, capture, cursor, m.RUNS, pins[engine.CONFIG])
+    same(results["calculate_recovery_metrics"]["measurements"], record["measurements"], "release measurements")
+    ctx.release_record = record
+    ctx.release_results = results
+    ctx.release_model = m.review(ctx, read(capture(m.MODEL)))
+    ctx.release_receipt = dict(observer=observer, run_id=run, version=record["version"],
+                               inputs=digest(ctx.release_inputs), files=pins)
+    ctx.release_trace = report.trace(ctx)
+    ctx.release_metrics = report.evaluate(ctx)
+    return ctx.release_receipt
+
+
+def replay_actions(ctx, proof, record, observer, capture, cursor, base, pin):
+    """Apply the same nested replay and evidence checks on the independent receiver."""
+    cfg, run = ctx.release_config, record["run_id"]
     results, logs = {}, {}
     ctx.release_replays = {}
     for name in engine.ACTIONS:
-        log = read(capture(m.RUNS + name + ".json"))
-        cursor = comparison.chronology(log, name, record, pins[engine.CONFIG], cursor, timestamp(record["at"]))
+        log = read(capture(base + name + ".json"))
+        cursor = comparison.chronology(log, name, record, pin, cursor, timestamp(record["at"]))
         value = log["results"]
         if name in engine.REPLAYS:
             phase = engine.REPLAYS[name]
-            folder = m.RUNS + phase + "/"
+            folder = base + phase + "/"
             logs = {p: read(capture(folder + p)) for p in m.REGRESSION}
             replay = copy(ctx)
             quality.evidence(replay, proof, dict(record, run_id=run+"-"+phase, at=log["ended"]),
@@ -91,15 +106,7 @@ def evidence(ctx, proof, record, observer):
                 require(string(value["reader"]) not in (observer, record["collector"], ctx.plans["G14"]["owner"],
                         cfg["scope"]["rollback_owner"]), "independent release readback")
         results[name] = value
-    same(results["calculate_recovery_metrics"]["measurements"], record["measurements"], "release measurements")
-    ctx.release_record = record
-    ctx.release_results = results
-    ctx.release_model = m.review(ctx, read(capture(m.MODEL)))
-    ctx.release_receipt = dict(observer=observer, run_id=run, version=record["version"],
-                               inputs=digest(ctx.release_inputs), files=pins)
-    ctx.release_trace = report.trace(ctx)
-    ctx.release_metrics = report.evaluate(ctx)
-    return ctx.release_receipt
+    return results
 
 
 def final_evidence(ctx, proof, record, runtime):

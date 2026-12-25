@@ -32,7 +32,7 @@ python -B $cli comparison $run scope @options
 ```
 
 1. 核对 G03 来源、G04 模块与最低等级、G05 路由及批准变更、G06/G07 冻结用例和判定、G08 试点、G09 全部批次及 G10 探针。G10 未收件不能生成范围。以 comparison-scope.template.json 填写独立 comparison-scope.json。范围、授权、隔离、恢复预案、限制、观察窗口和超时均在执行前冻结。
-2. 逐操作填写 levels，公共探针使用 shared。等级从低到高为 static、replay、paired。各操作不得低于 G04 下限，未声明时要求 paired。G11 plan.mode 写本轮实际最高等级，报告同时显示最低等级。静态只支持结构判定，回放仅支持已存样本，两者都不得声称实际运行了旧端。任何静态范围均阻断 G14。
+2. 逐操作填写 levels，公共探针使用 shared。等级从低到高为 static、replay、paired。各操作不得低于 G04 下限，未声明时要求 paired。G11 plan.mode 写所有操作和公共探针中的最低等级，报告逐项列出证据等级。静态只支持结构判定，回放仅支持已存样本，两者都不得声称实际运行了旧端。任何静态范围均阻断 G14。
 3. 只把本次获准运行的旧端适配器和独立制品放入 evidence/comparison-legacy.py、comparison-legacy.bin。分别以文件 SHA-256 填 legacy_adapter、legacy_artifact。离线范围将独立静态或历史观测放入 evidence/comparison-history.json，填 history 摘要。混合等级两个来源都要提供，互不替代。未启用的值为 null。旧端版本必须区别于 G09 末批候选。
 4. 在 evidence/comparison-context.py 实现候选端有效配置读取，填 context_reader 摘要。冻结环境、时区、时钟、身份、权限、开关、故障和 window_ms。确认凭据不入包，使用受控会话和脱敏副本。指定执行账户、隔离主机、数据范围、出站限制与恢复责任人。没有授权不得运行旧系统。
 

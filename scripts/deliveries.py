@@ -226,7 +226,7 @@ def bundle(ctx):
     api = None
     if "G05" in ctx.delivered:
         api = safe_path(ctx.root, "evidence/field-api.md").read_text(encoding="utf8")
-    return dict(project=ctx.project, gates=ctx.index(), deliveries=dict(ctx.delivered),
+    return dict(project=ctx.project, gates=ctx.index(), execution=ctx.automation, deliveries=dict(ctx.delivered),
                 open_items=ctx.open_items, release_blockers=ctx.release_blockers, release_authorized=False,
                 history=ctx.history, operation_coverage=coverage(ctx), api=api,
                 release_kit=ctx.release_kit if "G14" in ctx.delivered else None,

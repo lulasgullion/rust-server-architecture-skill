@@ -1,5 +1,7 @@
 # 第十阶段 · 项目性能、安全性、稳定性与专项质量验收
 
+按[自动执行与验收](automation.md)配置 traffic 的作业子集、来源与权重，按 schedule 执行各档负载。检查器逐样本复算，并校验耐久期资源增长、恢复期稳定性与最终残留。
+
 G13 在 [G12 实际调用方验收](consumer.md)收件后，复用 G09 候选、G10 实例和快照，按 G11 同一输入做双端负载对照。仅到本阶段使用 quality 任务，完整流程保持 full。遵循[运行证据](runtime-evidence.md)、[独立收件](acceptance.md)和[操作手册](refactor-cli.md)。执行器会运行真实代码，限于获得授权、可停止和恢复的隔离环境。先核实脱敏、预算、停止权限和外发隔离，禁止对生产流量做实验。缺少授权旧制品、实际调用程序或必要数据时记录缺口，保留阻断。
 
 完整重构须继续[第十一阶段终验与演练](release.md)，两轮重新采集本阶段和上游原始证据。
@@ -17,7 +19,7 @@ python -B $cli quality $run scope @options
 1. 在 G04 的 limits.G13 中冻结 duration_seconds 和 samples 下限，quality_metric 及适用的额外硬指标。质量主指标按单位唯一映射，ms 对应 p99_ms，req/s 对应 throughput，% 对应 error_pct，bytes 对应 memory_bytes，count 对应 connections。延迟、错误、资源设上限，吞吐设下限。其余可用指标为 p50_ms、p95_ms、max_ms、timeout_pct、cpu_pct、handles、queue、tasks。修改目标需新建修订并重验。G13 计划原样引用。G06 指定给 G13 的用例必须保留，并在中验和终验提供本次原生运行证据。
 2. 核对 quality-scope.template.json。填写授权、隔离、恢复、异常停止、目标来源、实际部署及数据规模，在外部策略目录保存 quality-scope.json。driver、reader 分别为 evidence/quality-driver.py 和 evidence/quality-reader.py 的 SHA-256。独立读者只能按关联键从权威数据源读回，核实两份脚本不是同一实现。评审者应检查适配器的真实进程身份、时钟、监控源、原始请求和采集完整性。
 3. 按启用操作核准 per_api、ceilings、retained、max_p99_delta_ms，分别限制逐接口和全局 P99、错误率、超时率、资源峰值、恢复后的净增量及逐窗口相对旧端的 P99 增量。百分比使用 0 到 100。interval 为资源采样间隔，单位秒。timeout 为单次适配器时限，须大于全程计划时长。没有统一的性能阈值，不得按测试结果倒推。
-4. bands 依次为 cold、warmup、一个或多个 load、peak、endurance、recovery。各档 seconds 是 interval 的正整数倍，repeats 为每个启用操作的重复数，parallel 为实际重叠峰值，min_rps 为成功吞吐下限。耐久档至少覆盖两个采样间隔。每轮按操作名排序，每操作选用已实测的成功用例，优先使用冻结矩阵。双端必须具备 paired 对照。保持同一流量、同一快照与相同的总体环境。升压前核对错误、资源和实际结果，达到停止条件立即停压，保留失败、未执行尾项和清理回执。负载分布按并发组和采样间隔中较小的分段数核对，低频场景仍须按计划投递。
+4. bands 依次为 cold、warmup、一个或多个 load、peak、endurance、recovery。各档 seconds 是 interval 的正整数倍，repeats 为每档加权序列的重复数，parallel 为实际重叠峰值，min_rps 为成功吞吐下限。耐久档至少覆盖两个采样间隔。每轮依次调度权重至少为 1、2 直到最大权重的操作，同一权重轮按操作名排序，每个操作轮流使用已选的成功用例。双端必须具备 paired 对照。保持同一流量、同一快照与相同的总体环境。升压前核对错误、资源和实际结果，达到停止条件立即停压，保留失败、未执行尾项和清理回执。负载分布按并发组和采样间隔中较小的分段数核对，低频场景仍须按计划投递。
 5. scenarios 使用稳定编号，每个启用操作至少覆盖 security、concurrency、idempotency、transaction 和 fault 各一次，按实际风险增加场景。为各项填写输入 input、逐次结果 results、提交次数 commits、完整独立快照 snapshot、副作用 effects、时限 deadline_ms、故障 fault 和判据依据 basis。非故障项的 fault 可为空。security 输入包含 identity 和其他归属的 owner，预期为单次 denied，禁止写入。idempotency 复用同一 key 顺序操作，concurrency 用同一对象并发操作。无提交必须保持初始快照。事务、故障及恢复按实际资源设置。按 G10 的表、记录键、owner、sample 和 values 给出完整状态。不得遗漏未授权成功、重复不可逆操作、无解释损失或外发。
 
 ```powershell
@@ -46,7 +48,7 @@ python -B $cli seal $run G13 collect @options
 - 程序在输出目录 work 下运行，标准输入输出交换单个 UTF-8 JSON 对象。规范摘要按 Python 的 json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False) 编码 UTF-8 再取 SHA-256。禁止重复键、非有限数字、真实密钥和未脱敏数据。
 - 请求包含 action、run_id、project、version、versions、legacy、snapshot、environment、bands、interval、targets、stop、limits、ceilings 和 jobs。prepare_environment 返回 ready、isolated 布尔真和 version。verify_environment 返回实际环境。prepare_snapshot 返回从初始资源实读的快照。cleanup 返回 restored 和空数组 remaining、writes、outbound，清除本次 work 下所有临时资源。
 - run_baseline 与 run_load_test 分别实测 legacy 和 candidate，执行全部档位。结果包含 run_id、side、origin（带时区）、version、environment、snapshot（摘要）、windows、complete 和 stop。正常结束为 true 与 completed。每个窗口按冻结顺序提供 name、samples 和 resources。压力、耐久等分析动作共用这轮连续观测，避免重新启动造成断窗。
-- samples 每项为 id、operation、input_sha256、start_us、elapsed_us、status 和 response。id 为 [运行号, 端名, 从零开始的档序号, 档内从零开始的样本序号] 的规范摘要。操作名和输入必须与 targets 匹配。窗口内相对起点和持续时间用整数微秒，按发起顺序或调度位置还原。ok 必须与相应端的完整响应一致。error 和 timeout 的 response 为 null，均计入失败分母并保留延迟。采集真实分布，记录过程中若发生跨窗或超时保留失败原件，不能丢弃异常样本。
+- samples 每项为 id、operation、input_sha256、start_us、elapsed_us、status 和 response。id 为 [运行号, 端名, 从零开始的档序号, 档内从零开始的样本序号] 的规范摘要。操作名和输入必须与 schedule 的对应位置匹配，targets 仅供查看每个操作的首个输入。窗口内相对起点和持续时间用整数微秒，按发起顺序或调度位置还原。ok 必须与相应端的完整响应一致。error 和 timeout 的 response 为 null，均计入失败分母并保留延迟。采集真实分布，记录过程中若发生跨窗或超时保留失败原件，不能丢弃异常样本。
 - resources 的 offset 以秒计，从零到档末按 interval 采样。逐点记录 cpu_pct、memory_bytes、connections、handles、queue、tasks。逐个说明指标的采集范围、单位、时钟和实例归属，禁止用固定值补点。连接和排队须明确测量对象。
 - 五类实验动作的 jobs 包含 operation、kind、input、fault。按场景号返回 id（[运行号, 场景号] 的摘要）、input_sha256、results、intervals（每次相对于场景起点的开始与完成微秒数组）、overlap_us、injected、recovery_ms。并发重叠由最早结束与最晚开始复算。事务和实验的操作快照必须独立恢复。记录必要的原始时间和错误原因。
 - verify_recovery、reconcile_data 由独立 reader 通过工作目录或受控台账按关联键查询。返回 reader、run_id、rows。前者覆盖故障，逐条含 id、restored、pending 和 residual。后者覆盖所有实验，含 id、before、snapshot、effects、commits 和 unexpected。未决和残留为空。不得重发写请求。读者、复核者与执行者的实际独立性由项目方核实。

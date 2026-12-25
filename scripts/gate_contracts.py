@@ -173,8 +173,9 @@ def check_contract(ctx, gate, plan):
         require(bool(ctx.strategy["dependencies"]) == (plan["mode"] == "real-dependency"),
                 "dependency inventory mismatch")
     if gate == "G11":
-        require(all(LEVELS.index(plan["mode"]) >= LEVELS.index(level)
-                    for level in ctx.strategy["comparison"].values()), "comparison level too low")
+        levels = outside(ctx, "comparison-scope")["levels"]
+        require(all(LEVELS.index(levels[k]) >= LEVELS.index(level)
+                    for k, level in ctx.strategy["comparison"].items()), "comparison level too low")
 
 
 def check_time(ctx, gate, phase, record, proof):
@@ -481,6 +482,16 @@ def failed_snapshot(ctx, gate, phase, state, stats):
             visit(spec)
         except (OSError, ValueError, RecursionError) as exc:
             files["policy/" + name + ".json"] = {"missing": type(exc).__name__}
+    for name in ("automation", "control-"+gate, *("signature-"+gate+"-"+r for r in ("collector","reviewer","receiver"))):
+        if (ctx.trust/(name+".json")).exists():
+            try:
+                files["policy/"+name+".json"] = digest(outside(ctx, name))
+            except (OSError, ValueError, RecursionError) as exc:
+                files["policy/"+name+".json"] = {"missing": type(exc).__name__}
+    for p in (ctx.root/"evidence/automation"/gate).glob("*"):
+        capture(p.relative_to(ctx.root).as_posix())
+    if gate == "G14":
+        capture("evidence/receiver/receipt.data")
     for part in ("plan", "interim", "final", "collect"):
         capture(f"{gate}/{part}.json")
         capture(f"{gate}/{part}.lock.json")
@@ -489,8 +500,12 @@ def failed_snapshot(ctx, gate, phase, state, stats):
 
 def trust_templates(project):
     through = project["through"]
-    spec = {"mandate": project, "deferred": {}, "future": {}, "history": {}}
+    from workflow_controls import template
+    spec = {"automation": template(project), "mandate": project, "deferred": {}, "future": {}, "history": {}}
     from gate_policy import CARDS
+    for gate in ("G02", "G04", "G10"):
+        if gate <= through:
+            spec["control-"+gate] = {}
     for gate, card in CARDS.items():
         if gate <= through:
             spec["accept-" + gate] = {

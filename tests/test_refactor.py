@@ -598,6 +598,9 @@ def fill(root, gate, phase):
             import consumer_fixture
             consumer_fixture.capture(root, obj)
     save(path, obj)
+    if phase == "collect":
+        import workflow_fixture
+        workflow_fixture.prepare(root, gate)
 
 
 def seal(root, gate, phase):
@@ -958,8 +961,8 @@ class ShortRun(unittest.TestCase):
         self.assertEqual(read(authority(full) / "case_oracles.json"), {})
         self.assertEqual(Audit(full).run()["operation_coverage"], {"status": "UNKNOWN"})
         project = read(full / "project.json")
-        self.assertEqual(project["version"], "14")
-        for old in ("1.9.1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"):
+        self.assertEqual(project["version"], "15")
+        for old in ("1.9.1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"):
             project["version"] = old
             save(full / "project.json", project)
             save(authority(full) / "mandate.json", project)

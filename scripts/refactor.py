@@ -127,6 +127,9 @@ class Audit:
         self.trace_links = {}
         self.chain_links = {}
         self.open_items = {}
+        self.automation = {}
+        self.proposal = None
+        self.checked_receipt = None
         self.delivered = {}
         self.history = {}
         self.attempt_ids = set()
@@ -213,6 +216,10 @@ class Audit:
                 external = dict(approved=approved)
                 if gate == self.project["through"] or record["open_items"]:
                     external["deferred"] = outside(self, "deferred")
+                import workflow_evidence
+                self.proposal = None
+                self.checked_receipt = gate
+                external["execution"] = workflow_evidence.verify(self, gate, proof)
             else:
                 require(record["run_id"] not in self.archive, "STALE archived attempt")
                 require(record["run_id"] not in self.seen_runs | self.execution_ids, "duplicate run ID")
@@ -325,6 +332,7 @@ class Audit:
                         raise ValueError(f"{gate}/{phase}: {exc}") from exc
                     blocked = True
                     self.delivered.pop(gate, None)
+                    self.automation.pop(gate, None)
                     stats = row.get(phase, {})
                     sealed = (self.root / gate / (phase + ".lock.json")).exists()
                     state = next((s for s in STATES[:-1] if stats.get("counts", {}).get(s)),
@@ -364,7 +372,7 @@ class Audit:
                           not cov["executions"]["G14"]["passed"]["missing"]))
         operations = runtime.coverage(self)
         complete = not blocked and not self.release_blockers
-        return dict(project=self.project, gates=self.report, field_coverage=cov, complete=complete,
+        return dict(project=self.project, gates=self.report, execution=self.automation, field_coverage=cov, complete=complete,
                     project_analysis=analysis.REPORT if "G03" in passed else None,
                     refactoring_plan=design.REPORT if "G04" in passed else None,
                     api_contract=api_contract.REPORT if "G05" in passed else None,
@@ -415,6 +423,9 @@ def discover(directory):
 
 
 def main():
+    if sys.argv[1:2] == ["workflow"]:
+        import automation
+        return automation.main(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     init = sub.add_parser("start", aliases=["init"], help="create a record and separate policy")
@@ -433,6 +444,7 @@ def main():
     seal.add_argument("phase", choices=PHASES)
     report = sub.add_parser("report", help="read-only audit against the caller's task")
     report.add_argument("directory", type=Path)
+    report.add_argument("--config-pin", help="trusted automation policy digest")
     report.add_argument("--pin", help="trusted digest from a previous run")
     helper = sub.add_parser("assist", help="read pinned offline stage instructions")
     helper.add_argument("gate", choices=GATES)
@@ -480,6 +492,7 @@ def main():
     release_cli.add_argument("action", choices=("scope", "prepare", "check", "render"))
     pack = sub.add_parser("bundle", help="export accepted records and current gaps as JSON")
     pack.add_argument("directory", type=Path)
+    pack.add_argument("--config-pin", help="trusted automation policy digest")
     view = sub.add_parser("preview", help="show derived delivery facts after sealing final")
     view.add_argument("directory", type=Path)
     view.add_argument("gate", choices=GATES)
@@ -518,6 +531,8 @@ def main():
                       "policy": str(authority(args.directory.resolve(), args.policy))}
         else:
             audit = Audit(args.directory, args.policy, TASKS[args.task])
+            if getattr(args, "config_pin", None) is not None:
+                same(args.config_pin, digest(outside(audit, "automation")), "trusted automation policy")
             if args.command == "preview":
                 from deliveries import preview
                 result = preview(audit, args.gate)

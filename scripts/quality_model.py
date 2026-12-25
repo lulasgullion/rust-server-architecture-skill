@@ -27,6 +27,7 @@ def template(ctx):
     return dict(dict.fromkeys(LABELS, ""), timeout=600, interval=1, driver="", reader="", metric="p99_ms",
                 max_p99_delta_ms=None, ceilings=bounds((*SERVICE, *engine.RESOURCES)),
                 retained=dict.fromkeys(engine.RESOURCES[1:], None),
+                traffic={op: dict(weight=1, jobs=[], basis="") for op in sorted(ctx.enabled)},
                 per_api={op: bounds(SERVICE) for op in sorted(ctx.enabled)},
                 bands=[dict(name=n, seconds=None, repeats=None, parallel=None, min_rps=None) for n in engine.BANDS],
                 scenarios={digest([op, kind])[:20]: dict(operation=op, kind=kind, input={}, results=[], commits=None,
@@ -49,6 +50,13 @@ def scope_check(ctx, s, limits):
         measured = s["metric"] if key == "quality_metric" else key
         require(measured in engine.UNITS and item["unit"] == engine.UNITS[measured], "quality unit " + key)
         require(item["op"] == (">=" if measured == "throughput" else "<="), "quality limit direction")
+    fields(s["traffic"], ctx.enabled)
+    for op, row in s["traffic"].items():
+        fields(row, form["traffic"][op])
+        meaningful(row["basis"])
+        require(count(row["weight"], 1) and row["weight"] <= 100, "traffic weight 1..100")
+        require(type(row["jobs"]) is list and len(set(row["jobs"])) == len(row["jobs"]), "traffic jobs")
+    volume = sum(row["weight"] for row in s["traffic"].values())
     fields(s["per_api"], ctx.enabled)
     for bounds, pattern in [(s["ceilings"], form["ceilings"]),
                             *((v, form["per_api"][op]) for op, v in s["per_api"].items())]:
@@ -65,7 +73,7 @@ def scope_check(ctx, s, limits):
         fields(b, form["bands"][0])
         require(all(count(b[k], 1) for k in ("seconds", "repeats", "parallel")) and
                 b["seconds"] % s["interval"] == 0 and engine.num(b["min_rps"]) and b["min_rps"] > 0
-                and b["repeats"]*len(ctx.enabled) >= max(b["parallel"], b["seconds"]*b["min_rps"]), "load budget")
+                and b["repeats"]*volume >= max(b["parallel"], b["seconds"]*b["min_rps"]), "load budget")
     names = [b["name"] for b in bands]
     require(names[:2] == list(engine.BANDS[:2]) and names[-3:] == list(engine.BANDS[-3:]) and
             set(names[2:-3]) == {"load"}, "missing load phase")
@@ -75,7 +83,7 @@ def scope_check(ctx, s, limits):
     duration = sum(b["seconds"] for b in bands)
     require(bands[-2]["seconds"] >= 2*s["interval"], "insufficient endurance observations")
     require(s["timeout"] > duration >= limits["duration_seconds"]["target"] and
-            sum(b["repeats"] for b in bands)*len(ctx.enabled) >= limits["samples"]["target"], "short quality plan")
+            sum(b["repeats"] for b in bands)*volume >= limits["samples"]["target"], "short quality plan")
     require(type(s["scenarios"]) is dict and s["scenarios"], "no experiments")
     covered = set()
     for key, job in s["scenarios"].items():
@@ -141,6 +149,7 @@ def config(ctx):
               if k in upstream["assets"] or k == client.CONFIG or k.startswith(previous.SCRIPTS)}
     assets.update(ctx.quality_assets)
     require(comparison.ARTIFACT in assets, "quality requires authorized legacy artifact")
+    eligible = {}
     targets, groups = {}, {k: {} for k in ("modules", "operations", "fields", "journeys")}
     for k, j in sorted(ctx.consumer_jobs.items(), key=lambda p: (p[1]["input"]["binding"]["kind"] != "matrix", p[0])):
         op, b = j["operation"], j["input"]["binding"]
@@ -153,14 +162,24 @@ def config(ctx):
                 ctx.consumer_oracles[k]["events"][-1]["kind"] == "completed" and j["journey"] == j["case"]):
             ref = "case/"+j["case"]
             if ctx.comparison_jobs[ref]["level"] == "paired":
-                targets.setdefault(op, dict(job=k, input=j["input"], candidate=j["expected"], legacy=ctx.comparison_legacy[ref]))
-    fields(targets, ctx.enabled)
+                eligible.setdefault(op, {})[k] = dict(job=k, input=j["input"], candidate=j["expected"],
+                                                     legacy=ctx.comparison_legacy[ref])
+    fields(eligible, ctx.enabled)
+    variants = {}
+    for op, pool in eligible.items():
+        row = ctx.quality_scope["traffic"][op]
+        jobs = row["jobs"] or list(pool)
+        require(set(jobs) <= pool.keys(), "unpaired or unsuccessful traffic job")
+        require(len(jobs) <= min(b["repeats"] for b in ctx.quality_scope["bands"])*row["weight"],
+                "insufficient samples for traffic jobs")
+        variants[op] = [pool[k] for k in jobs]
+        targets[op] = variants[op][0]
     groups["journeys"] = ctx.consumer_flows
     return dict(scope=ctx.quality_scope, assets=assets, version=ctx.quality_inputs["version"],
                 versions=dict(legacy=ctx.comparison_scope["legacy_version"], candidate=ctx.quality_inputs["version"]),
                 files=upstream["files"], environment=upstream["environment"], snapshot=ctx.snapshot,
                 limits=ctx.quality_inputs["limits"], inputs=ctx.quality_inputs, legacy=comparison.ARTIFACT,
-                regression=REGRESSION, groups=groups, targets=targets,
+                regression=REGRESSION, groups=groups, targets=targets, variants=variants,
                 steps={k: j["operation"] for k, j in ctx.consumer_jobs.items()})
 
 

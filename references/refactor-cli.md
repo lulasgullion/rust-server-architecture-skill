@@ -4,9 +4,11 @@
 
 必须同时执行[内容验收与执行对账](acceptance.md)和[独立证据与发布资格](assurance.md)，按该页补全来源复核、独立判定、实测事件与回收字段。
 
-## 记录格式 14
+所有任务先读[自动执行与验收](automation.md)。下面的单门命令用于生成和核对资产。使用 workflow 驱动每步采集，手工封存也须满足同一验收条件。
 
-新建记录在 `project.json` 和独立的 `mandate.json` 中写入 `"version": "14"`。这个值标识记录格式。Skill 版本、辅助资料目录和各阶段实测的程序版本各自独立。
+## 记录格式 15
+
+新建记录在 `project.json` 和独立的 `mandate.json` 中写入 `"version": "15"`。这个值标识记录格式。Skill 版本、辅助资料目录和各阶段实测的程序版本各自独立。
 
 | 位置 | 当前格式 |
 |---|---|
@@ -28,7 +30,7 @@
 | G10、G13 收件 | `data-reconciliation.correlation_keys` 列出关联键，`ledger.reconciliation` 记录逐键核对结果。 |
 | 报告和可选导出 | `operation_coverage` 逐层列出启用操作的覆盖与缺口。 |
 
-历史记录使用生成时的检查器和配套文档复验。格式 13 的记录可用提交 `09d948d` 复验。阶段卡与交付要求参与封存摘要计算，直接更改旧目录会使证据失效。切换格式时另建记录和策略目录，从原始来源重跑 discover、expand 并重新封存。清单外的专项通过 native 保留原有分支与独立判据。
+历史记录使用生成时的检查器和配套文档复验。格式 14 的记录可用提交 `99fedbb` 复验。格式 13 的记录可用提交 `09d948d` 复验。阶段卡与交付要求参与封存摘要计算，直接更改旧目录会使证据失效。切换格式时另建记录和策略目录，从原始来源重跑 discover、expand 并重新封存。清单外的专项通过 native 保留原有分支与独立判据。
 
 ## 一句话委托和自动执行
 
@@ -36,12 +38,14 @@
 
 Skill 负责发现、规划、调用门禁、复验、回收。默认任务为 full，在 G14 收件并交付上线准备包。用户无需知道门号、脚本或版本号。检查器读取证据、创建模板、保留已识别的失败记录并封存，不执行记录里的命令，不启动被检服务，不批准发布。
 
-以下是供 Skill 和维护人员复验的操作说明。Python 3.10+，仅标准库。在目标工作区使用 PowerShell，`$skillPath` 是已安装目录。
+以下是供 Skill 和维护人员复验的操作说明。Python 3.10+，签署与复核需安装 cryptography。在目标工作区使用 PowerShell，`$skillPath` 是已安装目录。
 
 ```powershell
 $gate = Join-Path $skillPath 'scripts/refactor.py'
 $run = './review-v1'
 python -B $gate start $run
+python -B $gate workflow $run discover
+python -B $gate workflow $run preflight
 python -B $gate catalog
 python -B $gate report $run
 ```
@@ -192,4 +196,4 @@ python -B $gate report $run --task full --policy $trustedPolicy --pin $trustedDi
 if ($LASTEXITCODE -ne 0) { throw '任务未达标或归档失效' }
 ```
 
-0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。旧记录按[版本说明](#记录格式-14)处理。
+0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。旧记录按[版本说明](#记录格式-15)处理。

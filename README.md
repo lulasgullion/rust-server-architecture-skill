@@ -2,7 +2,9 @@
 
 基于 **1.9.1**，支持任意技术栈的存量后端重构、迁移和阶段验收，也保留独立 Rust API 的开发与评审能力。随包提供 Cargo workspace、可运行的 Axum 示例、接口约定和架构检查器。生成的项目拥有自己的源码、文档、锁文件和检查器，可以独立构建、提交和运行 CI。
 
-Rust 模板仅提供健康检查，项目自行添加应用模块和存储。检查器采用[记录格式 14](references/refactor-cli.md#记录格式-14)。使用原检查器复验历史封存，新任务另建记录目录和策略目录。
+重构委托统一使用[自动执行与验收](references/automation.md)。先运行 workflow discover 和 preflight，核准资源与独立签署身份。逐步运行适配器、复算方法应用，失败先核实恢复，收件验证累计回归与双签。完整委托再由独立接收人复建和重跑上线准备包。
+
+Rust 模板仅提供健康检查，项目自行添加应用模块和存储。检查器采用[记录格式 15](references/refactor-cli.md#记录格式-15)。使用原检查器复验历史封存，新任务另建记录目录和策略目录。
 
 ## 安装与调用
 
@@ -118,7 +120,7 @@ git clone $repoUrl $skillPath
 
 ### 自动化检查
 
-需要 Python 3.10+ 标准库。在项目目录中，Skill 负责调用检查器。以下是维护人员独立复验用的 PowerShell 例子。
+需要 Python 3.10+ 和用于验证独立签名的 cryptography。可在独立环境中用 `python -m pip install cryptography` 安装此依赖。在项目目录中，Skill 负责调用检查器。以下是维护人员独立复验用的 PowerShell 例子。
 
 ```powershell
 $gate = Join-Path $skillPath 'scripts/refactor.py'

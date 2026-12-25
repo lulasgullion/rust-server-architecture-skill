@@ -121,7 +121,17 @@ def enforce(values, bounds):
 
 
 def schedule(cfg, band):
-    return sorted(cfg["targets"])*band["repeats"]
+    traffic = cfg["scope"]["traffic"]
+    return [op for i in range(max(r["weight"] for r in traffic.values()))
+            for op in sorted(traffic) if i < traffic[op]["weight"]] * band["repeats"]
+
+
+def workload(cfg, band):
+    counts = dict.fromkeys(cfg["targets"], 0)
+    for op in schedule(cfg, band):
+        pool = cfg["variants"][op]
+        yield op, pool[counts[op] % len(pool)]
+        counts[op] += 1
 
 
 def measure(cfg, run, raw, side):
@@ -142,9 +152,8 @@ def measure(cfg, run, raw, side):
         check(type(stream) is list and len(stream) == len(sequence), "missing load samples")
         busy, peak, slots = [], 0, set()
         slots_count = min(math.ceil(len(sequence)/b["parallel"]), b["seconds"]//s["interval"])
-        for i, (r, op) in enumerate(zip(stream, sequence)):
+        for i, (r, (op, target)) in enumerate(zip(stream, workload(cfg, b))):
             keys(r, "id operation input_sha256 start_us elapsed_us status response")
-            target = cfg["targets"][op]
             same([r["id"], r["operation"], r["input_sha256"]],
                  [pin([run, side, index, i]), op, pin(target["input"])], "sample binding")
             start, cost = r["start_us"], r["elapsed_us"]
@@ -280,6 +289,14 @@ def derive(cfg, run, action, prior, logs):
         series = prior["collect_resources"]
         delta = {k: series[-1][-1][k]-series[0][0][k] for k in s["retained"]}
         check(all(v <= s["retained"][k] for k, v in delta.items()), "resource leak")
+        for k, limit in s["retained"].items():
+            values = [r[k] for r in series[-2]]
+            width = max(1, len(values)//3)
+            growth = (sum(values[-width:])-sum(values[:width]))/width
+            check(growth <= limit, "endurance resource growth "+k)
+            recovery = [r[k] for r in series[-1]]
+            check(max(recovery[-max(1, len(recovery)//2):])-series[0][0][k] <= limit,
+                  "unstable resource recovery "+k)
         return delta
     now_stats = measure(cfg, run, current, "candidate")
     bands = now_stats["bands"]
@@ -312,6 +329,7 @@ def invoke(root, project, work, cfg, run, name):
     req = dict(action=name, run_id=run, project=str(project), version=cfg["version"], versions=cfg["versions"],
                legacy=str(root / cfg["legacy"]), snapshot=cfg["snapshot"], environment=cfg["environment"],
                bands=s["bands"], interval=s["interval"], targets=derive(cfg, run, "prepare_test_data", {}, {}),
+               schedule=[[dict(operation=op, input=t["input"]) for op,t in workload(cfg, b)] for b in s["bands"]],
                stop=s["stop"], limits=cfg["limits"], ceilings=s["ceilings"], jobs=jobs)
     proc = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", adapter], cwd=work,
                           input=canonical(req).encode(), stdout=subprocess.PIPE, check=True, timeout=s["timeout"])

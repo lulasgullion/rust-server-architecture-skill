@@ -29,6 +29,22 @@ class Release(unittest.TestCase):
         cls.cfg = cls.ctx.release_config
         cls.run_id = cls.ctx.release_run
 
+    def test_independent_receiver(self):
+        import kit_receiver
+        parties = read(self.ctx.trust/"automation.json")["identities"]
+        path = self.root/kit_receiver.RECEIPT
+        original = path.read_bytes()
+        for change, error in ((dict(run_id=self.run_id), "reused"), (dict(kit="other"), "scope"),
+                              (dict(receiver=parties["collector"]["id"]), "scope")):
+            try:
+                fx.save(path, dict(read(path), **change))
+                with self.assertRaisesRegex(ValueError, error):
+                    kit_receiver.verify(self.ctx, Evidence(self.root), parties)
+            finally:
+                path.write_bytes(original)
+        self.assertEqual(self.result["execution"]["G14"]["helpers"], 13)
+        self.assertIn("receiver", self.result["execution"]["G14"]["facts"])
+
     def test_report_and_self_contained_handoff(self):
         self.assertTrue(self.result["complete"], self.result["gates"]["G14"])
         self.assertFalse(self.result["release_acceptance"]["release_authorized"])

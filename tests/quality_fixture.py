@@ -12,6 +12,12 @@ def configure(root):
     ctx = Audit(root)
     ctx.run()
     s = m.template(ctx)
+    for op, row in s["traffic"].items():
+        job = next(k for k, j in sorted(ctx.consumer_jobs.items())
+                   if j["operation"] == op and j["input"]["binding"]["kind"] == "matrix"
+                   and not j["input"]["binding"]["risk"] and j["journey"] == j["case"]
+                   and ctx.consumer_oracles[k]["events"][-1]["kind"] == "completed")
+        row.update(jobs=[job], basis="single successful fixture matrix call")
     for key in m.LABELS:
         s[key] = "local worker " + key
     for attr, rel in (("driver", e.DRIVER), ("reader", e.READER)):

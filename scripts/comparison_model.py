@@ -150,7 +150,9 @@ def plan(ctx, record, proof, previous):
         require(LEVELS.index(s["levels"][op]) >= LEVELS.index(minimum), "comparison level too low " + op)
     require(s["shared"] in LEVELS, "unknown shared comparison level")
     grades = {s["shared"], *s["levels"].values()}
-    same(record["mode"], max(grades, key=LEVELS.index), "comparison campaign level")
+    weakest = min(grades, key=LEVELS.index)
+    require(LEVELS.index(record["mode"]) >= LEVELS.index(weakest), "comparison level too low")
+    same(record["mode"], weakest, "comparison campaign level")
     work = jobs(ctx, s)
     require({j["level"] for j in work.values()} == grades, "unexercised comparison level")
     policies(ctx, s, work, record["owner"])

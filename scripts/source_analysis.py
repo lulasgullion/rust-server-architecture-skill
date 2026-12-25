@@ -20,10 +20,15 @@ MANIFESTS = {"Dockerfile", "Makefile", "Gemfile", "package.json", "composer.json
 # These are inspection leads. They do not establish registration or execution.
 PATTERNS = {
     "dependency": r"^\s*(?:pub\s+)?(?:use|import|from|require|mod|using|include)\b",
+    "dynamic": r"(?:#\[(?:\w+::)*(?:get|post|put|patch|delete|route|routes)\s*\(|"
+               r"\b(?:include|routes|generate_handler|service_factory)!\s*\(|"
+               r"\.(?:nest|mount|configure|include_router|register_blueprint|register_routes)\s*\(|"
+               r"\b(?:app|router|server|api|dispatcher|registry|worker)\s*(?:\[|\.(?:register|add|bind)\s*\()|"
+               r"\b(?:globals|locals)\s*\(\s*\)\s*\[|@(?:\w+\.)?(?:Controller|Route|Path)\b)",
     "symbol": r"\b(?:fn|func|function|class|interface|struct|trait|def|impl|enum|module)\s+\w+",
     "entry": r"(?:\bfn\s+main\s*\(|\bfunc\s+main\s*\(|\bstatic\s+void\s+main\s*\(|"
              r"\.(?:route|add_route|add_url_rule|HandleFunc|register_handler|subscribe|cron)\s*\(|"
-             r"\b(?:app|router|server|api)\.(?:get|post|put|patch|delete|use)\s*\(|"
+             r"\b(?:app|router|server|api|dispatcher|registry|worker)\.(?:get|post|put|patch|delete|use|register)\s*\(|"
              r"@(?:\w+\.)?(?:get|post|put|patch|delete|RequestMapping|GetMapping|PostMapping|Scheduled)\b)",
     "data": r"\b(?:SELECT|INSERT|UPDATE|DELETE|CREATE TABLE|execute|query|publish|emit|commit)\b",
     "call": r"\b[A-Za-z_]\w*\s*\(",
@@ -34,7 +39,7 @@ PATTERNS = {k: re.compile(v) for k, v in PATTERNS.items()}
 def signals(path, text):
     hits = {}
     for line, value in enumerate(text.splitlines(), 1):
-        if value.lstrip().startswith(("#", "//", "*", "--")):
+        if value.lstrip().startswith(("#", "//", "*", "--")) and not value.lstrip().startswith("#["):
             continue
         for kind, pattern in PATTERNS.items():
             if pattern.search(value):
