@@ -1,6 +1,6 @@
 # 第九阶段 · 项目真实调用方联调与端到端操作验收
 
-G12 要求 [G11 差分与兼容性](comparison.md)完成收件，沿用 G09 末批候选。按[运行证据](runtime-evidence.md)、[字段要求](field-rules.md)和[独立复核](acceptance.md)共同执行。仅到本阶段取 `--task integration`，完整重构沿用 full。记录格式 11，旧目录按原版本复验。完成 G12 后才可进入 G13，任何范围结束均须 G16。
+G12 要求 [G11 差分与兼容性](comparison.md)完成收件，沿用 G09 末批候选。按[运行证据](runtime-evidence.md)、[字段要求](field-rules.md)和[独立复核](acceptance.md)共同执行。仅到本阶段取 `--task integration`，完整重构沿用 full。记录格式 12，旧目录按原版本复验。完成 G12 后才可进入 G13，任何范围结束均须 G16。
 
 ## 十一个辅助 Skill
 

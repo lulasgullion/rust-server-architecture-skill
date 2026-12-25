@@ -194,7 +194,8 @@
       "G09",
       "G10",
       "G11",
-      "G12"
+      "G12",
+      "G13"
     ],
     "http_only": false,
     "task": "沿反向依赖计算影响闭包，逐批重跑累计测试与属性反例。 G10 追溯依赖验证和累计回归。 G11 按双端证据复核兼容性。 G12 关联实际调用方、版本与终态观测。",
@@ -219,7 +220,8 @@
     "source": "references/skills/database-compatibility-testing/SKILL.md",
     "gates": [
       "G10",
-      "G11"
+      "G11",
+      "G13"
     ],
     "http_only": false,
     "task": "核对表结构、字段、索引、约束、事务与新旧系统读写组合。 G11 按双端证据复核兼容性。",
@@ -257,7 +259,8 @@
     "gates": [
       "G10",
       "G11",
-      "G12"
+      "G12",
+      "G13"
     ],
     "http_only": false,
     "task": "验证历史快照、结构变化、逐记录对账及回退。 G11 按双端证据复核兼容性。 G12 关联实际调用方、版本与终态观测。",
@@ -271,7 +274,8 @@
     "gates": [
       "G10",
       "G11",
-      "G12"
+      "G12",
+      "G13"
     ],
     "http_only": false,
     "task": "在独立授权的隔离环境验证故障、重试及恢复。 G11 按双端证据复核兼容性。 G12 关联实际调用方、版本与终态观测。",
@@ -375,6 +379,90 @@
     "task": "验证异步受理、消息投递、确认、回调和限时恢复，定位丢失或重复的执行。",
     "files": {
       "SKILL.md": "1faf87f282c40789554f9488b1f3d34e3b837b0cdfca92bb919fcba58b170241"
+    }
+  },
+  {
+    "id": "performance-testing",
+    "source": "references/skills/performance-testing/SKILL.md",
+    "gates": [
+      "G13"
+    ],
+    "http_only": false,
+    "task": "在同一流量与数据快照下比较新旧性能并复算尾延迟。",
+    "files": {
+      "SKILL.md": "e4a95855350eec4c70faf5c47df29c44385dd349ea7e8d6661050bd04637bfc0"
+    }
+  },
+  {
+    "id": "load-testing",
+    "source": "references/skills/load-testing/SKILL.md",
+    "gates": [
+      "G13"
+    ],
+    "http_only": false,
+    "task": "验证负载模型、请求成功率、升压与停止条件。",
+    "files": {
+      "SKILL.md": "4fcbb4d7b70388823550718c8aad4bf779c9188551bc20b42621810cb7172bb7"
+    }
+  },
+  {
+    "id": "capacity-planning",
+    "source": "references/skills/capacity-planning/SKILL.md",
+    "gates": [
+      "G13"
+    ],
+    "http_only": false,
+    "task": "根据实测吞吐与资源预算核定容量和余量。",
+    "files": {
+      "SKILL.md": "edbfc156ad8b0637f4eb746f286283960155ef4a8c59b8f4f45f194b77ce4981"
+    }
+  },
+  {
+    "id": "concurrency-testing",
+    "source": "references/skills/concurrency-testing/SKILL.md",
+    "gates": [
+      "G13"
+    ],
+    "http_only": false,
+    "task": "受控并行操作的竞争、去重及最终一致性验收。",
+    "files": {
+      "SKILL.md": "027312c2d52fdbdb94b04301f331a3fec70a4b1eb77ff4e4bdedf870d86b58ec"
+    }
+  },
+  {
+    "id": "security-acceptance-testing",
+    "source": "references/skills/security-acceptance-testing/SKILL.md",
+    "gates": [
+      "G13"
+    ],
+    "http_only": false,
+    "task": "按已批准的权限矩阵验收身份、拒绝路径和数据隔离。",
+    "files": {
+      "SKILL.md": "75efac046eef8227904c6ad4884be19184ce8ed772b2fc972c78478ab3fd6c08"
+    }
+  },
+  {
+    "id": "endurance-testing",
+    "source": "references/skills/endurance-testing/SKILL.md",
+    "gates": [
+      "G13"
+    ],
+    "http_only": false,
+    "task": "验证长时间运行、时钟连续性与降压恢复。",
+    "files": {
+      "SKILL.md": "ec9528289ef9a095617d69fdfb552d66ae6c767367d09b67dcfbb0f2652d84e7"
+    }
+  },
+  {
+    "id": "resource-profiling",
+    "source": "references/skills/resource-profiling/SKILL.md",
+    "gates": [
+      "G13"
+    ],
+    "http_only": false,
+    "task": "分析受控采样的处理器、内存、连接、队列及资源泄漏。",
+    "files": {
+      "SKILL.md": "8361ae0cab13e85820c80c6ddec7bd0a1cf9c6dcf7a89d7f971b9b9d42778474"
     }
   }
 ]

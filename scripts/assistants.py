@@ -42,7 +42,7 @@ def assistants(gates, http=None, roots=None):
         if not applicable or (http is False and spec["http_only"]):
             continue
         paths = resolve(spec, roots)
-        required = any(g <= "G12" for g in applicable)
+        required = any(g <= "G13" for g in applicable)
         routes.append(dict(id=spec["id"], gates=applicable, task=spec["task"], required=required,
                            http_only=spec["http_only"], references=paths,
                            mode="local-reference" if paths else ("missing" if required else "builtin")))
@@ -90,6 +90,20 @@ TECHNIQUES = "test-design-techniques"
 GENERATOR = "api-to-testcase-generator"
 PROPERTIES = "property-based-testing"
 TEST_TOPICS = {
+    "G13": {
+        "performance-testing": {"baseline": "Match performance inputs", "latency": "Recompute latency"},
+        "load-testing": {"load": "Check load bands", "stress": "Observe peak traffic"},
+        "capacity-planning": {"capacity": "Measure capacity", "headroom": "Check headroom"},
+        "concurrency-testing": {"contention": "Observe contention", "idempotent": "Verify idempotent effects"},
+        "security-acceptance-testing": {"permission": "Review permissions", "isolation": "Check ownership"},
+        "endurance-testing": {"soak": "Sustain traffic", "cooldown": "Verify cooldown"},
+        "resource-profiling": {"budget": "Check resource ceilings", "leak": "Detect retained resources"},
+        "fault-injection-testing": {"inject": "Contain injected faults", "recover": "Confirm recovery"},
+        "database-compatibility-testing": {"schema": "Inspect the schema", "transaction": "Exercise transactions"},
+        "data-migration-validation": {"snapshot": "Preserve representative history", "balance": "Reconcile every key"},
+        "property-based-testing": {"property": "Property catalog", "seeds": "Pin the edge cases you already know about"},
+        "regression-impact-analysis": {"impact": "Follow consumers", "history": "Replay accepted history"},
+    },
     "G12": {
         "consumer-integration-testing": {"inventory": "Identify deployed consumers", "integrity": "Check runtime integrity"},
         "end-to-end-testing": {"journey": "Trace a complete journey", "terminal": "Read terminal outcomes"},

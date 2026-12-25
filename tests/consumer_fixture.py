@@ -61,17 +61,17 @@ def model(ctx):
     return data
 
 
-def regression(ctx, run):
+def regression(ctx, run, when=1232):
     from test_refactor import iso
     root = ctx.root
     campaign, results, logs = {}, {}, {}
     for name in im.ACTIONS:
         log = read(root / previous.RUNS / "candidate" / (name + ".json"))
-        log.update(run_id=run, started=iso(1232), ended=iso(1232))
+        log.update(run_id=run, started=iso(when), ended=iso(when))
         logs["candidate/" + name + ".json"] = campaign[name] = log
     for name in paired.ACTIONS:
         log = read(root / previous.RUNS / (name + ".json"))
-        log.update(run_id=run, started=iso(1232), ended=iso(1232))
+        log.update(run_id=run, started=iso(when), ended=iso(when))
         if name == "run_legacy":
             log["results"]["run_id"] = run
         if name == "run_candidate":
@@ -81,10 +81,11 @@ def regression(ctx, run):
     return logs
 
 
-def capture(root, record):
+def capture(root, record, nested=None):
     from test_refactor import Audit, authority, iso, save
-    ctx = Audit(root)
-    ctx.run()
+    ctx = nested or Audit(root)
+    if not nested:
+        ctx.run()
     cfg = m.config(ctx)
     run = record["run_id"]
     pins = dict(cfg["assets"])
@@ -94,12 +95,19 @@ def capture(root, record):
         save(path, obj)
         pins[p] = sha(path.read_bytes())
     for p, raw in consumer.scripts(ctx).items():
-        (root / p).write_bytes(raw)
+        if not nested:
+            (root / p).write_bytes(raw)
         pins[p] = sha(raw)
-    write(m.MODEL, model(ctx))
-    logs = regression(ctx, run)
+    if not nested:
+        write(m.MODEL, model(ctx))
+    output = {}
+    logs = regression(ctx, run, 1330 if nested else 1232)
     for name, data in logs.items():
-        write(m.RUNS + "regression/" + name, data)
+        if not nested:
+            write(m.RUNS + "regression/" + name, data)
+        else:
+            data.update(started=iso(1330), ended=iso(1330))
+            output["regression/" + name] = data
     rows, reads = {}, {}
     order = [(chain, keys, i, key) for chain, keys in cfg["flows"].items() for i, key in enumerate(keys)]
     for sequence, (chain, keys, i, k) in enumerate(order):
@@ -123,7 +131,14 @@ def capture(root, record):
     for i, name in enumerate(engine.ACTIONS):
         value = live[name] if name in live else engine.derive(root, cfg, name, results, logs)
         results[name] = value
-        write(m.RUNS + name + ".json", dict(action=name, run_id=run, version=cfg["version"], plan=pins[engine.CONFIG],
-              started=iso(1210+i), ended=iso(1211+i), results=value))
+        entry = dict(action=name, run_id=run, version=cfg["version"], plan=pins[engine.CONFIG],
+                     started=iso(1210+i), ended=iso(1211+i), results=value)
+        if nested:
+            entry.update(started=iso(1330), ended=iso(1330))
+            output[name+".json"] = entry
+        else:
+            write(m.RUNS + name+".json", entry)
+    if nested:
+        return output
     save(authority(root) / "consumer-witness.json", dict(run_id=run, version=cfg["version"],
          observer="independent monitor", inputs=digest(ctx.consumer_inputs), files=pins))

@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-RECORD_VERSION = "11"
+RECORD_VERSION = "12"
 GATES = tuple(f"G{i:02}" for i in range(17))
 PHASES = ("plan", "interim", "final", "collect")
 STATES = ("FAIL", "BLOCKED", "PARTIAL", "STALE", "SKIPPED", "NOT_RUN", "PASS")
@@ -22,7 +22,7 @@ def catalog():
             "roles": rows["必须回收"].split("。")[0].split("、"),
         }
     roles = [r for card in cards.values() for r in card["roles"]]
-    if tuple(cards) != GATES or len(set(roles)) != len(roles) or len(roles) != 85:
+    if tuple(cards) != GATES or len(set(roles)) != len(roles) or len(roles) != 86:
         raise ValueError("invalid bundled gate catalog")
     return cards
 

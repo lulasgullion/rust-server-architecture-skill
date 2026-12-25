@@ -169,6 +169,9 @@ def prepare_plan(root, gate, obj):
     if gate == "G11":
         import comparison_fixture
         comparison_fixture.configure(root)
+    if gate == "G13":
+        import quality_fixture
+        quality_fixture.configure(root)
     if gate == "G12":
         import consumer_fixture
         consumer_fixture.configure(root)
@@ -290,6 +293,11 @@ def approve(root, gate, obj):
         for rel, data in consumer.artifacts(Audit(root), "render").items():
             (root / rel).write_bytes(data)
         entries["consumer-report"]["content"].update(consumer.facts(root))
+    if gate == "G13":
+        import quality
+        for rel, data in quality.artifacts(Audit(root), "render").items():
+            (root / rel).write_bytes(data)
+        entries["quality-report"]["content"].update(quality.facts(root))
     src = export(root, source, sources)
     for role, item in entries.items():
         approvals[role] = dict(reviewer="second-reader", basis="compared records for " + role,
@@ -361,7 +369,9 @@ def detail(root, gate, phase, obj, log):
             files[name] = rel
             hashes[name] = hashlib.sha256((root / rel).read_bytes()).hexdigest()
     if kind != "documents" and "G09" in audit.plans:
-        if "G12" in audit.plans:
+        if "G13" in audit.plans:
+            from quality import KIT
+        elif "G12" in audit.plans:
             from consumer import KIT
         elif "G11" in audit.plans:
             from comparison import KIT
@@ -432,6 +442,8 @@ def observation(root, gate, phase, obj):
         obj["independent_method"] = "read ledger"
         if gate in LIMITS:
             obj["measurements"] = dict.fromkeys(obj["measurements"], 10)
+            if gate == "G13":
+                obj["measurements"]["quality_metric"] = 10.0
         if gate in ENGINEERING:
             native = f"evidence/{gate}-native.json"
             obj["commands"]["tests"].update(exit_code=0, executed=1, failed=0, ignored=0, log=native)
@@ -629,6 +641,9 @@ def fill(root, gate, phase):
         if gate == "G11" and phase == "final":
             import comparison_fixture
             comparison_fixture.capture(root, obj)
+        if gate == "G13" and phase == "final":
+            import quality_fixture
+            quality_fixture.capture(root, obj)
         if gate == "G12" and phase == "final":
             import consumer_fixture
             consumer_fixture.capture(root, obj)
@@ -815,7 +830,7 @@ class Workflow(unittest.TestCase):
         report = Audit(self.root).run()
         self.assertTrue(report["complete"], report)
         self.assertEqual(len(report["gates"]), 17)
-        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 85)
+        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 86)
         self.assertEqual(report["highest"], "G15")
         self.assertEqual(report["gates"]["G12"]["final"]["passed"], 3)
         self.assertEqual(report["gates"]["G16"]["status"], "PASS")
@@ -829,7 +844,7 @@ class Workflow(unittest.TestCase):
             with self.subTest(gate=gate, phase="collect"):
                 self.mutate(gate, "collect", lambda o: o["deliveries"].popitem(), "fields")
 
-    def test_all_85_deliverables_are_required(self):
+    def test_all_86_deliverables_are_required(self):
         for gate in GATES:
             for role in CARDS[gate]["roles"]:
                 with self.subTest(gate=gate, role=role):
@@ -968,7 +983,7 @@ class ShortRun(unittest.TestCase):
         self.assertEqual(read(authority(full) / "case_oracles.json"), {})
         self.assertEqual(Audit(full).run()["operation_coverage"], {"status": "UNKNOWN"})
         project = read(full / "project.json")
-        self.assertEqual(project["version"], "11")
+        self.assertEqual(project["version"], "12")
         for old in ("1.9.1", "2", "3", "4", "5", "6", "7", "8", "9", "10"):
             project["version"] = old
             save(full / "project.json", project)

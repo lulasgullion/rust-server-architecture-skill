@@ -708,6 +708,15 @@
       "forbidden_effects": "zero"
     }
   },
+  "quality-report": {
+    "fields": "files fingerprint review",
+    "requirement": "专项质量报告、八图、四十维度、追溯、复算与可复跑交接包",
+    "checks": {
+      "files": "@quality.files",
+      "fingerprint": "@quality.fingerprint",
+      "review": "text"
+    }
+  },
   "quality-plan": {
     "fields": "metrics units candidate targets duration samples windows stop",
     "requirement": "指标单位、候选组合、目标来源、时长、窗口与停止条件",

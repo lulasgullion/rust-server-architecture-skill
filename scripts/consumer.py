@@ -46,7 +46,7 @@ def scripts(ctx):
     return files
 
 
-def evidence(ctx, proof, record, observer):
+def evidence(ctx, proof, record, observer, *, nested=None):
     pins = {}
     def capture(rel):
         if rel.startswith("scripts/"):
@@ -70,11 +70,12 @@ def evidence(ctx, proof, record, observer):
     if cfg["mode"] == "equivalent-replay":
         archive = read(capture(engine.ARCHIVE))
         observed = engine.history(cfg, archive, run)
-    cursor = timestamp(read(safe_path(ctx.root, "G12/interim.json"))["at"])
+    base = nested["folder"] if nested else m.RUNS
+    cursor = timestamp(nested["started"] if nested else read(safe_path(ctx.root, "G12/interim.json"))["at"])
     results, regression = {}, {}
-    folder = m.RUNS + "regression/"
+    folder = base + "regression/"
     for name in engine.ACTIONS:
-        log = read(capture(m.RUNS + name + ".json"))
+        log = read(capture(base + name + ".json"))
         cursor = comparison.chronology(log, name, record, pins[engine.CONFIG], cursor, timestamp(record["at"]))
         val = log["results"]
         if name in engine.LIVE:

@@ -112,6 +112,9 @@ def facts(root, gate, receipt, project, plans, policy):
             result["consumer"] = consumer.facts(root)
             result["journeys"] = {k: v["journey"] for k, v in raw.items()}
             result["readbacks"] = {k: v["readback"] for k, v in raw.items()}
+    if gate == "G13":
+        import quality
+        result["quality"] = quality.facts(root)
     if gate in ("G13", "G15", "G16"):
         result["detail"] = at(final["detail"])
     if gate in ("G13", "G15"):
@@ -195,6 +198,9 @@ def verify(gate, receipt, records, proof, ctx):
     if gate == "G12":
         from consumer import verify as verify_consumer
         verify_consumer(ctx, proof)
+    if gate == "G13":
+        from quality import verify as verify_quality
+        verify_quality(ctx, proof)
     ctx.delivered[gate] = records
     return policy
 
@@ -227,6 +233,8 @@ def bundle(ctx):
         api = safe_path(ctx.root, "evidence/field-api.md").read_text(encoding="utf8")
     return dict(project=ctx.project, gates=ctx.index(), deliveries={g: d for g, d in ctx.delivered.items() if g != "G16"},
                 history=ctx.history, operation_coverage=coverage(ctx), api=api,
+                quality_report=ctx.quality_report if "G13" in ctx.delivered else None,
+                quality_acceptance=ctx.quality_acceptance if "G13" in ctx.delivered else None,
                 consumer_report=ctx.consumer_report if "G12" in ctx.delivered else None,
                 consumer_acceptance=ctx.consumer_acceptance if "G12" in ctx.delivered else None,
                 comparison_report=ctx.comparison_report if "G11" in ctx.delivered else None,
