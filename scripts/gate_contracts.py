@@ -314,12 +314,11 @@ def raw_runs(ctx, gate, plan, record, proof):
                 same(receipt, dict(id=instance["id"], version=instance["version"],
                                    run_id=record["run_id"], mode=plan["mode"]), "instance receipt")
         if gate == "G11":
-            same(raw["level"], plan["mode"], "comparison grade")
+            same(raw["level"], ctx.comparison_scope["levels"][case["subject"]], "comparison grade")
             secondary.setdefault(raw["source"], set()).add(key)
             reference = sample(raw["source"], key)
             same(reference, dict(level=raw["level"], input=case["input"],
                                  value=raw["reference"]), "independent reference")
-            same(raw["reference"], raw["actual"], "normalized comparison")
         if gate == "G12":
             texts(raw, "journey consumer")
             secondary.setdefault(raw["readback"], set()).add(key)
@@ -441,7 +440,9 @@ def handoff(ctx, detail, proof):
         proof.add(KIT)
         same(hashes["startup"], proof.files[KIT], "pilot startup")
     if kind != "documents" and "G09" in ctx.plans:
-        if "G10" in ctx.plans:
+        if "G11" in ctx.plans:
+            from comparison import KIT
+        elif "G10" in ctx.plans:
             from integration import KIT
         else:
             from implementation import KIT
@@ -528,14 +529,16 @@ def failed_snapshot(ctx, gate, phase, state, stats):
     import testing
     import pilot
     import implementation
-    if gate == "G10":
+    if gate in ("G10", "G11"):
         import integration
-        for name in integration.POLICIES:
+        import comparison
+        stage = integration if gate == "G10" else comparison
+        for name in stage.POLICIES:
             try:
                 files["policy/" + name + ".json"] = digest(outside(ctx, name))
             except (ValueError, OSError, RecursionError) as exc:
                 files["policy/" + name + ".json"] = {"missing": type(exc).__name__}
-        for rel in integration.paths():
+        for rel in stage.paths():
             capture(rel)
     if gate == "G09":
         for name in implementation.policy_names(ctx):
@@ -648,6 +651,9 @@ def trust_templates(project):
     if through >= "G10":
         import integration
         spec.update({k: {} for k in integration.POLICIES})
+    if through >= "G11":
+        import comparison
+        spec.update({k: {} for k in comparison.POLICIES})
     for g in ("G08", "G09"):
         if g <= through:
             spec[g] = dict.fromkeys(("source", "artifact", "configuration",

@@ -207,6 +207,8 @@ def validate_plan(ctx, gate, plan, proof):
         require("dependencies" in exclusions, "missing no-dependency basis")
     if gate == "G14":
         require(not ctx.groups["pending"], "undecided operations")
+        require("static" not in [ctx.comparison_scope["shared"], *ctx.comparison_scope["levels"].values()],
+                "G11 static reference insufficient for readiness")
         for earlier, restricted in (("G09", "simulation"), ("G11", "static"), ("G12", "equivalent-replay")):
             require(ctx.plans[earlier]["mode"] != restricted, f"{earlier} insufficient for readiness")
     if "G10" <= gate <= "G15":

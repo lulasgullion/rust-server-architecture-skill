@@ -601,6 +601,15 @@
       "recovery": "rows"
     }
   },
+  "comparison-report": {
+    "fields": "files fingerprint review",
+    "requirement": "新旧系统差分测试与兼容性验证报告、八图、前七阶段追溯、差异裁定、累计回归和可执行交接包",
+    "checks": {
+      "files": "@comparison.files",
+      "fingerprint": "@comparison.fingerprint",
+      "review": "text"
+    }
+  },
   "comparison-plan": {
     "fields": "level builds inputs groups",
     "requirement": "对照等级、双侧制品、同输入上下文、计划分组",

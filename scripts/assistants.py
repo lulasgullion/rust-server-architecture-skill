@@ -42,7 +42,7 @@ def assistants(gates, http=None, roots=None):
         if not applicable or (http is False and spec["http_only"]):
             continue
         paths = resolve(spec, roots)
-        required = any(g <= "G10" for g in applicable)
+        required = any(g <= "G11" for g in applicable)
         routes.append(dict(id=spec["id"], gates=applicable, task=spec["task"], required=required,
                            http_only=spec["http_only"], references=paths,
                            mode="local-reference" if paths else ("missing" if required else "builtin")))
@@ -90,6 +90,18 @@ TECHNIQUES = "test-design-techniques"
 GENERATOR = "api-to-testcase-generator"
 PROPERTIES = "property-based-testing"
 TEST_TOPICS = {
+    "G11": {
+        "differential-testing": {"pair": "Pair independent observations", "isolate": "Isolate and restore"},
+        "api-compatibility-testing": {"endpoint": "Match endpoints", "rejection": "Compare rejections"},
+        "response-diff-analysis": {"structure": "Preserve structure", "normalize": "Constrain normalization"},
+        "behavior-equivalence-testing": {"transition": "Check state transitions", "effects": "Verify effects"},
+        "database-compatibility-testing": {"schema": "Inspect the schema", "transaction": "Exercise transactions"},
+        "data-migration-validation": {"snapshot": "Preserve representative history", "balance": "Reconcile every key"},
+        "fault-injection-testing": {"inject": "Contain injected faults", "recover": "Confirm recovery"},
+        "regression-impact-analysis": {"impact": "Follow consumers", "history": "Replay accepted history"},
+        GENERATOR: {"contract": "Quality Checklist", "execute": "Step 3 — Generate Test Code"},
+        PROPERTIES: {"property": "Property catalog", "regression": "Pin the edge cases you already know about"}},
+
     "G10": {
         "dependency-integration-testing": {"inventory": "Freeze the inventory", "instance": "Observe the instance"},
         "database-compatibility-testing": {"schema": "Inspect the schema", "transaction": "Exercise transactions"},

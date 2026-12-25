@@ -104,6 +104,8 @@ def facts(root, gate, receipt, project, plans, policy):
             result["receipts"] = {k: {n: i["receipt"] for n, i in v["instances"].items()}
                                   for k, v in raw.items()}
         elif gate == "G11":
+            import comparison
+            result["comparison"] = comparison.facts(root)
             result["references"] = {k: v["reference"] for k, v in raw.items()}
         else:
             result["journeys"] = {k: v["journey"] for k, v in raw.items()}
@@ -185,6 +187,9 @@ def verify(gate, receipt, records, proof, ctx):
     if gate == "G10":
         from integration import verify as verify_integration
         verify_integration(ctx, proof)
+    if gate == "G11":
+        from comparison import verify as verify_comparison
+        verify_comparison(ctx, proof)
     ctx.delivered[gate] = records
     return policy
 
@@ -217,6 +222,8 @@ def bundle(ctx):
         api = safe_path(ctx.root, "evidence/field-api.md").read_text(encoding="utf8")
     return dict(project=ctx.project, gates=ctx.index(), deliveries={g: d for g, d in ctx.delivered.items() if g != "G16"},
                 history=ctx.history, operation_coverage=coverage(ctx), api=api,
+                comparison_report=ctx.comparison_report if "G11" in ctx.delivered else None,
+                comparison_acceptance=ctx.comparison_acceptance if "G11" in ctx.delivered else None,
                 integration_report=ctx.integration_report if "G10" in ctx.delivered else None,
                 integration_acceptance=ctx.integration_acceptance if "G10" in ctx.delivered else None,
                 implementation_report=ctx.implementation_report if "G09" in ctx.delivered else None,

@@ -198,8 +198,9 @@ def successful_call(ctx, key, call, case, raw, proof, observer, run, gate):
         same(original, dict(reader=original["reader"], baseline=ctx.project["baseline"],
              run_id=run, invocation=call["id"], input=case["input"], environment=case["environment"],
              variant=case["variant"], level=raw["level"], value=raw["reference"],
-             outcome=data["outcome"], effects=data["effects"], emission=raw["emission"]),
+             outcome=data["outcome"], effects=data["effects"], emission=original["emission"]),
              "reference operation equivalence")
+        ctx.comparison_originals[key] = original["emission"]
 
 
 
@@ -325,6 +326,8 @@ def observe(ctx, gate, phase, record, proof):
         same(process["workspace"], ctx.fingerprint["workspace"], "process workspace")
         same(process["image"], ctx.fingerprint["composition"]["artifact"], "loaded artifact")
         require(timestamp(process["started"]) <= timestamp(record["at"]), "process started after capture")
+    if gate == "G11":
+        ctx.comparison_originals = {}
     calls = witness["calls"]
     fields(calls, [r["id"] for r in record["runs"]])
     selected = {c["id"]: c for c in plan["cases"] if c["id"] in calls}
@@ -393,8 +396,8 @@ def coverage(ctx):
     reachable = implemented & covered("G09") & covered("G12")
     success = reachable & covered("G14")
     equivalent = success & covered("G11")
-    if done("G11") and ctx.plans["G11"]["mode"] == "static":
-        equivalent.clear()
+    if done("G11"):
+        equivalent -= {k for k, v in ctx.comparison_scope["levels"].items() if v == "static"}
     return dict(status="VERIFIED" if done("G14") and equivalent == enabled else "INCOMPLETE",
                 dispositions=ctx.groups, documented=layer(documentation), implemented=layer(implemented),
                 reachable=layer(reachable), successful=layer(success), equivalent=layer(equivalent),
