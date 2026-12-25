@@ -449,24 +449,24 @@ class FullFields(unittest.TestCase):
 
 
 class Extractor(unittest.TestCase):
-    def test_openapi_nested_email(self):
-        email = {"type": "string", "minLength": 5, "maxLength": 100, "format": "email",
-                 "pattern": "@example[.]org$"}
+    def test_openapi_nested_format_and_pattern(self):
+        value = {"type": "string", "minLength": 5, "maxLength": 100, "format": "uri",
+                 "pattern": "^https://"}
         body = {"required": True, "content": {"application/json": {"schema": {
-            "type": "array", "items": {"$ref": "#/components/schemas/Address"}}}}}
-        doc = {"openapi": "3.1.0", "paths": {"/addresses/{id}": {
+            "type": "array", "items": {"$ref": "#/components/schemas/Probe"}}}}}
+        doc = {"openapi": "3.1.0", "paths": {"/probe/{id}": {
             "parameters": [{"name": "id", "in": "path", "schema": {"type": "integer"}}],
             "post": {"operationId": "update", "requestBody": body}}},
-            "components": {"schemas": {"Address": {"type": "object", "required": ["email"],
-                                                   "properties": {"email": email}}}}}
+            "components": {"schemas": {"Probe": {"type": "object", "required": ["value"],
+                                                 "properties": {"value": value}}}}}
         found = {}
         openapi(doc, "update", lambda p, k, v, b: found.update({(p, k): b}))
-        keys = {k: b for (p, k), b in found.items() if p.endswith("/*/email")}
-        self.assertEqual(set(keys), set(email) | {"required"})
+        keys = {k: b for (p, k), b in found.items() if p.endswith("/*/value")}
+        self.assertEqual(set(keys), set(value) | {"required"})
         self.assertEqual(keys["maxLength"], {"below": True, "at": True, "above": False})
         self.assertIn("null-value", keys["type"])
         self.assertEqual(len(keys["pattern"]), 4)
-        self.assertIn(("POST /addresses/{id}/path/id", "required"), found)
+        self.assertIn(("POST /probe/{id}/path/id", "required"), found)
         with self.assertRaisesRegex(ValueError, "operationId"):
             openapi(doc, "other", None)
 
@@ -493,7 +493,7 @@ class Extractor(unittest.TestCase):
             root = Path(tmp) / "record"
             initialize(root, "G03", "sample", "queue", "worker")
             fx.fill(root, "G02", "plan")
-            source(root, {"format": "email", "pattern": "@example[.]org$", "maxLength": 64})
+            source(root, {"format": "uri", "pattern": "^https://", "maxLength": 64})
             policy = authority(root) / "fields.json"
             spec = read(policy)
             runtime = dict(engine="validator", version="2", flags=[], matching="search",
@@ -513,18 +513,17 @@ class Extractor(unittest.TestCase):
             root = Path(tmp) / "record"
             initialize(root, "G03", "sample", "queue", "worker")
             fx.fill(root, "G02", "plan")
-            doc = dict(subject=OP, rules=[dict(path="event.region", constraint="region-pair",
+            doc = dict(subject=OP, rules=[dict(path="$/bounds", constraint="paired-bounds",
                 value="both or neither", variants=dict(both=True, neither=True, partial=False),
                 anchor="validator:42")])
             source(root, doc, "native")
-            from field_rules import artifacts
             rules = raw_rules(root)[INVENTORY]
             required = branches(rules)
             self.assertEqual(len(required), 6)
             examples = example_template(required)
             for item in examples.values():
                 item["input"]["value"] = item["branch"]["variant"]
-                item["expected"].update(state={}, field="event.region", code="checked")
+                item["expected"].update(state={}, field="$/bounds", code="checked")
             self.assertEqual(len(matrix(rules, required, examples)), 6)
             doc["rules"][0]["variants"].pop("partial")
             source(root, doc, "native")

@@ -270,12 +270,12 @@ fn sqlx_table_mapper_belongs_in_entity_file_and_projections_can_stay_in_reposito
         "apps/demo-server/src/modules/fixture_owner/mod.rs",
         "mod store;",
     );
-    let entity = "apps/demo-server/src/modules/fixture_owner/store/entity/item.rs";
-    let repository = "apps/demo-server/src/modules/fixture_owner/store/item_repository.rs";
+    let entity = "apps/demo-server/src/modules/fixture_owner/store/entity/sample.rs";
+    let repository = "apps/demo-server/src/modules/fixture_owner/store/sample_repository.rs";
     let table_mapper = r#"
         use sqlx::{any::AnyRow, Row};
-        struct ItemEntity { id: i64 }
-        impl ItemEntity {
+        struct SampleEntity { id: i64 }
+        impl SampleEntity {
             fn from_row(row: &AnyRow) -> sqlx::Result<Self> {
                 Ok(Self { id: row.try_get("id")? })
             }
@@ -283,8 +283,8 @@ fn sqlx_table_mapper_belongs_in_entity_file_and_projections_can_stay_in_reposito
     "#;
     let projection = r#"
         #[derive(sqlx::FromRow)]
-        struct ItemSummary { total: i64 }
-        struct ItemRepository;
+        struct SampleSummary { total: i64 }
+        struct SampleRepository;
     "#;
     fixture.write(entity, table_mapper);
     fixture.write(repository, projection);

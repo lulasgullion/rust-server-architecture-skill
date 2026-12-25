@@ -10,13 +10,13 @@ from field_sources import TYPES
 # Names describe probes. Expected decisions come from the project's reviewed contracts.
 PROFILES = {
     "email": "address malformed local-characters domain domain-case unicode-address",
-    "phone": "national international country-code separators wrong-digits",
     "name": "allowed-name reserved-name mixed-case disallowed-character duplicate-name",
     "password": "valid-secret weak-secret forbidden-character preserve-spaces no-echo",
     "decimal": "zero negative precision scale rounding overflow",
     "integer": "zero negative fractional overflow",
     "datetime": "valid-date invalid-date timezone leap-day range-order",
-    "id": "valid-id malformed-id missing-id wrong-owner unauthorized",
+    "id": "valid-id malformed-id",
+    "reference": "missing-id wrong-owner unauthorized",
     "enum": "unknown-member case-variant deprecated-member",
     "url": "allowed-url scheme host port path malformed-url",
     "file": "file-size file-count extension media-type signature filename",
@@ -132,7 +132,9 @@ def expand(contracts, rules):
     grouped = group_fields(rules)
     for item in contracts.values():
         for slot, meta in item["fields"].items():
-            profiles = set(meta["profiles"]) | (set(meta["types"]) & {"object", "array", "boolean"})
+            profiles = ids(meta["profiles"], "profiles") | (set(meta["types"]) & {"object", "array", "boolean"})
+            unknown = profiles - PROFILES.keys()
+            require(not unknown, f"unknown profiles {sorted(unknown)}; export custom constraints as native rules")
             meta["profiles"] = sorted(profiles)
             for variant in scenarios(meta["types"], profiles, grouped[slot]):
                 meta["checks"].setdefault(variant, None)
@@ -239,7 +241,7 @@ def verify_profile(meta, variant, sample):
     require(sample["present"] == (variant != "omitted"), "wrong presence scenario")
     profiles = set(meta["profiles"])
     specific = {p for p in profiles if variant in PROFILES[p].split()}
-    if specific & {"email", "phone", "name", "password", "url"} and "string" in types:
+    if specific & {"email", "name", "password", "url"} and "string" in types:
         require(type(value) is str and value, "specialist string sample required")
     if variant in ("address", "domain", "local-characters", "domain-case", "unicode-address"):
         require(type(value) is str and value.count("@") == 1 and all(value.split("@")) and not any(c.isspace() for c in value),
@@ -284,10 +286,6 @@ def verify_profile(meta, variant, sample):
     if variant == "unknown-member":
         require(meta.get("members") and digest(value) not in set(map(digest, meta["members"])),
                 "unknown enum member required")
-    if variant == "international":
-        require(type(value) is str and value.startswith("+"), "international prefix required")
-    if variant == "separators":
-        require(type(value) is str and re.search(r"[ ()-]", value), "phone separator required")
     if variant == "mixed-case":
         require(any(c.isupper() for c in value) and any(c.islower() for c in value), "mixed case required")
     if variant in ("invalid-element", "order", "nested-element"):

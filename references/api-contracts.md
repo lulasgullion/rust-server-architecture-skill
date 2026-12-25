@@ -61,14 +61,14 @@ discover 生成 `api.template.json`。用它定位字段，从独立依据填写
 
 | profiles 值 | 补充核对 |
 |---|---|
-| email | 有效和畸形地址、本地部分、域名、域名大小写、Unicode 地址 |
-| phone | 本地和国际号码、国家区号、分隔符、位数 |
+| email | JSON Schema 的 email 和 idn-email 格式，检查语法、本地部分、域名大小写和 Unicode |
 | name | 可用名、保留名、大小写、字符、重复 |
 | password | 强弱、禁止字符、保留空格、禁止回显 |
 | decimal | 零、负数、精度、标度、舍入、溢出 |
 | integer | 零、负数、小数、溢出 |
 | datetime | 合法和非法日期、时区、闰日、范围先后 |
-| id | 合法性、格式、存在性、归属与权限 |
+| id | 标识符格式正确与错误，声明 uuid 时自动启用 |
+| reference | 引用不存在、归属不符、无权限，仅在契约明确引用资源时添加 |
 | enum | 集合外值、大小写、废弃成员，声明的枚举另测每一项 |
 | url | 允许地址、协议、主机、端口、路径、错误格式 |
 | file | 大小、数量、扩展名、媒体类型、内容签名、名称 |
@@ -76,12 +76,14 @@ discover 生成 `api.template.json`。用它定位字段，从独立依据填写
 | object | 空对象、缺属性、额外属性、嵌套和深度 |
 | boolean | 真、假、字符串布尔、数字布尔 |
 
+例如，请求追踪 ID 声明为 uuid 时只需要 id。若同一格式用于受访问控制的资源引用，在受控契约中同时指定 id 和 reference。项目特有的格式、前缀、分隔符和组合规则通过 [native 来源](field-rules.md)声明每个分支，并提供独立判据。
+
 完成契约后执行 extract、examples、render，顺序见[门禁手册](refactor-cli.md)。examples 自动生成每条分支和部分固定输入，保留缺失与 null 的区别。原生场景的条件、数据准备及跨字段组合仍由项目提供。
 
-- 每条专项输入的 context.condition 记录前置条件和构造方法。数字、日期、账号、文件等依赖实现的操作语义从独立判据、项目原生断言及事件核实。检查器核对固定字面量、适用的类型、部分结构、边界及来源绑定，不凭字段名猜具体阈值。
+- 每条专项输入的 context.condition 记录前置条件和构造方法。数字、日期、资源引用、文件等依赖实现的操作语义从独立判据、项目原生断言及事件核实。检查器核对固定字面量、适用的类型、部分结构、边界及来源绑定，不凭字段名猜具体阈值。
 - 当 format 与 pattern 共存时自动增加 priority。其他联合失败在 conflicts 中登记，例如 `{"lengthAndFormat":["maxLength","format"]}`，expand 增加 priority-lengthAndFormat。样本 context.conflicts 列出同时失败的规则，state.winner 必须为 order 中最早者，轨迹中必须有相同的首个失败事件。跨字段优先级用原生规则另建决策分支。
 - expected 必须含 accepted、code、field、normalized、state、effects。state 至少含 outcome、message、readback。outcome 必须来自操作结果表。响应方向的 accepted 表示字段满足该响应契约，即使 HTTP 返回 422，正确的错误体也应通过。readback 应包含实际状态码、终态和允许/禁止副作用的读回。默认值、条件规则和特殊计量以真实原生语义为准。
-- 仅允许使用可公开的合成样本。secret 场景要求 context.synthetic 为 true、normalized 为 `[redacted]`、state.leaked 为 false，实测值须一致。禁止把真实密码、签名、访问令牌或用户数据写入样例和快照。布尔标志不能代替日志审查。
+- 仅允许使用可公开的合成样本。secret 场景要求 context.synthetic 为 true、normalized 为 `[redacted]`、state.leaked 为 false，实测值须一致。禁止把真实密码、签名、访问令牌或敏感数据写入样例和快照。布尔标志不能代替日志审查。
 - G05 精确重算接口总表、请求和响应表、规则详情及输入输出示例，并按独立 oracles.json 比对。G06 依据 G04 分母核对每项设计。将项目原生契约、文档、错误映射及证据一起交付。
 
 ## G07–G14 执行与原始读回

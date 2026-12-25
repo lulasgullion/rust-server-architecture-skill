@@ -20,7 +20,7 @@ G02 的 sources 合并后与所有处置逐项相等。G03 执行 fields discove
 
 ```json
 {
-  "publish": {
+  "probe.read": {
     "reviewer": "contract-review-job",
     "contract": "<api.json 中该操作对象的摘要>",
     "export": {"file": "evidence/discovery.json", "sha256": "<文件摘要>"}
@@ -32,18 +32,18 @@ G02 的 sources 合并后与所有处置逐项相等。G03 执行 fields discove
 
 ```json
 {
-  "subject": "publish",
-  "registration": "router@revision#publish",
-  "binding": "input@revision#contact",
+  "subject": "probe.read",
+  "registration": "router@revision#read",
+  "binding": "input@revision#value",
   "serialization": "consumer@revision#ack",
   "outcomes": ["ack", "reject"],
   "absent": ["response"],
   "fields": {
     "slot-<计算值>": {
-      "anchor": "validator@revision#mail",
+      "anchor": "validator@revision#length",
       "direction": "request", "outcome": "", "location": "message",
-      "path": "$/contact", "aliases": ["email"],
-      "types": ["string"], "profiles": ["email"], "unit": "bytes",
+      "path": "$/value", "aliases": ["raw_value"],
+      "types": ["string"], "profiles": [], "unit": "bytes",
       "environments": ["worker"],
       "constraints": {"type": "string", "maxLength": 100}
     }
@@ -67,15 +67,15 @@ OpenAPI 接受 3.0 与 3.1 JSON 的受支持子集。3.0 的 nullable 需要显�
   "observations": {
     "F-<分支>": {
       "input": "<样本摘要>",
-      "branch": {"subject":"publish","rule":"field-<规则>","environment":"worker","variant":"above"},
+      "branch": {"subject":"probe.read","rule":"field-<规则>","environment":"worker","variant":"above"},
       "predicate": "length-test#above", "matched": true,
       "decision": {
-        "accepted":false,"field":"$/contact","code":"TOO_LONG","normalized":"<观测值>",
+        "accepted":false,"field":"$/value","code":"TOO_LONG","normalized":"<观测值>",
         "state":{"outcome":"reject","message":"too long","readback":{"writes":0}},"effects":[]
       },
       "events":[
-        {"rule":"field-<类型>","field":"$/contact","accepted":true,"normalized":"<观测值>"},
-        {"rule":"field-<规则>","field":"$/contact","accepted":false,"normalized":"<观测值>"}
+        {"rule":"field-<类型>","field":"$/value","accepted":true,"normalized":"<观测值>"},
+        {"rule":"field-<规则>","field":"$/value","accepted":false,"normalized":"<观测值>"}
       ],
       "native":{},
       "control":{"positive":"F-<对照>","rule":"field-<规则>","peers":"<其余输入摘要>","code":"TOO_LONG"},

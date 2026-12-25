@@ -26,8 +26,8 @@ class ApiContract(unittest.TestCase):
         self.proof = Evidence(self.root)
 
     def http(self):
-        address = {"type": "string", "format": "email", "maxLength": 40, "pattern": "@a.test$"}
-        body = {"type": "object", "required": ["email"], "properties": {"email": address}}
+        value = {"type": "string", "format": "uri", "maxLength": 40, "pattern": "^https://"}
+        body = {"type": "object", "required": ["value"], "properties": {"value": value}}
         op = {"operationId": OP, "requestBody": {"content": {"application/json": {"schema": body}}},
               "responses": {
                   "200": {"description": "OK", "headers": {"X-Count": {"schema": {"type": "integer"}}},
@@ -50,8 +50,8 @@ class ApiContract(unittest.TestCase):
     def test_names_do_not_define_semantics_and_secrets_remain_protected(self):
         from api_contracts import expand
         source(self.root, {"type": "object", "properties": {
-            "email": {"type": "string"}, "fileId": {"type": "string"},
-            "mobile": {"type": "integer"}, "newPassword": {"type": "string"},
+            "url": {"type": "string"}, "fileId": {"type": "string"},
+            "count": {"type": "integer"}, "newPassword": {"type": "string"},
             "key": {"type": "string", "format": "uuid"},
         }})
         policy = read(self.policy / "fields.json")
@@ -60,15 +60,54 @@ class ApiContract(unittest.TestCase):
         rules = inventory(policy, self.groups, self.proof)
         spec = draft(policy, rules)
         fields = {f["path"].split("/")[-1]: f for f in spec[OP]["fields"].values()}
-        for key in ("email", "fileId", "mobile"):
+        for key in ("url", "fileId", "count"):
             self.assertEqual(fields[key]["profiles"], [])
             self.assertIn("preconditions", fields[key])
         self.assertEqual(fields["key"]["profiles"], ["id"])
         self.assertEqual(fields["newPassword"]["profiles"], ["password"])
-        fields["mobile"]["profiles"] = ["integer"]
+        fields["count"]["profiles"] = ["integer"]
         expand(spec, rules)
-        self.assertIn("fractional", fields["mobile"]["checks"])
+        self.assertIn("fractional", fields["count"]["checks"])
         self.assertNotIn("fractional", fields["fileId"]["checks"])
+
+    def test_resource_checks_require_an_explicit_reference(self):
+        from api_contracts import expand
+        source(self.root, {"type": "string", "format": "uuid"})
+        policy = read(self.policy / "fields.json")
+        policy[OP][0]["semantics"] = dict(engine="validator", version="1", flags=[],
+                                          matching="assertion", unit="codepoints", normalization="none")
+        fx.save(self.policy / "fields.json", policy)
+        rules = inventory(policy, self.groups, self.proof)
+        fx.api(self.root)
+        contract = read(self.policy / "api.json")
+        field = next(iter(contract[OP]["fields"].values()))
+        field["checks"]["valid-id"] = True
+        self.assertIn("malformed-id", field["checks"])
+        required = {"missing-id", "wrong-owner", "unauthorized"}
+        self.assertTrue(required.isdisjoint(field["checks"]))
+        bind(policy, dict(rules), contract, self.proof)
+        field["profiles"].append("reference")
+        with self.assertRaisesRegex(ValueError, "wrong-owner"):
+            bind(policy, dict(rules), contract, self.proof)
+        expand(contract, rules)
+        for variant in required:
+            self.assertIsNone(field["checks"][variant])
+            field["checks"][variant] = False
+        bind(policy, dict(rules), contract, self.proof)
+
+    def test_format_profiles_do_not_depend_on_the_field_name(self):
+        from api_contracts import inferred
+        for kind in ("email", "idn-email"):
+            rule = dict(path="$/value", source=dict(kind="schema"), value=kind)
+            self.assertEqual(inferred({"format": rule}), (["string"], ["email"]))
+
+    def test_unknown_profile_requires_native_rules(self):
+        from api_contracts import expand
+        rules, _, spec = self.http()
+        field = next(iter(spec[OP]["fields"].values()))
+        field["profiles"].append("custom")
+        with self.assertRaisesRegex(ValueError, "native rules"):
+            expand(spec, rules)
 
     def test_response_headers_nested_arrays_and_statuses(self):
         rules, _, spec = self.http()
@@ -101,12 +140,12 @@ class ApiContract(unittest.TestCase):
             for key in field["checks"]:
                 field["checks"][key] = key == "present"
         bind(policy, dict(rules), spec, self.proof)
-        email = next(f for f in item["fields"].values() if "email" in f["profiles"])
-        self.assertIn("priority", email["checks"])
-        email["checks"].pop("domain")
-        with self.assertRaisesRegex(ValueError, "domain"):
+        url = next(f for f in item["fields"].values() if "url" in f["profiles"])
+        self.assertIn("priority", url["checks"])
+        url["checks"].pop("scheme")
+        with self.assertRaisesRegex(ValueError, "scheme"):
             bind(policy, dict(rules), spec, self.proof)
-        email["checks"]["domain"] = False
+        url["checks"]["scheme"] = False
         item["outcomes"].pop("422")
         with self.assertRaisesRegex(ValueError, "422"):
             bind(policy, dict(rules), spec, self.proof)
@@ -114,7 +153,7 @@ class ApiContract(unittest.TestCase):
     def test_additional_profile_and_competing_errors(self):
         from api_contracts import expand
         rules, _, spec = self.http()
-        field = next(item for item in spec[OP]["fields"].values() if "email" in item["profiles"])
+        field = next(item for item in spec[OP]["fields"].values() if "url" in item["profiles"])
         field["profiles"].append("name")
         field["conflicts"]["limits"] = ["maxLength", "format"]
         expand(spec, rules)
@@ -173,14 +212,14 @@ class ApiContract(unittest.TestCase):
 
     def test_each_profile_expands(self):
         self.assertEqual(set(PROFILES), set(
-            "email phone name password decimal integer datetime id enum url file array object boolean".split()))
+            "email name password decimal integer datetime id reference enum url file array object boolean".split()))
         for name, probes in PROFILES.items():
             actual = scenarios(["string"], [name], {})
             self.assertTrue(set(probes.split()) <= set(actual))
             self.assertIn("explicit-null", actual)
 
     def test_native_profile_does_not_unpack_list_as_native_parameter(self):
-        source(self.root, dict(subject=OP, rules=[dict(path="$/name", constraint="type", value="string",
+        source(self.root, dict(subject=OP, rules=[dict(path="$/value", constraint="type", value="string",
                variants={"is-string": True, "wrong-type": False, "null-value": False},
                anchor="validator:1")]), "native")
         fx.api(self.root)
@@ -193,7 +232,7 @@ class ApiContract(unittest.TestCase):
 
     def test_priority_and_secret_assertions(self):
         rule = dict(subject=OP, slot="x", direction="request", constraint="profile", path="$")
-        meta = dict(order=["format", "pattern"], security="public", profiles=["email"], types=["string"])
+        meta = dict(order=["format", "pattern"], security="public", profiles=["url"], types=["string"])
         contracts = {OP: dict(fields={"x": meta}, outcomes={"422": "invalid"})}
         sample = dict(value="bad", present=True, context=dict(condition="both invalid",
                                                              conflicts=["format", "pattern"]))

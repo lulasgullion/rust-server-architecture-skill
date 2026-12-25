@@ -18,6 +18,8 @@
 
 历史记录使用生成时的检查器和配套文档复验，原版可从标签 `v1.9.1` 取得。阶段卡和交付要求参与封存摘要计算，直接修改旧版版本号或字段会使证据失效。切换到当前格式时保留旧目录，另建记录与策略目录，按原始来源复核并重新封存。
 
+记录格式与专项清单分别管理。复验旧的格式 2 记录时，使用生成记录时的提交。迁移到当前清单时重新执行 discover 和 expand，按独立来源为资源引用补充 reference，清单外的专项通过 native 逐项保留原有分支与判据。不得直接删减历史用例。
+
 ## 一句话委托和自动执行
 
 > 使用 $rust-server-architecture 重构当前项目。
@@ -134,7 +136,7 @@ python -c "import hashlib,json,sys; d=json.load(open(sys.argv[1],encoding='utf-8
 
 ### 质量、就绪与灰度
 
-G04 的 limits 为每个适用门保存指标名到 op、unit、target 的映射，各门计划原样引用，终验 measurements 填同名实测值。时长单位 s，样本与损失单位 count，流量单位 %。其余指标由项目定义，阈值来自合同、运行基线或批准的质量目标。不得为缩短运行而修改原计划。
+G04 的 limits 为每个适用门保存指标名到 op、unit、target 的映射，各门计划原样引用，终验 measurements 填同名实测值。时长单位 s，样本与损失单位 count，流量单位 %。其余指标由项目定义，阈值来自服务等级约定、运行基线或批准的质量目标。不得为缩短运行而修改原计划。
 
 1. G13 采用 runtime。必须包含 duration_seconds、samples 下限及 quality_metric 上限或下限。detail 包含 complete 布尔真、stop 为 completed、target_source、units 和 windows。每个窗口有 start、end、samples、metrics，时段连续，样本正整数。metrics 覆盖除时长和样本外全部硬指标，每窗单验，汇总填各指标最差窗口值。全局分位数按原始样本另算。提前终止保持 PARTIAL，保留失败和未执行尾项。
 2. G14 采用 rehearsal。必须有 recovery_seconds 和 lost_units 上限及实测。核对同一组合上的全部必测键、原生命令、启用清单、依赖实证和回退结果。就绪通过不构成发布授权。
