@@ -26,9 +26,11 @@ metadata:
 
 第五阶段 G08 强制执行[项目工程建设与试点开发验证](references/pilot.md)。先读 assist G08 的五项方法，应用 pilot-project-engineering、pilot-test-driven-development、pilot-code-review、api-to-testcase-generator 和 property-based-testing。由 Skill 编写项目真实源码、原生工具和可复现脚本，按任务保留失败、通过和重构历史。执行 pilot scope 和 package，受控构建后封存 plan，再用 pilot prepare、check 逐文件、接口、字段与场景复核实现。实际运行生成的 run_pilot.py 和原生测试，独立核准制品、结果和恢复状态。final 后 pilot render，核验 25 章、八图、20 份标准文件及干净副本启动包。仅试点用 pilot 任务并执行 G16。通过只放行同类批次。
 
-新建记录使用格式 7。遇到旧格式时保留原件，使用对应版本复验，切换格式须另建记录。对带版本 HTTP 复核具体成功状态，字段拒绝码须为单值。终验缺行纳入未执行历史。原生测试另核对独立冻结的 execution.checks、实际引擎选择、程序摘要、必需断言回执与独立补跑号。配置缺失或提前返回不得计为通过。
+第六阶段 G09 强制执行[项目分批重构开发与实施验证](references/implementation.md)。阅读 assist G09，逐批应用 batch-implementation-planning、batch-code-implementation、pilot-test-driven-development、pilot-code-review、architecture-conformance-review、api-to-testcase-generator、property-based-testing 和 regression-impact-analysis。按 G04 全部批次编写实际工程，运行 implementation scope，再逐批 package、prepare、check、seal 和 status。独立核实每次实现、累计测试、恢复读回与二十项门禁。全批完成后封存 G09 计划、中验、终验，运行 implementation render 核验三十章八图、三十份总交付和每批九份记录、前五阶段双向追溯、源码与运行包。仅到本阶段取 batch，执行 G16 干净复验。
 
-按实际来源建立历史批次登记、操作和字段清单。所有样本复算同字段约束，单项反例配同环境正例。普通和字段用例逐一核对完整输出。交接前核实变异子运行、执行全集、候选指纹与历史失效。每门运行 preview 核对可推导值，按 81 项角色清单补齐原始事实和独立复核，执行 collect。G16 使用 bundle 核对交接原件和干净副本。缺少独立判据、原始采集或复核时如实阻断，禁止用测试夹具代签。公共规则只引用协议、已冻结契约和可测事实，项目特有约束放在该项目的独立策略和原生适配器中。
+新建记录使用格式 8。遇到旧格式时保留原件，使用对应版本复验，切换格式须另建记录。对带版本 HTTP 复核具体成功状态，字段拒绝码须为单值。终验缺行纳入未执行历史。原生测试另核对独立冻结的 execution.checks、实际引擎选择、程序摘要、必需断言回执与独立补跑号。配置缺失或提前返回不得计为通过。
+
+按实际来源建立历史批次登记、操作和字段清单。所有样本复算同字段约束，单项反例配同环境正例。普通和字段用例逐一核对完整输出。交接前核实变异子运行、执行全集、候选指纹与历史失效。每门运行 preview 核对可推导值，按 82 项角色清单补齐原始事实和独立复核，执行 collect。G16 使用 bundle 核对交接原件和干净副本。缺少独立判据、原始采集或复核时如实阻断，禁止用测试夹具代签。公共规则只引用协议、已冻结契约和可测事实，项目特有约束放在该项目的独立策略和原生适配器中。
 
 1. **学习与定界。** 读项目指令、原始委托、上次记录和最近决定，识别源栈、目标栈、部署方式、实际注册、消费者、数据所有权、后台任务、共享能力、权限与副作用。读[执行规范](references/backend-refactor.md)第 1、2、5 节。未指定迁移技术栈时沿用项目自身技术约束，不擅自切换语言。对可逆工作自主推进，只有关键需求或授权无法确定时才询问。
 2. **启动与续跑。** 从 Skill 目录使用 [refactor.py](scripts/refactor.py)。先找既有记录，续跑时按原委托、外部策略和已存摘要执行 report，从最早失效门恢复。新委托在允许位置自动调用 `python -B <Skill目录>/scripts/refactor.py start <记录目录>`，按实际情况补范围、版本、环境、模板标记和政策目录。生成的发现提示须由实际清单核实。保护独立策略和原始证据，不在公共仓库放入项目私有资料。

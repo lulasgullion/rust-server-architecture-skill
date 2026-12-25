@@ -156,6 +156,9 @@ def prepare_plan(root, gate, obj):
         if gate == "G08":
             import pilot_fixture
             pilot_fixture.configure(root, obj)
+        else:
+            import implementation_fixture
+            implementation_fixture.configure(root, obj)
         obj["version"] = digest(obj["composition"])
         save(policy / (gate + ".json"), obj["composition"])
     if "G10" <= gate <= "G15":
@@ -258,6 +261,11 @@ def approve(root, gate, obj):
         for rel, data in pilot.artifacts(Audit(root), "render").items():
             (root / rel).write_bytes(data)
         entries["pilot-report"]["content"].update(pilot.facts(root))
+    if gate == "G09":
+        import implementation
+        for rel, data in implementation.artifacts(Audit(root), "render").items():
+            (root / rel).write_bytes(data)
+        entries["implementation-report"]["content"].update(implementation.facts(root))
     src = export(root, source, sources)
     for role, item in entries.items():
         approvals[role] = dict(reviewer="second-reader", basis="compared records for " + role,
@@ -328,6 +336,12 @@ def detail(root, gate, phase, obj, log):
         for name, rel in [("source", SOURCE), ("dependencies", "evidence/G08-dependencies.bin"), ("startup", KIT)]:
             files[name] = rel
             hashes[name] = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+    if kind != "documents" and "G09" in audit.plans:
+        from implementation import KIT
+        for name in ("source", "startup", "artifact"):
+            if name in files:
+                files[name] = KIT if name == "startup" else f"evidence/G09-{name}.bin"
+                hashes[name] = hashlib.sha256((root / files[name]).read_bytes()).hexdigest()
     hashes["documents"] = export(root, files["documents"], pkg)["sha256"]
     checks = {k: dict(method="native verification", exit_code=0, observed=1, log=log) for k in files}
     checks["documents"]["log"] = "evidence/clean-readback.json"
@@ -491,14 +505,31 @@ def make_testing_scope(root):
     from testing import artifacts
     from testing_model import ADAPTER
     scope = artifacts(Audit(root), "scope")["test-scope.template.json"]
-    wire = b"""import json, sys
+    wire = b"""import json, os, sys
 job = json.load(sys.stdin)
 x = job["input"]
 if job["action"] == "property":
     text = json.dumps(x)
     print(json.dumps(dict(encoded=text, decoded=json.loads(text))))
 else:
-    print(json.dumps(dict(observed=dict(result=len(x)), cleanup=True)))
+    b = job["case"]["binding"]
+    if b["kind"] == "matrix" and b["operation"] == "delete.v1":
+        result = dict(result=dict(rejected=True, effects=[]))
+    elif b["kind"] == "matrix" and os.environ.get("PILOT_PROJECT"):
+        import runpy
+        from pathlib import Path
+        base = Path(os.environ["PILOT_PROJECT"])
+        value = runpy.run_path(str(base/"src/core/main.py"))["handle"]()
+        result = dict(result=value, outcome="done", emission=dict(document={}, metadata={}),
+                      code="delivered", effects=dict(store=dict(before=value-1, after=value)))
+    elif b["kind"] in ("scenario", "risk"):
+        result = dict(response={}, code=x["condition"].split()[-1], outcome="done", status="",
+                      after=x["before"], effects=[], violations=[])
+        if b["risk"]:
+            result["risk"] = dict(writes=0)
+    else:
+        result = dict(result=len(x))
+    print(json.dumps(dict(observed=result, cleanup=True)))
 """
     (root / ADAPTER).write_bytes(wire)
     scope["adapter_sha256"] = hashlib.sha256(wire).hexdigest()
@@ -742,7 +773,7 @@ class Workflow(unittest.TestCase):
         report = Audit(self.root).run()
         self.assertTrue(report["complete"], report)
         self.assertEqual(len(report["gates"]), 17)
-        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 81)
+        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 82)
         self.assertEqual(report["highest"], "G15")
         self.assertEqual(report["gates"]["G12"]["final"]["passed"], 3)
         self.assertEqual(report["gates"]["G16"]["status"], "PASS")
@@ -756,7 +787,7 @@ class Workflow(unittest.TestCase):
             with self.subTest(gate=gate, phase="collect"):
                 self.mutate(gate, "collect", lambda o: o["deliveries"].popitem(), "fields")
 
-    def test_all_81_deliverables_are_required(self):
+    def test_all_82_deliverables_are_required(self):
         for gate in GATES:
             for role in CARDS[gate]["roles"]:
                 with self.subTest(gate=gate, role=role):
@@ -895,8 +926,8 @@ class ShortRun(unittest.TestCase):
         self.assertEqual(read(authority(full) / "case_oracles.json"), {})
         self.assertEqual(Audit(full).run()["operation_coverage"], {"status": "UNKNOWN"})
         project = read(full / "project.json")
-        self.assertEqual(project["version"], "7")
-        for old in ("1.9.1", "2", "3", "4", "5", "6"):
+        self.assertEqual(project["version"], "8")
+        for old in ("1.9.1", "2", "3", "4", "5", "6", "7"):
             project["version"] = old
             save(full / "project.json", project)
             save(authority(full) / "mandate.json", project)

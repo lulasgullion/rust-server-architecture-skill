@@ -42,7 +42,7 @@ def assistants(gates, http=None, roots=None):
         if not applicable or (http is False and spec["http_only"]):
             continue
         paths = resolve(spec, roots)
-        required = any(g <= "G08" for g in applicable)
+        required = any(g <= "G09" for g in applicable)
         routes.append(dict(id=spec["id"], gates=applicable, task=spec["task"], required=required,
                            http_only=spec["http_only"], references=paths,
                            mode="local-reference" if paths else ("missing" if required else "builtin")))
@@ -90,6 +90,16 @@ TECHNIQUES = "test-design-techniques"
 GENERATOR = "api-to-testcase-generator"
 PROPERTIES = "property-based-testing"
 TEST_TOPICS = {
+    "G09": {
+        "batch-implementation-planning": {"plan": "Reconcile the wave", "checkpoint": "Set a checkpoint"},
+        "batch-code-implementation": {"implement": "Implement the task", "restore": "Verify the source and recovery"},
+        "architecture-conformance-review": {"boundary": "Check the dependency graph", "deviation": "Resolve design drift"},
+        "regression-impact-analysis": {"impact": "Follow consumers", "history": "Replay accepted history"},
+        "pilot-test-driven-development": {"red": "Expose a specific failure", "green": "Implement and repeat"},
+        "pilot-code-review": {"architecture": "Inspect the implementation", "review": "Check independent evidence"},
+        GENERATOR: {"contract": "Quality Checklist", "execute": "Step 3 — Generate Test Code"},
+        PROPERTIES: {"property": "Property catalog", "regression": "Pin the edge cases you already know about"}},
+
     "G08": {
         "pilot-project-engineering": {"selection": "Choose the pilot", "build": "Build from clean sources",
                                       "recovery": "Rehearse restoration"},

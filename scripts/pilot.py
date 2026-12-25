@@ -81,7 +81,7 @@ def checks_template(ctx):
                 findings=[], limitations="")
 
 
-def check_actions(ctx, proof, checks, record):
+def check_actions(ctx, proof, checks, record, observer=None):
     ref = checks_template(ctx)
     fields(checks, ref)
     fields(checks["actions"], m.ACTIONS)
@@ -115,12 +115,12 @@ def check_actions(ctx, proof, checks, record):
     same(r["pending"], [], "unclean rollback")
     fields(checks["readbacks"], ref["readbacks"])
     last = None
-    pointer = outside(ctx, "witness-G08-final")
+    observer = observer or outside(ctx, "witness-G08-final")["observer"]
     for phase in ("before", "changed", "restored"):
         row = read(proof.add(checks["readbacks"][phase]))
         fields(row, "phase observer at run_id version state".split())
         same(row["phase"], phase, "restore phase")
-        same(row["observer"], pointer["observer"], "independent recovery observer")
+        same(row["observer"], observer, "independent recovery observer")
         for key in ("run_id", "version"):
             same(row[key], record[key], "restore " + key)
         at = timestamp(row["at"])

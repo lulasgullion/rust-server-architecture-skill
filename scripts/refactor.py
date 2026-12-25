@@ -15,6 +15,7 @@ import testing
 import testing_model
 import pilot
 import pilot_model
+import implementation
 import refactoring_plan as design
 from assistants import assistants, instructions
 from field_rules import artifacts, failed_hits, coverage, field_observation, field_plan
@@ -63,6 +64,8 @@ def initialize(root, through, scope, source, target, rust_workspace=False, *,
         (root / "evidence/tests").mkdir()
     if through >= "G08":
         (root / "evidence/pilot").mkdir()
+    if through >= "G09":
+        (root / "evidence/implementation/batches").mkdir(parents=True)
     write(root / "project.json", project)
     for name, spec in trust_templates(project).items():
         write(policy / (name + ".json"), spec)
@@ -167,6 +170,8 @@ class Audit:
                 external = testing_model.plan_evidence(self, gate, proof, external)
             if gate == "G08":
                 external = pilot_model.plan_evidence(self, record, proof, external)
+            if gate == "G09":
+                external = implementation.plan_evidence(self, record, proof, external)
             self.input_digest[gate] = proof.files[record["inputs"]]
             self.plans[gate] = record
             row.update({k: record[k] for k in ("version", "environment", "mode", "exclusions")
@@ -212,6 +217,8 @@ class Audit:
                     external = runtime.observe(self, gate, phase, record, proof)
                     if gate == "G08" and phase == "final":
                         external = pilot.final_evidence(self, proof, record, external)
+                    if gate == "G09" and phase == "final":
+                        external = implementation.final_evidence(self, proof, record, external)
                 except ERRORS:
                     # A PASS is provisional until independently sourced evidence matches.
                     stats.clear()
@@ -333,6 +340,8 @@ class Audit:
                     refactoring_plan=design.REPORT if "G04" in passed else None,
                     api_contract=api_contract.REPORT if "G05" in passed else None,
                     contract_coverage=self.contract_coverage if "G05" in passed else {"status": "UNKNOWN"},
+                    implementation_report=implementation.REPORT if "G09" in passed else None,
+                    implementation_acceptance=self.implementation_acceptance if "G09" in passed else {"status": "UNKNOWN"},
                     pilot_report="evidence/pilot/pilot-report.md" if "G08" in passed else None,
                     pilot_acceptance=self.pilot_acceptance if "G08" in passed else {"status": "UNKNOWN"},
                     test_design=testing.REPORT if "G07" in passed else None,
@@ -409,12 +418,17 @@ def main():
     trial.add_argument("directory", type=Path)
     trial.add_argument("action", choices=("scope", "package", "prepare", "check", "render"))
     trial.add_argument("--project", type=Path, help="clean source export for package")
+    batch = sub.add_parser("implementation", help="prepare, seal and replay G09 development batches")
+    batch.add_argument("directory", type=Path)
+    batch.add_argument("action", choices=("scope", "package", "prepare", "check", "seal", "status", "render"))
+    batch.add_argument("--project", type=Path, help="clean source export for package")
+    batch.add_argument("--batch", help="exact G04 wave ID")
     pack = sub.add_parser("bundle", help="emit canonical G16 document JSON to stdout")
     pack.add_argument("directory", type=Path)
     view = sub.add_parser("preview", help="show derived delivery facts after sealing final")
     view.add_argument("directory", type=Path)
     view.add_argument("gate", choices=GATES)
-    for command in (init, seal, report, field, analyze, plan, contract, suite, trial, pack, view):
+    for command in (init, seal, report, field, analyze, plan, contract, suite, trial, batch, pack, view):
         command.add_argument("--task", choices=TASKS, default="full")
         command.add_argument("--policy", type=Path, help="external trusted input directory")
     sub.add_parser("profiles", help="list available type and format scenarios")
@@ -428,7 +442,7 @@ def main():
             result = profile_catalog()
         elif args.command == "assist":
             result = assistants([args.gate], http=not args.non_http)
-            if args.gate <= "G08":
+            if args.gate <= "G09":
                 methods = instructions(args.gate, http=not args.non_http)
                 for item in result:
                     item.update(methods[item["id"]])
@@ -456,13 +470,15 @@ def main():
                 from deliveries import bundle
                 audit.run()
                 result = bundle(audit)
-            elif args.command in ("fields", "analysis", "design", "contract", "testing", "pilot"):
+            elif args.command in ("fields", "analysis", "design", "contract", "testing", "pilot", "implementation"):
                 if args.command == "analysis":
                     files = analysis.artifacts(audit, args.action, args.project, args.workspace_id)
                 elif args.command == "design":
                     files = design.artifacts(audit, args.action)
                 elif args.command == "contract":
                     files = api_contract.artifacts(audit, args.action)
+                elif args.command == "implementation":
+                    files = implementation.artifacts(audit, args.action, args.batch, args.project)
                 elif args.command == "pilot":
                     files = pilot.artifacts(audit, args.action, args.project)
                 elif args.command == "testing":
@@ -474,6 +490,8 @@ def main():
                     require((audit.root / rel).parent.resolve() == (audit.root / rel).parent, "linked output")
                     require(not (audit.root / rel).exists(), f"refusing to overwrite {rel}")
                 for rel, obj in files.items():
+                    if args.command == "implementation":
+                        (audit.root / rel).parent.mkdir(parents=True, exist_ok=True)
                     if type(obj) is bytes:
                         with (audit.root / rel).open("xb") as stream:
                             stream.write(obj)
@@ -485,6 +503,10 @@ def main():
                             json.dump(obj, stream, ensure_ascii=False, indent=2)
                             stream.write("\n")
                 result = {"generated": list(files)}
+                if args.command == "implementation":
+                    result.update(audit.batch_status)
+                    if args.action == "prepare":
+                        result["instructions"] = instructions("G09")
                 if args.command == "pilot":
                     result["instructions"] = instructions("G08")
                     if args.action == "package":

@@ -44,7 +44,9 @@ OpenAPI 3.0/3.1 支持本地引用、无冲突 allOf、仅含互斥简单类型�
 - G08–G14 每条原始记录带 `binding = digest([revision, version, run_id, id, input, environment, variant])`。前者为项目修订，version 和 run_id 取当前观测，其余取计划行。各次调用导出独立日志，原始键集与本文件负责的用例集合一致。多余尝试先定位、保留、归类后在新修订重跑，不准删除失败记录换取通过。
 - 普通契约用例记录 outcome 和 emission。字段用例记录 emission、control、trace_id、chain_sha256，响应探针额外记录 output。original、变异、实际返回和独立读回分开保留。只有符合冻结义务并独立复验的执行才能计入通过。
 
-## 各门的 81 项交付验收
+## 各门的 82 项交付验收
+
+G09 增加 [implementation-report](implementation.md)。按 G04 全部批次独立复验，末批覆盖完整冻结全集。G16 可运行和发布包均核对 implementation-kit.zip 的完整摘要。
 
 G08 增加 [pilot-report](pilot.md)。按独立范围复算所有试点资产。G16 对 pilot 委托的 startup 按完整 pilot-kit.zip 摘要核对，在空目录展开并启动。
 

@@ -98,10 +98,11 @@
     "gates": [
       "G06",
       "G07",
-      "G08"
+      "G08",
+      "G09"
     ],
     "http_only": false,
-    "task": "从脱敏契约提取入口、正反请求、错误和禁止副作用。HTTP 还须核对 OpenAPI、状态码和响应头。",
+    "task": "从脱敏契约提取入口、正反请求、错误和禁止副作用。HTTP 还须核对 OpenAPI、状态码和响应头。 G09 对每批重新应用并核对历史回归。",
     "files": {
       "SKILL.md": "e34342fcb6ac0a9f275c0cea81f5dc40c00054e6941ba4c49d74a148f6eaa59c"
     },
@@ -125,10 +126,11 @@
     "id": "pilot-test-driven-development",
     "source": "references/skills/pilot-test-driven-development/SKILL.md",
     "gates": [
-      "G08"
+      "G08",
+      "G09"
     ],
     "http_only": false,
-    "task": "在已冻结测试契约的迁移试点中，以逐任务的失败、通过和重构记录驱动最小实现。",
+    "task": "在已冻结测试契约的迁移试点中，以逐任务的失败、通过和重构记录驱动最小实现。 G09 对每批重新应用并核对历史回归。",
     "files": {
       "SKILL.md": "fe3cbb173472cb197eab8814b5283eb27f9e1b3f5758a5f882f65c53a7400a6c"
     }
@@ -137,12 +139,61 @@
     "id": "pilot-code-review",
     "source": "references/skills/pilot-code-review/SKILL.md",
     "gates": [
-      "G08"
+      "G08",
+      "G09"
     ],
     "http_only": false,
-    "task": "复核试点实际源码、依赖边界、运行证据与批准的设计是否一致，评估后续复用范围。",
+    "task": "复核试点实际源码、依赖边界、运行证据与批准的设计是否一致，评估后续复用范围。 G09 对每批重新应用并核对历史回归。",
     "files": {
       "SKILL.md": "63c96d025452b50613a6e6efc3f9747c01604339b83088299cd380dec3711494"
+    }
+  },
+  {
+    "id": "batch-implementation-planning",
+    "source": "references/skills/batch-implementation-planning/SKILL.md",
+    "gates": [
+      "G09"
+    ],
+    "http_only": false,
+    "task": "从冻结设计确定逐批交付范围、依赖和独立验收边界。",
+    "files": {
+      "SKILL.md": "6bb801bb69b1060beb362ff45c54b09fbad44a4912b58127d1978e87123200df"
+    }
+  },
+  {
+    "id": "batch-code-implementation",
+    "source": "references/skills/batch-code-implementation/SKILL.md",
+    "gates": [
+      "G09"
+    ],
+    "http_only": false,
+    "task": "按已冻结任务落实工程源码、行为和恢复路径。",
+    "files": {
+      "SKILL.md": "26bef6281ebbcb2a582b85f65be26fa3517fa6ac9d17e40d08718dbb52ccc690"
+    }
+  },
+  {
+    "id": "architecture-conformance-review",
+    "source": "references/skills/architecture-conformance-review/SKILL.md",
+    "gates": [
+      "G09"
+    ],
+    "http_only": false,
+    "task": "复核实际模块、调用与设计依赖，检查架构边界和实现偏差。",
+    "files": {
+      "SKILL.md": "2781d848370e3b319e527213ec45e4a6a5ec4a4b2cb3a8a06c06b81515bb5b53"
+    }
+  },
+  {
+    "id": "regression-impact-analysis",
+    "source": "references/skills/regression-impact-analysis/SKILL.md",
+    "gates": [
+      "G09"
+    ],
+    "http_only": false,
+    "task": "沿反向依赖计算影响闭包，逐批重跑累计测试与属性反例。",
+    "files": {
+      "SKILL.md": "cdcc726da7fd996443a89f5472ae15bd75dd9d7c11aec7224571ace758b73472"
     }
   }
 ]

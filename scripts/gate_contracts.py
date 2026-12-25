@@ -435,6 +435,10 @@ def handoff(ctx, detail, proof):
         from pilot import KIT
         proof.add(KIT)
         same(hashes["startup"], proof.files[KIT], "pilot startup")
+    if kind != "documents" and "G09" in ctx.plans:
+        from implementation import KIT
+        proof.add(KIT)
+        same(hashes["startup"], proof.files[KIT], "implementation startup")
     if kind == "release":
         same(hashes["artifact"], ctx.plans["G09"]["composition"]["artifact"], "release artifact")
     check = read(proof.add(detail["verification"]))
@@ -515,6 +519,15 @@ def failed_snapshot(ctx, gate, phase, state, stats):
     from api_contract import FILES
     import testing
     import pilot
+    import implementation
+    if gate == "G09":
+        for name in implementation.policy_names(ctx):
+            try:
+                files["policy/" + name + ".json"] = digest(outside(ctx, name))
+            except (OSError, ValueError, RecursionError) as exc:
+                files["policy/" + name + ".json"] = {"missing": type(exc).__name__}
+        for rel in implementation.paths(ctx):
+            capture(rel)
     if gate == "G08":
         for name in ("pilot-scope", "pilot-witness", "build-G08"):
             try:
@@ -613,6 +626,8 @@ def trust_templates(project):
         spec["judgments"] = {}
     if through >= "G08":
         spec.update({"pilot-scope": {}, "pilot-witness": {}})
+    if through >= "G09":
+        spec["implementation-scope"] = {}
     for g in ("G08", "G09"):
         if g <= through:
             spec[g] = dict.fromkeys(("source", "artifact", "configuration",

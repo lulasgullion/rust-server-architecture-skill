@@ -484,6 +484,15 @@
       "pending": "zero"
     }
   },
+  "implementation-report": {
+    "fields": "files fingerprint review",
+    "requirement": "分批重构开发与实施验证报告、八图、逐批实物与累计回归、双向追溯及二十项验收",
+    "checks": {
+      "files": "@implementation.files",
+      "fingerprint": "@implementation.fingerprint",
+      "review": "text"
+    }
+  },
   "batch-manifest": {
     "fields": "batch scope upstream candidate remaining",
     "requirement": "批次、范围、上批状态、候选、剩余集合",

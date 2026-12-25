@@ -27,7 +27,7 @@ def prepare(root, gate, plan):
                 files[kind] = "evidence/pilot-source.zip"
                 continue
             rel = f"evidence/{gate}-{kind}.bin"
-            if gate != "G08" or kind != "artifact":
+            if kind not in ("source", "artifact"):
                 (root / rel).write_bytes((kind + gate).encode())
             files[kind] = rel
         save(policy / f"build-{gate}.json", dict(workspace=spec["workspace"], version=plan["version"],

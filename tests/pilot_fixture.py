@@ -19,7 +19,28 @@ def configure(root, plan):
     scope["rejected"]["diagnostic"] = "reject-config log"
     scope["baseline"].update(command="check baseline", result="original result measured", log="evidence/G01-input.txt")
     save(authority(root) / "pilot-scope.json", scope)
-    src = {n: b'def handle():\n    return 7\n' for n in scope["files"]}
+    worker = b"""def handle():
+    return 7
+
+if __name__ == "__main__":
+    from pathlib import Path
+    import sys
+    action = sys.argv[1]
+    state = Path(".state")
+    if action == "reject-config":
+        sys.exit("reject-config log")
+    if action == "start":
+        state.write_text("0")
+    if action == "check":
+        assert state.read_text() == "0"
+        state.write_text("1")
+    if action == "stop":
+        assert state.read_text() == "1"
+    if action == "rollback":
+        state.write_text("0")
+    print(action + " log")
+"""
+    src = {n: worker for n in scope["files"]}
     data = m.archive(src)
     (root / m.SOURCE).write_bytes(data)
     plan["composition"]["source"] = sha(data)
