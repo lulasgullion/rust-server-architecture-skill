@@ -56,6 +56,9 @@
     "http_only": false,
     "task": "由每条约束生成等价类、上下界、决策表与状态迁移，保留单条变体。",
     "files": {
+      "SKILL.md": "d6c61f67db885fb44cd81bea8244faa581bee261ab33b719bab7e1cb57fd4b9b"
+    },
+    "upstream_files": {
       "SKILL.md": "f56048558cf31197d3c2a977ee511842d8e4c004f0dea171ad8d5385ef56b645"
     }
   },
@@ -75,6 +78,12 @@
     "http_only": false,
     "task": "用项目测试框架验证归一化幂等和往返性质，缩减反例，固定种子并加入回归。",
     "files": {
+      "SKILL.md": "25b2eaa77ab2d1516ed8db852d306fbb91e7268b5f3ef549ed83d206f9decf1b",
+      "references/generating.md": "0813f560a4652d105e22522fb424184825a57add12b36d39d6efc401cbc8ade6",
+      "references/interpreting-failures.md": "ada55436f08c70a960521ce2ec807b74eeba4611da4d351f6fd9d91165b41a0b",
+      "references/reviewing.md": "9824df880e8c0d83fbec27ed44cb73b248d8505f97ddfb30c8802e7c46bcbb4b"
+    },
+    "upstream_files": {
       "SKILL.md": "9448cacb65c6237a7c22dc59602667177ecae405524079ae9ff92240590b995a",
       "references/generating.md": "c0e72dfc89babe3c32de718b81b94044362c85e776d7475e950dfeaab78bb58e",
       "references/interpreting-failures.md": "dbae7db8773712ba03268a3d56ea5aa6720af0650a5189580bfd88aa2edc3f9a",
@@ -91,9 +100,12 @@
       "G07",
       "G08"
     ],
-    "http_only": true,
-    "task": "从脱敏 HTTP 契约生成正反请求，逐条核对应用码、错误字段、读回与禁止副作用。",
+    "http_only": false,
+    "task": "从脱敏契约提取入口、正反请求、错误和禁止副作用。HTTP 还须核对 OpenAPI、状态码和响应头。",
     "files": {
+      "SKILL.md": "e34342fcb6ac0a9f275c0cea81f5dc40c00054e6941ba4c49d74a148f6eaa59c"
+    },
+    "upstream_files": {
       "SKILL.md": "1370056bcc2055a347591df35a54f283acbfd5258dac46422785d245622e90a4"
     }
   }

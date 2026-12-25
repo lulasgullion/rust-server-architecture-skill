@@ -142,6 +142,7 @@ def prepare_plan(root, gate, obj):
                 m.update(op=m["op"] or "<=", unit=UNITS.get(key, "ms"), target=10)
         save(policy / "G04.json", spec)
     if gate == "G06":
+        make_testing_scope(root)
         obj["matrix"] = [dict(c, gate="G09") for c in CASES]
         has_model = "response" not in read(policy / "api.json")[OP]["absent"]
         save(policy / "case_oracles.json", {c["id"]: dict(case_sha256=digest(c), outcome="done",
@@ -243,6 +244,12 @@ def approve(root, gate, obj):
         rows = [dict(id=k, finding=v["reason"], basis=v["approval"]) for k, v in decisions.items()]
         entries["compatibility-diff"]["content"]["difference"] = rows
         sources["compatibility-diff"]["observations"]["difference"] = rows
+    if gate in ("G06", "G07"):
+        from testing import artifacts, facts as test_facts
+        action, role = ("build", "test-suite") if gate == "G06" else ("render", "test-design")
+        for rel, data in artifacts(Audit(root), action).items():
+            (root / rel).write_bytes(data)
+        entries[role]["content"].update(test_facts(root, gate))
     src = export(root, source, sources)
     for role, item in entries.items():
         approvals[role] = dict(reviewer="second-reader", basis="compared records for " + role,
@@ -466,6 +473,58 @@ def make_contract(root):
     save(root / MODEL, model)
 
 
+def make_testing_scope(root):
+    from testing import artifacts
+    from testing_model import ADAPTER
+    scope = artifacts(Audit(root), "scope")["test-scope.template.json"]
+    wire = b"""import json, sys
+job = json.load(sys.stdin)
+x = job["input"]
+if job["action"] == "property":
+    text = json.dumps(x)
+    print(json.dumps(dict(encoded=text, decoded=json.loads(text))))
+else:
+    print(json.dumps(dict(observed=dict(result=len(x)), cleanup=True)))
+"""
+    (root / ADAPTER).write_bytes(wire)
+    scope["adapter_sha256"] = hashlib.sha256(wire).hexdigest()
+    for op, risks in scope["risks"].items():
+        for k, risk in risks.items():
+            risk.update(anchor="handler.py#L3", basis="worker review for " + k,
+                        scenarios=["failure"] if k in ("compatibility", "dependency") else [])
+            if risk["scenarios"]:
+                risk.update(trigger="repeat worker " + k, observed={"writes": 0})
+    for op, p in scope["properties"].items():
+        p.update(kind="roundtrip", subject="worker event encoding", domain="text", min=0, max=5,
+                 count=2, seed=43, regressions=["ab"], deadline=30, anchor="handler.py#L3",
+                 basis="retain event content " + op)
+    for task in scope["tasks"].values():
+        task.update(input="abc", expected=3, basis="worker message length")
+    save(authority(root) / "test-scope.json", scope)
+
+
+def make_testing(root, gate, obj):
+    import testing
+    from testing_model import MODEL, REVIEW, REPLAY
+    first = gate == "G06"
+    draft = testing.artifacts(Audit(root), "prepare" if first else "review")
+    model = next(iter(draft.values()))
+    for k, item in model["methods"].items():
+        item.update(case="C1", anchor="handler.py#L3", finding="worker method review " + k)
+    for name, row in model["cases"].items():
+        if first:
+            row.update(title="worker " + name, setup="reset fixture", level="integration",
+                       identity="test runner", observe="read isolated result", cleanup="drop worker data",
+                       steps=["dispatch test event", "check final result"], deadline=30,
+                       acceptance="match worker result " + name, basis="worker test design " + name)
+        else:
+            row.update(anchor="handler.py#L3", basis="worker source " + name, finding="reviewed " + name)
+    save(root / (MODEL if first else REVIEW), model)
+    if not first:
+        subprocess.run([sys.executable, "-B", root / testing.SCRIPT, "verify", "--run-id", obj["run_id"],
+                        "--version", obj["version"], "--output", root / REPLAY], check=True)
+
+
 def fill(root, gate, phase):
     path = root / gate / (phase + ".json")
     obj = read(path)
@@ -480,6 +539,8 @@ def fill(root, gate, phase):
         receipt(root, gate, obj)
     else:
         observation(root, gate, phase, obj)
+        if gate in ("G06", "G07") and phase == "final":
+            make_testing(root, gate, obj)
         runtime_fixture.capture(root, gate, phase, obj)
     save(path, obj)
 
@@ -664,7 +725,7 @@ class Workflow(unittest.TestCase):
         report = Audit(self.root).run()
         self.assertTrue(report["complete"], report)
         self.assertEqual(len(report["gates"]), 17)
-        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 78)
+        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 80)
         self.assertEqual(report["highest"], "G15")
         self.assertEqual(report["gates"]["G12"]["final"]["passed"], 3)
         self.assertEqual(report["gates"]["G16"]["status"], "PASS")
@@ -678,7 +739,7 @@ class Workflow(unittest.TestCase):
             with self.subTest(gate=gate, phase="collect"):
                 self.mutate(gate, "collect", lambda o: o["deliveries"].popitem(), "fields")
 
-    def test_all_78_deliverables_are_required(self):
+    def test_all_80_deliverables_are_required(self):
         for gate in GATES:
             for role in CARDS[gate]["roles"]:
                 with self.subTest(gate=gate, role=role):
@@ -817,8 +878,8 @@ class ShortRun(unittest.TestCase):
         self.assertEqual(read(authority(full) / "case_oracles.json"), {})
         self.assertEqual(Audit(full).run()["operation_coverage"], {"status": "UNKNOWN"})
         project = read(full / "project.json")
-        self.assertEqual(project["version"], "5")
-        for old in ("1.9.1", "2", "3", "4"):
+        self.assertEqual(project["version"], "6")
+        for old in ("1.9.1", "2", "3", "4", "5"):
             project["version"] = old
             save(full / "project.json", project)
             save(authority(full) / "mandate.json", project)

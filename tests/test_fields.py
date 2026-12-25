@@ -532,7 +532,7 @@ class Extractor(unittest.TestCase):
 
     def test_assist_cli_success_and_protocol_filter(self):
         command = [sys.executable, "-B", str(SCRIPTS / "refactor.py"), "assist", "G06"]
-        for args, count in [([], 2), (["--non-http"], 1)]:
+        for args, count in [([], 2), (["--non-http"], 2)]:
             result = subprocess.run(command + args, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(len(json.loads(result.stdout)), count)
@@ -540,10 +540,10 @@ class Extractor(unittest.TestCase):
     def test_offline_fallback_and_file_pin(self):
         routes = assistants(route("G14"), roots=[])
         self.assertEqual(len(routes), 6)
-        self.assertEqual([r["mode"] for r in routes].count("missing"), 3)
+        self.assertEqual([r["mode"] for r in routes].count("missing"), 6)
         self.assertTrue(all(r["mode"] == ("missing" if r["required"] else "builtin") and r["task"]
                             for r in routes))
-        self.assertEqual(len(assistants(route("G14"), http=False, roots=[])), 4)
+        self.assertEqual(len(assistants(route("G14"), http=False, roots=[])), 5)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = root / "guide" / "SKILL.md"

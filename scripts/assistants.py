@@ -42,7 +42,7 @@ def assistants(gates, http=None, roots=None):
         if not applicable or (http is False and spec["http_only"]):
             continue
         paths = resolve(spec, roots)
-        required = any(g <= "G05" for g in applicable)
+        required = any(g <= "G07" for g in applicable)
         routes.append(dict(id=spec["id"], gates=applicable, task=spec["task"], required=required,
                            http_only=spec["http_only"], references=paths,
                            mode="local-reference" if paths else ("missing" if required else "builtin")))
@@ -86,6 +86,24 @@ CONTRACT_TOPICS = {
 }
 
 
+TECHNIQUES = "test-design-techniques"
+GENERATOR = "api-to-testcase-generator"
+PROPERTIES = "property-based-testing"
+TEST_TOPICS = {
+    "G06": {
+        TECHNIQUES: {"partition": "Equivalence partitioning", "boundary": "Boundary value analysis",
+                     "decision": "Decision tables", "transition": "State-transition testing"},
+        GENERATOR: {"extract": "Step 1 — Parse the API Definition", "strategy": "Step 2 — Determine Test Strategy",
+                    "runner": "Step 3 — Generate Test Code"}},
+    "G07": {
+        GENERATOR: {"audit": "Quality Checklist", "delivery": "Step 4 — Output Structure"},
+        PROPERTIES: {"property": "Property catalog", "vacuity": "The two ways a property test asserts nothing",
+                     "seeds": "Pin the edge cases you already know about",
+                     "shrink": "Ground the property before you trust the failure",
+                     "review": "Tautological"}},
+}
+
+
 def instructions(gate, roots=None, http=True):
     """Bind stable, portable method inputs to a seal, never machine-specific paths."""
     import re
@@ -94,6 +112,8 @@ def instructions(gate, roots=None, http=True):
     topics = DESIGN_TOPICS if gate == "G04" else TOPICS
     if gate == "G05":
         topics = CONTRACT_TOPICS if http else {WRITING: CONTRACT_TOPICS[WRITING]}
+    if gate in TEST_TOPICS:
+        topics = TEST_TOPICS[gate]
     for name in (topics if gate >= "G03" else [BLUEPRINT]):
         route = selected.get(name)
         require(route and route["mode"] == "local-reference", f"required analysis skill missing or invalid: {name}")
@@ -113,6 +133,6 @@ def instructions(gate, roots=None, http=True):
             require(match and match[1].strip(), "missing analysis instruction " + key)
             sections[key] = dict(heading=heading, guidance=match[1].strip())
         methods[name] = dict(source=spec["source"], sha256=sha, sections=sections)
-        if gate == "G05":
+        if gate >= "G05":
             methods[name]["files"] = spec["files"]
     return methods

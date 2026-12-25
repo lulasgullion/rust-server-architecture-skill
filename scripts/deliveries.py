@@ -73,6 +73,9 @@ def facts(root, gate, receipt, project, plans, policy):
         from api_contract import facts as contract_facts
         result.update(contract=contract_facts(root), contract_changes=sorted(policy("contract-scope")["approvals"]),
                       api=digest(policy("api")), judgments=digest(policy("judgments")))
+    if gate in ("G06", "G07"):
+        from testing import facts as testing_facts
+        result["testing"] = testing_facts(root, gate)
     if gate in ("G06", "G07", "G11"):
         matrix = plans["G06"]["matrix"]
         result.update(matrix_hash=digest(matrix), matrix_ids=sorted(r["id"] for r in matrix),
@@ -163,6 +166,9 @@ def verify(gate, receipt, records, proof, ctx):
     if gate == "G05":
         from api_contract import verify as verify_contract
         verify_contract(ctx, records, proof, values["final"]["run_id"])
+    if gate in ("G06", "G07"):
+        from testing import verify as verify_tests
+        verify_tests(ctx, gate, proof, values["final"])
     ctx.delivered[gate] = records
     return policy
 
@@ -195,6 +201,8 @@ def bundle(ctx):
         api = safe_path(ctx.root, "evidence/field-api.md").read_text(encoding="utf8")
     return dict(project=ctx.project, gates=ctx.index(), deliveries={g: d for g, d in ctx.delivered.items() if g != "G16"},
                 history=ctx.history, operation_coverage=coverage(ctx), api=api,
+                test_design=ctx.test_design if "G07" in ctx.delivered else None,
+                test_coverage=ctx.test_coverage if "G07" in ctx.delivered else None,
                 api_contract=ctx.api_contract if "G05" in ctx.delivered else None,
                 contract_coverage=ctx.contract_coverage if "G05" in ctx.delivered else None,
                 analysis_report=ctx.analysis_report if "G03" in ctx.delivered else None,

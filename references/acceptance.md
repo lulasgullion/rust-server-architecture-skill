@@ -44,13 +44,15 @@ OpenAPI 3.0/3.1 支持本地引用、无冲突 allOf、仅含互斥简单类型�
 - G08–G14 每条原始记录带 `binding = digest([revision, version, run_id, id, input, environment, variant])`。前者为项目修订，version 和 run_id 取当前观测，其余取计划行。各次调用导出独立日志，原始键集与本文件负责的用例集合一致。多余尝试先定位、保留、归类后在新修订重跑，不准删除失败记录换取通过。
 - 普通契约用例记录 outcome 和 emission。字段用例记录 emission、control、trace_id、chain_sha256，响应探针额外记录 output。original、变异、实际返回和独立读回分开保留。只有符合冻结义务并独立复验的执行才能计入通过。
 
-## 各门的 78 项交付验收
+## 各门的 80 项交付验收
 
 G00–G03 按[项目分析与四类图验收](analysis.md)执行。原有 15 个分析角色之外，G03 的 project-analysis 强制关联两份辅助 Skill 的方法、G01 索引、逐操作模型、报告摘要与独立复核。G16 交接包必须包含已通过的报告原文。
 
 G04 必须按[第二阶段方案验收](refactoring-plan.md)交付 refactoring-plan。按已封存模型中的目标模块核对 architecture.responsibilities，按批次 ID 核对 waves.wave、entry 和 exit。独立复核具体设计、任务可行性、验收和回退。缺少模型、八类图、追溯关系或独立材料均阻断，G16 只回收验收通过的全文。
 
 G05 按[第三阶段规范](api-contract.md)收取 api-contract。正文、图、OpenAPI、对照、覆盖率与追溯矩阵都须可从独立范围和封存模型复算。复核人确认原生行为与每项批准的变化。收件复扫源码。
+
+G06 与 G07 按[第四阶段验收](test-design.md)收取 test-suite 和 test-design，合计十一项交付。分别重建执行资产和最终规范，核实上游摘要、原生适配器、逐用例复核、比较器变异与属性试验。G16 仅交接已通过的规范正文与设计覆盖率。
 
 用 `python -B scripts/refactor.py catalog` 查看各门分工。每门的 plan、interim、final 依次封存后，先填 collect.json 的收件人、复现动作、下一步、未决项和阻断集合，再用 `python -B scripts/refactor.py preview <记录目录> G00` 查看本门事实，门号换成当前门。非默认任务带原来的 --task 和受控 --policy。preview 不会写文件、签字或封存。
 

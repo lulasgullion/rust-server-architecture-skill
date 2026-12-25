@@ -509,9 +509,11 @@ def failed_snapshot(ctx, gate, phase, state, stats):
     from project_analysis import INDEX, MODEL, REPORT
     import design_model as design
     from api_contract import FILES
+    import testing
     for rel in {"G01": [INDEX], "G03": [INVENTORY, INDEX, MODEL, REPORT],
                 "G04": [design.MODEL, design.TRACE, design.REPORT],
-                "G05": [DOCUMENT, EXAMPLES, *FILES.values()], "G07": [CONTROLS]}.get(gate, []):
+                "G05": [DOCUMENT, EXAMPLES, *FILES.values()], "G06": testing.FILES["G06"],
+                "G07": [CONTROLS, "evidence/mutation-runs.json", *testing.FILES["G07"]]}.get(gate, []):
         capture(rel)
     if "G08" <= gate <= "G14":
         for stage in ("interim", "final"):
@@ -527,6 +529,11 @@ def failed_snapshot(ctx, gate, phase, state, stats):
                 visit(obj)
             except (OSError, ValueError, RecursionError) as exc:
                 files["policy/" + name + ".json"] = {"missing": type(exc).__name__}
+    if gate == "G06":
+        try:
+            files["policy/test-scope.json"] = digest(outside(ctx, "test-scope"))
+        except (OSError, ValueError, RecursionError) as exc:
+            files["policy/test-scope.json"] = {"missing": type(exc).__name__}
     if gate == "G05":
         try:
             files["policy/contract-scope.json"] = digest(outside(ctx, "contract-scope"))
@@ -571,6 +578,7 @@ def trust_templates(project):
                 for role in card["roles"]}
     if through >= "G06":
         spec["case_oracles"] = {}
+        spec["test-scope"] = {}
     if through >= "G02":
         spec["G02"] = dict(sources={}, operations={k: [] for k in
                                                 ("enable", "disable", "later", "retain", "pending")})

@@ -403,6 +403,24 @@
       "recovery": "list"
     }
   },
+  "test-suite": {
+    "fields": "files fingerprint review",
+    "requirement": "结构化用例、数据、独立判据、覆盖与追溯、工作簿、执行计划和可运行脚本",
+    "checks": {
+      "files": "@testing.files",
+      "fingerprint": "@testing.fingerprint",
+      "review": "text"
+    }
+  },
+  "test-design": {
+    "fields": "files fingerprint review",
+    "requirement": "项目测试设计与验收规范、八图、逐项复核、属性与变异实测、工具自检和冻结清单",
+    "checks": {
+      "files": "@testing.files",
+      "fingerprint": "@testing.fingerprint",
+      "review": "text"
+    }
+  },
   "build-recipe": {
     "fields": "commands lockfile profile tools environment",
     "requirement": "干净构建命令、锁文件、构建类型、工具链与环境",
