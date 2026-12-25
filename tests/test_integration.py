@@ -176,10 +176,13 @@ class Integration(unittest.TestCase):
             output = Path(temp) / "run"
             args = ["run_all.py", "--project", str(self.root), "--run-id", "bad-case", "--output",
                     str(output), "--authorize-isolated"]
-            with patch.object(runner, "run", result), patch.object(sys, "argv", args), \
+            prior = dict(runner.os.environ)
+            with patch.dict(runner.os.environ), patch.object(runner, "run", result), \
+                    patch.object(sys, "argv", args), \
                     patch.object(runner, "checked", return_value=self.root / m.CONFIG), \
                     patch.object(sys, "stderr"):
                 self.assertEqual(runner.main(), 1)
+            self.assertEqual(dict(runner.os.environ), prior)
             self.assertFalse((output / "inject_faults.json").exists())
             self.assertIn("error", read(output / "run_regression.json"))
             self.assertTrue((output / "cleanup.json").exists())
