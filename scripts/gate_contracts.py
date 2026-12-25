@@ -506,7 +506,8 @@ def failed_snapshot(ctx, gate, phase, state, stats):
         visit(content)
 
     from field_rules import INVENTORY, EXAMPLES, DOCUMENT, CONTROLS, trace_name
-    for rel in {"G03": [INVENTORY], "G05": [DOCUMENT, EXAMPLES], "G07": [CONTROLS]}.get(gate, []):
+    from project_analysis import INDEX, MODEL, REPORT
+    for rel in {"G01": [INDEX], "G03": [INVENTORY, INDEX, MODEL, REPORT], "G05": [DOCUMENT, EXAMPLES], "G07": [CONTROLS]}.get(gate, []):
         capture(rel)
     if "G08" <= gate <= "G14":
         for stage in ("interim", "final"):

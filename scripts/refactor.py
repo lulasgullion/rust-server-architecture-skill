@@ -7,7 +7,8 @@ import sys
 from pathlib import Path
 
 import runtime_evidence as runtime
-from assistants import assistants
+import project_analysis as analysis
+from assistants import assistants, instructions
 from field_rules import artifacts, failed_hits, coverage, field_observation, field_plan
 from gate_checks import (
     AssertionFailure, Evidence, digest, fields, read, require, safe_path, string, texts,
@@ -145,6 +146,7 @@ class Audit:
             external = check_contract(self, gate, record)
             external = field_plan(self, gate, record, proof, external)
             external = runtime.plan_evidence(self, gate, record, proof, external)
+            external = analysis.plan_evidence(self, gate, proof, external)
             self.input_digest[gate] = proof.files[record["inputs"]]
             self.plans[gate] = record
             row.update({k: record[k] for k in ("version", "environment", "mode", "exclusions")
@@ -225,7 +227,7 @@ class Audit:
                     input_sha256=digest(case["input"]), outcome=row["final"]["results"][case["id"]],
                     archived=False, eligible=gate == "G14", seal=seal))
 
-    def run(self, stop=None):
+    def run(self, stop=None, *, project=None, workspace_id=None):
         blocked = False
         for gate in GATES:
             if gate not in self.route:
@@ -245,6 +247,8 @@ class Audit:
             for phase in PHASES:
                 commit = stop == (gate, phase)
                 try:
+                    if commit and stop in (("G01", "plan"), ("G03", "collect")):
+                        analysis.check_workspace(self, project or Path.cwd(), workspace_id)
                     self.inspect(gate, phase, row, commit)
                 except ERRORS as exc:
                     if stop and stop[0] == gate:
@@ -296,6 +300,7 @@ class Audit:
         operations = runtime.coverage(self)
         complete = not blocked and not self.release_blockers
         return dict(project=self.project, gates=self.report, field_coverage=cov, complete=complete,
+                    project_analysis=analysis.REPORT if "G03" in passed else None,
                     operation_coverage=operations, case_history=self.history, open_items=self.open_items,
                     release_blockers=self.release_blockers,
                     highest=passed[-1] if passed else None, digest=self.parent,
@@ -337,23 +342,30 @@ def main():
     init.add_argument("--rust-workspace", action="store_true")
     seal = sub.add_parser("seal", help="verify and freeze a phase and its evidence")
     seal.add_argument("directory", type=Path)
+    seal.add_argument("--project", type=Path, default=Path.cwd(), help="source for G01 plan and G03 collect")
+    seal.add_argument("--workspace-id")
     seal.add_argument("gate", choices=GATES)
     seal.add_argument("phase", choices=PHASES)
     report = sub.add_parser("report", help="read-only audit against the caller's task")
     report.add_argument("directory", type=Path)
     report.add_argument("--pin", help="trusted digest from a previous run")
-    helper = sub.add_parser("assist", help="resolve optional offline stage references")
+    helper = sub.add_parser("assist", help="read pinned offline stage instructions")
     helper.add_argument("gate", choices=GATES)
     helper.add_argument("--non-http", action="store_true")
     field = sub.add_parser("fields", help="generate field evidence without overwriting files")
     field.add_argument("directory", type=Path)
     field.add_argument("action", choices=("discover", "expand", "extract", "examples", "render"))
+    analyze = sub.add_parser("analysis", help="inventory source, prepare the analysis model or render G03")
+    analyze.add_argument("directory", type=Path)
+    analyze.add_argument("action", choices=("scan", "prepare", "render"))
+    analyze.add_argument("--project", type=Path, default=Path.cwd())
+    analyze.add_argument("--workspace-id")
     pack = sub.add_parser("bundle", help="emit canonical G16 document JSON to stdout")
     pack.add_argument("directory", type=Path)
     view = sub.add_parser("preview", help="show derived delivery facts after sealing final")
     view.add_argument("directory", type=Path)
     view.add_argument("gate", choices=GATES)
-    for command in (init, seal, report, field, pack, view):
+    for command in (init, seal, report, field, analyze, pack, view):
         command.add_argument("--task", choices=TASKS, default="full")
         command.add_argument("--policy", type=Path, help="external trusted input directory")
     sub.add_parser("profiles", help="list available type and format scenarios")
@@ -367,6 +379,10 @@ def main():
             result = profile_catalog()
         elif args.command == "assist":
             result = assistants([args.gate], http=not args.non_http)
+            if args.gate <= "G03":
+                methods = instructions(args.gate)
+                for item in result:
+                    item.update(methods[item["id"]])
         elif args.command == "catalog":
             result = {g: dict(card, requirements={r: ROLES[r] for r in card["roles"]})
                       for g, card in CARDS.items()}
@@ -391,8 +407,9 @@ def main():
                 from deliveries import bundle
                 audit.run()
                 result = bundle(audit)
-            elif args.command == "fields":
-                files = artifacts(audit, args.action)
+            elif args.command in ("fields", "analysis"):
+                files = (analysis.artifacts(audit, args.action, args.project, args.workspace_id)
+                         if args.command == "analysis" else artifacts(audit, args.action))
                 require((audit.root / "evidence").resolve() == audit.root / "evidence", "linked evidence")
                 for rel in files:
                     require(not (audit.root / rel).exists(), f"refusing to overwrite {rel}")
@@ -404,8 +421,10 @@ def main():
                             json.dump(obj, stream, ensure_ascii=False, indent=2)
                             stream.write("\n")
                 result = {"generated": list(files)}
+                if args.command == "analysis" and args.action == "prepare":
+                    result["instructions"] = instructions("G03")
             elif args.command == "seal":
-                result = audit.run((args.gate, args.phase))
+                result = audit.run((args.gate, args.phase), project=args.project, workspace_id=args.workspace_id)
                 if args.phase == "plan":
                     result["assistants"] = assistants([args.gate])
             else:

@@ -166,6 +166,18 @@
       "uncertainty": "text"
     }
   },
+  "project-analysis": {
+    "fields": "report_sha256 model_sha256 sources_sha256 methods operations review",
+    "requirement": "统一项目分析报告、四类图、源码索引、辅助技能应用记录、逐操作核验及独立复核结论",
+    "checks": {
+      "report_sha256": "@analysis.report_sha256",
+      "model_sha256": "@analysis.model_sha256",
+      "sources_sha256": "@analysis.sources_sha256",
+      "methods": "@analysis.methods",
+      "operations": "@analysis.operations",
+      "review": "text"
+    }
+  },
   "architecture": {
     "fields": "topology trust writers responsibilities",
     "requirement": "前后拓扑、信任边界、唯一写入者与替换责任",

@@ -3,6 +3,7 @@
     "id": "architecture-blueprint-generator",
     "source": "https://github.com/github/awesome-copilot/tree/72b50b3a8e3730d0d4f715cb8202740894414f74/skills/architecture-blueprint-generator",
     "gates": [
+      "G00",
       "G01",
       "G02",
       "G03",
@@ -18,6 +19,7 @@
     "id": "documentation",
     "source": "https://github.com/anthropics/knowledge-work-plugins/tree/cda82fc853026cda5cfac488ea6d931cf5c89859/engineering/skills/documentation",
     "gates": [
+      "G03",
       "G04",
       "G05",
       "G16"

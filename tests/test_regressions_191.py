@@ -51,7 +51,7 @@ class Recovery(unittest.TestCase):
                 fx.fill(cls.source, gate, phase)
                 if (gate, phase) == ("G14", "final"):
                     return
-                Audit(cls.source).run((gate, phase))
+                fx.seal(cls.source, gate, phase)
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

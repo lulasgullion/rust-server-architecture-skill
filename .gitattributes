@@ -1,0 +1,3 @@
+# Preserve upstream Markdown bytes used by the pinned analysis methods.
+references/skills/** -text
+references/skills/architecture-blueprint-generator/SKILL.md whitespace=-trailing-space

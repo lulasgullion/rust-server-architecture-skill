@@ -2,7 +2,7 @@
 
 基于 **1.9.1**，支持任意技术栈的存量后端重构、迁移和阶段验收，也保留独立 Rust API 的开发与评审能力。随包提供 Cargo workspace、可运行的 Axum 示例、接口约定和架构检查器。生成的项目拥有自己的源码、文档、锁文件和检查器，可以独立构建、提交和运行 CI。
 
-Rust 模板仅提供健康检查，项目自行添加应用模块和存储。检查器采用[记录格式 2](references/refactor-cli.md#记录格式-2)。使用原检查器复验历史封存，新任务另建记录目录和策略目录。
+Rust 模板仅提供健康检查，项目自行添加应用模块和存储。检查器采用[记录格式 3](references/refactor-cli.md#记录格式-3)。使用原检查器复验历史封存，新任务另建记录目录和策略目录。
 
 ## 安装与调用
 
@@ -30,6 +30,14 @@ git clone $repoUrl $skillPath
 
 适用于同栈重构、跨语言替换、同步接口、消息、批处理、调度、数据管道及混合服务。各项目使用自己的构建和验收工具。只有使用本仓库 Rust 模板的工程才强制 Cargo 门禁。
 
+### 第一阶段交付项目分析报告
+
+> 使用 $rust-server-architecture 分析当前后端，交付带四类图的项目分析报告。
+
+[第一阶段](references/analysis.md)覆盖 G00–G03。Skill 读取固定版本的架构分析和文档编写方法，扫描源码，核对真实入口、调用方、模块边界、数据路径与故障语义。最终交付 `evidence/project-analysis.md`，内含架构图、模块依赖图、调用链图、数据流图及各项结论的依据。支持 Mermaid 的 Markdown 阅读器可直接展示。
+
+检查器在 G03 复核原始清单、操作全集、辅助方法的应用记录与独立复核结果，重新生成并比对报告。未通过即阻断 G04。仅委托分析时仍由 G16 回收原文与缺口。
+
 ### 请求、响应和字段专项
 
 > 使用 $rust-server-architecture 为当前后端生成接口契约和请求、响应字段文档。
@@ -42,7 +50,7 @@ git clone $repoUrl $skillPath
 
 支持 OpenAPI 3.0、3.1 JSON 与 JSON Schema 的常用约束。RPC、队列、应用代码、数据库和复杂条件可以通过原生导出接入。**必须提供可信来源、独立预期和真实采集结果**。检查器不会从任意源码自动推断全部项目规则。
 
-[字段操作指南](references/field-rules.md)包含生成命令、来源格式、用例模板、命中事件与覆盖率算法。六个[可选辅助 Skill](references/assistants.json)按阶段提供本地参考。仅安装本仓库即可离线使用完整门禁，辅助资料缺失或摘要不匹配时自动使用内置方法，无需联网或注册其他 Skill。
+[字段操作指南](references/field-rules.md)包含生成命令、来源格式、用例模板、命中事件与覆盖率算法。[辅助 Skill 清单](references/assistants.json)指定六种方法。第一阶段必需的两份原文和许可已随包提供，其他四种按阶段选用。检查器离线运行。
 
 ### 验收与升级
 
@@ -58,7 +66,7 @@ git clone $repoUrl $skillPath
 
 - G03–G06 复算每个样本的基础约束和专项条件，核对正反对照，冻结普通用例与字段用例的输出模型。
 - G07–G14 逐项对账变异子运行、原始尝试、候选、真实输出和独立读回。失败或失效的记录不计通过。
-- 各门收件按[75 个交付角色](references/deliverables.json)逐字段校验。运行 `preview` 查看可复算的部分与待复核 ID。G16 通过 `bundle` 生成可重新读取的交接资料，延期仅限事先登记的未来工作。
+- 各门收件按[76 个交付角色](references/deliverables.json)逐字段校验。运行 `preview` 查看可复算的部分与待复核 ID。G16 通过 `bundle` 生成可重新读取的交接资料，延期仅限事先登记的未来工作。
 
 ### 自动化检查
 
@@ -75,7 +83,7 @@ python -B $gate report ./review-v1
 
 - [17 阶段规范](references/backend-refactor.md)规定各门如何规划、验证、处理异常和回收。
 - [操作手册](references/refactor-cli.md)说明受控输入、按阶段执行、报告格式和旧记录迁移。
-- [75 项收件字段](references/deliverables.json)由检查器直接加载。
+- [76 项收件字段](references/deliverables.json)由检查器直接加载。
 - 在 Skill 仓库执行 `python -B -m unittest discover -s tests -v` 检查通用门禁，另在模板及新建工程运行 `cargo xtask verify`。测试夹具使用合成数据，禁止用于验收。
 
 检查器能验证内容结构、引用、实测数据和受控计划的一致性，采集来源与授权仍需由项目方或受控 CI 保证。

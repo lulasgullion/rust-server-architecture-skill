@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from gate_checks import safe_path
+from gate_checks import require, safe_path
 from gate_policy import GUIDE
 
 REFERENCE_VERSION = "1.9.1"
@@ -34,7 +34,7 @@ def resolve(spec, roots):
 def assistants(gates, http=None, roots=None):
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     if roots is None:
-        roots = [home / "skill-resources" / "rust-server-architecture" / REFERENCE_VERSION,
+        roots = [GUIDE.parent / "skills", home / "skill-resources" / "rust-server-architecture" / REFERENCE_VERSION,
                  home / "skills", Path.home() / ".agents" / "skills"]
     routes = []
     for spec in json.loads(GUIDE.with_name("assistants.json").read_text(encoding="utf-8")):
@@ -42,7 +42,50 @@ def assistants(gates, http=None, roots=None):
         if not applicable or (http is False and spec["http_only"]):
             continue
         paths = resolve(spec, roots)
-        routes.append(dict(id=spec["id"], gates=applicable, task=spec["task"],
+        required = any(g <= "G03" for g in applicable)
+        routes.append(dict(id=spec["id"], gates=applicable, task=spec["task"], required=required,
                            http_only=spec["http_only"], references=paths,
-                           mode="local-reference" if paths else "builtin"))
+                           mode="local-reference" if paths else ("missing" if required else "builtin")))
     return routes
+
+
+# Only these verified Markdown sections are inputs. No commands from them are evaluated.
+BLUEPRINT = "architecture-blueprint-generator"
+WRITING = "documentation"
+TOPICS = {
+    BLUEPRINT: {
+        "stack": "1. Architecture Detection and Analysis",
+        "architecture": "2. Architectural Overview",
+        "diagrams": "3. Architecture Visualization",
+        "dependencies": "5. Architectural Layers and Dependencies",
+        "data": "6. Data Architecture",
+        "risks": "7. Cross-Cutting Concerns Implementation",
+        "calls": "8. Service Communication Patterns",
+        "tests": "11. Testing Architecture",
+        "deployment": "12. Deployment Architecture",
+    },
+    WRITING: {"decisions": "Architecture Doc", "summary": "Principles"},
+}
+
+
+def instructions(gate, roots=None):
+    """Bind stable, portable method inputs to a seal, never machine-specific paths."""
+    import re
+    selected = {s["id"]: s for s in assistants([gate], roots=roots)}
+    methods = {}
+    for name in ([BLUEPRINT, WRITING] if gate == "G03" else [BLUEPRINT]):
+        route = selected.get(name)
+        require(route and route["mode"] == "local-reference", f"required analysis skill missing or invalid: {name}")
+        raw = Path(route["references"][0]).read_bytes().replace(b"\r\n", b"\n")
+        spec = next(s for s in json.loads(GUIDE.with_name("assistants.json").read_text(encoding="utf8"))
+                    if s["id"] == name)
+        sha = hashlib.sha256(raw).hexdigest()
+        require(sha == spec["files"]["SKILL.md"], "analysis skill changed during read")
+        text = raw.decode("utf8")
+        sections = {}
+        for key, heading in TOPICS[name].items():
+            match = re.search(r"^#{2,3} " + re.escape(heading) + r"\n(.*?)(?=^#{2,3} |\Z)", text, re.M | re.S)
+            require(match and match[1].strip(), "missing analysis instruction " + key)
+            sections[key] = dict(heading=heading, guidance=match[1].strip())
+        methods[name] = dict(source=spec["source"], sha256=sha, sections=sections)
+    return methods

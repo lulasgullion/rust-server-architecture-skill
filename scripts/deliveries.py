@@ -62,6 +62,8 @@ def facts(root, gate, receipt, project, plans, policy):
         result.update(operations=sorted(sum(groups.values(), [])), enabled=groups["enable"],
                       disabled=groups["disable"])
     if gate == "G03":
+        from project_analysis import hashes
+        result["analysis"] = hashes(root, plans["G02"]["operations"])
         rules = at("evidence/field-inventory.json")
         result.update(rules=sorted(rules), slots=sorted({v["slot"] for v in rules.values()}))
     if gate == "G05":
@@ -147,6 +149,9 @@ def verify(gate, receipt, records, proof, ctx):
         same(approval["content_sha256"], digest(item), "reviewed delivery " + role)
         if role == "protected-manifest" and not content["allowed_diff"]:
             same(content["before"], content["after"], "unauthorized protected changes")
+    if gate == "G03":
+        from project_analysis import verify as verify_analysis
+        verify_analysis(ctx, records, proof, values["final"]["run_id"])
     ctx.delivered[gate] = records
     return policy
 
@@ -178,4 +183,5 @@ def bundle(ctx):
     if "G05" in ctx.delivered:
         api = safe_path(ctx.root, "evidence/field-api.md").read_text(encoding="utf8")
     return dict(project=ctx.project, gates=ctx.index(), deliveries={g: d for g, d in ctx.delivered.items() if g != "G16"},
-                history=ctx.history, operation_coverage=coverage(ctx), api=api)
+                history=ctx.history, operation_coverage=coverage(ctx), api=api,
+                analysis_report=ctx.analysis_report if "G03" in ctx.delivered else None)

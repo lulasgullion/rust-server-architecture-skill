@@ -97,6 +97,14 @@ def prepare_plan(root, gate, obj):
     obj["inputs"] = f"evidence/{gate}-input.txt"
     (root / obj["inputs"]).write_text(f"{gate} event-22")
     obj["cases"] = CASES[:1]
+    if gate == "G01":
+        from source_analysis import scan, INDEX
+        src = root.parent / ("source-" + root.name)
+        src.mkdir(exist_ok=True)
+        (src / "handler.py").write_text("from core import handle\n@router.get('/probe')\ndef dispatch():\n    return handle()\n")
+        (src / "core.py").write_text("def handle():\n    return 7\n")
+        ctx = Audit(root)
+        save(root / INDEX, scan(ctx, src, ctx.project["workspace"]))
     if gate == "G08" and CASES[0]["rule"].startswith("field-"):
         obj["cases"] += [next(c for c in CASES if c["id"] == "C1")]
     if gate == "G02":
@@ -205,12 +213,43 @@ def approve(root, gate, obj):
                 manual[key] = value
             entries[role]["content"][key] = value
         sources[role] = dict(run_id=values["final"]["run_id"], anchor="verification " + role, observations=manual)
+    if gate == "G03":
+        from project_analysis import hashes
+        save(root / report, entries)
+        save(root / "G03/collect.json", obj)
+        make_analysis(root)
+        entries["project-analysis"]["content"].update(hashes(root, plans["G02"]["operations"]))
     src = export(root, source, sources)
     for role, item in entries.items():
         approvals[role] = dict(reviewer="second-reader", basis="compared records for " + role,
                                source_sha256=src["sha256"], content_sha256=digest(item))
     save(authority(root) / ("accept-" + gate + ".json"), approvals)
     save(root / report, entries)
+
+
+def make_analysis(root):
+    from project_analysis import MODEL, REPORT, artifacts
+    model = artifacts(Audit(root), "prepare")["analysis.template.json"]
+    for topic, method in model["methods"].items():
+        method.update(finding=f"Checked {topic} against the registered handler", anchor="handler.py#L3")
+    model["modules"] = {
+        "adapter": dict(unit="worker", responsibility="dispatch request", anchor="handler.py#L3", depends=["core"]),
+        "core": dict(unit="library", responsibility="return value", anchor="core.py#L1", depends=[]),
+    }
+    for item in model["entry_review"].values():
+        item.update(operations=[OP], basis="registered probe endpoint")
+    for item in model["operations"].values():
+        item.update(caller="test client", normal="return result", rejection="invalid event",
+                    failure="retry transport", effects="read only",
+                    steps=[dict(module="adapter", action="dispatch", anchor="handler.py#L4"),
+                           dict(module="core", action="handle", anchor="core.py#L1")],
+                    data=[dict(origin="@caller", target="adapter", value="request", anchor="handler.py#L2"),
+                          dict(origin="core", target="@caller", value="result", anchor="core.py#L2")])
+    save(root / MODEL, model)
+    ctx = Audit(root)
+    src = root.parent / ("source-" + root.name)
+    doc = artifacts(ctx, "render", src, ctx.project["workspace"])[REPORT]
+    (root / REPORT).write_bytes(doc.encode("utf8"))
 
 
 def detail(root, gate, phase, obj, log):
@@ -339,11 +378,17 @@ def fill(root, gate, phase):
     save(path, obj)
 
 
+def seal(root, gate, phase):
+    ctx = Audit(root)
+    return ctx.run((gate, phase), project=root.parent / ("source-" + root.name),
+                   workspace_id=ctx.project["workspace"])
+
+
 def complete(root, gates):
     for gate in gates:
         for phase in PHASES:
             fill(root, gate, phase)
-            Audit(root).run((gate, phase))
+            seal(root, gate, phase)
 
 
 class Workflow(unittest.TestCase):
@@ -363,7 +408,7 @@ class Workflow(unittest.TestCase):
             change(obj)
             save(path, obj)
             with self.assertRaisesRegex(ValueError, error or "."):
-                Audit(self.root).run((gate, phase))
+                seal(self.root, gate, phase)
         finally:
             path.write_bytes(saved)
 
@@ -375,7 +420,7 @@ class Workflow(unittest.TestCase):
             change(data)
             save(path, data)
             with self.assertRaisesRegex(ValueError, message):
-                Audit(self.root).run((gate, phase))
+                seal(self.root, gate, phase)
         finally:
             path.write_bytes(before)
 
@@ -513,7 +558,7 @@ class Workflow(unittest.TestCase):
         report = Audit(self.root).run()
         self.assertTrue(report["complete"], report)
         self.assertEqual(len(report["gates"]), 17)
-        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 75)
+        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 76)
         self.assertEqual(report["highest"], "G15")
         self.assertEqual(report["gates"]["G12"]["final"]["passed"], 3)
         self.assertEqual(report["gates"]["G16"]["status"], "PASS")
@@ -527,7 +572,7 @@ class Workflow(unittest.TestCase):
             with self.subTest(gate=gate, phase="collect"):
                 self.mutate(gate, "collect", lambda o: o["deliveries"].popitem(), "fields")
 
-    def test_all_75_deliverables_are_required(self):
+    def test_all_76_deliverables_are_required(self):
         for gate in GATES:
             for role in CARDS[gate]["roles"]:
                 with self.subTest(gate=gate, role=role):
@@ -666,12 +711,13 @@ class ShortRun(unittest.TestCase):
         self.assertEqual(read(authority(full) / "case_oracles.json"), {})
         self.assertEqual(Audit(full).run()["operation_coverage"], {"status": "UNKNOWN"})
         project = read(full / "project.json")
-        self.assertEqual(project["version"], "2")
-        project["version"] = "1.9.1"
-        save(full / "project.json", project)
-        save(authority(full) / "mandate.json", project)
-        with self.assertRaisesRegex(ValueError, "unsupported record version"):
-            Audit(full)
+        self.assertEqual(project["version"], "3")
+        for old in ("1.9.1", "2"):
+            project["version"] = old
+            save(full / "project.json", project)
+            save(authority(full) / "mandate.json", project)
+            with self.assertRaisesRegex(ValueError, "unsupported record version"):
+                Audit(full)
 
     def test_standalone_project_inference_and_templates(self):
         from refactor import discover

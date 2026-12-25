@@ -4,12 +4,14 @@
 
 必须同时执行[内容验收与执行对账](acceptance.md)和[独立证据与发布资格](assurance.md)，按该页补全来源复核、独立判定、实测事件与回收字段。
 
-## 记录格式 2
+## 记录格式 3
 
-新建记录在 `project.json` 和独立的 `mandate.json` 中写入 `"version": "2"`。这个值标识记录格式。Skill 版本、辅助资料目录和各阶段实测的程序版本各自独立。
+新建记录在 `project.json` 和独立的 `mandate.json` 中写入 `"version": "3"`。这个值标识记录格式。Skill 版本、辅助资料目录和各阶段实测的程序版本各自独立。
 
 | 位置 | 当前格式 |
 |---|---|
+| G00–G03 分析 | 计划绑定必需辅助 Skill 原文与方法。G01 封存源码索引。G03 新增 project-analysis，核对模型、统一报告、四类图和独立复核。 |
+| G16 回收 | 交接包 analysis_report 保存已验收的报告全文，缺件时为 null。 |
 | G03 字段契约 | `preconditions` 记录操作前置条件。按类型、枚举及明确声明的格式提取场景，额外类别由受控契约的 `profiles` 指定。 |
 | G05 拒绝用例 | 成功码下的应用拒绝须有 `state.application_error=true` 和实际读回。 |
 | G06 普通用例 | 从独立策略目录的 `case_oracles.json` 读取期望终态和输出。 |
@@ -35,6 +37,8 @@ python -B $gate start $run
 python -B $gate catalog
 python -B $gate report $run
 ```
+
+**先执行[项目分析与四类图验收](analysis.md)。** G01 plan 之前用 `analysis $run scan`。G03 final 之后用 `analysis $run prepare` 和 `analysis $run render`。在源项目外运行时，scan、render、seal G01 plan、seal G03 collect 都须指定同一 `--project`。若启动时显式指定工作区标识，也传入相同的 `--workspace-id`。
 
 **必读[字段验收与自动生成](field-rules.md)。** G03 前先用 `fields $run discover` 并按[通用 API 契约](api-contracts.md)复核外部 api.json，按需 `fields $run expand`，然后 `fields $run extract`，G04 计划前使用 `fields $run examples`，G05 计划前使用 `fields $run render`。fields 也带相同 --task 和 --policy。辅助参考通过 `assist G06` 等命令读取，非 HTTP 加 --non-http。
 
@@ -144,7 +148,7 @@ G04 的 limits 为每个适用门保存指标名到 op、unit、target 的映射
 
 ### 收件与 G16
 
-每门按 [75 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。运行 `python -B $gate preview $run G00`，按该门角色的 checks 填 content。@ 项逐值复算，# 项逐 ID 覆盖，其余按类型查验。每个角色同时核对独立 source 记录和外部 accept-Gxx.json。不适用的项目事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，原始操作语义需人工或项目原生工具核验。
+每门按 [76 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。运行 `python -B $gate preview $run G00`，按该门角色的 checks 填 content。@ 项逐值复算，# 项逐 ID 覆盖，其余按类型查验。每个角色同时核对独立 source 记录和外部 accept-Gxx.json。不适用的项目事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，原始操作语义需人工或项目原生工具核验。
 
 collect.json 填 receiver、reproduce、next_action。blockers 必须与 open_items 的阻断集合精确一致，G16 可带阻断交接，但不授予就绪。open_items 每项含 id、owner、impact、resume、gate、obligations、due、blocking。提前停止时 G16 按原目标保留所有未通过门，每门用门号作为未完成事项 ID，给出恢复步骤。G16 自身收件完成不会让原任务变成成功。recovered 索引由工具生成，失败草稿、引用文件、缺件及未执行项也纳入摘要。禁止覆盖旧记录，重新验证请另建版本。
 
@@ -163,4 +167,4 @@ python -B $gate report ./clean-copy --task full --policy $trustedPolicy --pin $t
 if ($LASTEXITCODE -ne 0) { throw '任务未达标或归档失效' }
 ```
 
-0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。旧记录按[版本说明](#记录格式-2)处理。
+0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。旧记录按[版本说明](#记录格式-3)处理。
