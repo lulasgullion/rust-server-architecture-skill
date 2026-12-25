@@ -169,6 +169,9 @@ def prepare_plan(root, gate, obj):
     if gate == "G11":
         import comparison_fixture
         comparison_fixture.configure(root)
+    if gate == "G12":
+        import consumer_fixture
+        consumer_fixture.configure(root)
     if gate in ("G09", "G10", "G11", "G12", "G14"):
         obj["cases"] = CASES
     if gate in ENGINEERING:
@@ -282,6 +285,11 @@ def approve(root, gate, obj):
         for rel, data in comparison.artifacts(Audit(root), "render").items():
             (root / rel).write_bytes(data)
         entries["comparison-report"]["content"].update(comparison.facts(root))
+    if gate == "G12":
+        import consumer
+        for rel, data in consumer.artifacts(Audit(root), "render").items():
+            (root / rel).write_bytes(data)
+        entries["consumer-report"]["content"].update(consumer.facts(root))
     src = export(root, source, sources)
     for role, item in entries.items():
         approvals[role] = dict(reviewer="second-reader", basis="compared records for " + role,
@@ -353,7 +361,9 @@ def detail(root, gate, phase, obj, log):
             files[name] = rel
             hashes[name] = hashlib.sha256((root / rel).read_bytes()).hexdigest()
     if kind != "documents" and "G09" in audit.plans:
-        if "G11" in audit.plans:
+        if "G12" in audit.plans:
+            from consumer import KIT
+        elif "G11" in audit.plans:
             from comparison import KIT
         elif "G10" in audit.plans:
             from integration import KIT
@@ -619,6 +629,9 @@ def fill(root, gate, phase):
         if gate == "G11" and phase == "final":
             import comparison_fixture
             comparison_fixture.capture(root, obj)
+        if gate == "G12" and phase == "final":
+            import consumer_fixture
+            consumer_fixture.capture(root, obj)
     save(path, obj)
 
 
@@ -802,7 +815,7 @@ class Workflow(unittest.TestCase):
         report = Audit(self.root).run()
         self.assertTrue(report["complete"], report)
         self.assertEqual(len(report["gates"]), 17)
-        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 84)
+        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 85)
         self.assertEqual(report["highest"], "G15")
         self.assertEqual(report["gates"]["G12"]["final"]["passed"], 3)
         self.assertEqual(report["gates"]["G16"]["status"], "PASS")
@@ -816,7 +829,7 @@ class Workflow(unittest.TestCase):
             with self.subTest(gate=gate, phase="collect"):
                 self.mutate(gate, "collect", lambda o: o["deliveries"].popitem(), "fields")
 
-    def test_all_84_deliverables_are_required(self):
+    def test_all_85_deliverables_are_required(self):
         for gate in GATES:
             for role in CARDS[gate]["roles"]:
                 with self.subTest(gate=gate, role=role):
@@ -955,8 +968,8 @@ class ShortRun(unittest.TestCase):
         self.assertEqual(read(authority(full) / "case_oracles.json"), {})
         self.assertEqual(Audit(full).run()["operation_coverage"], {"status": "UNKNOWN"})
         project = read(full / "project.json")
-        self.assertEqual(project["version"], "10")
-        for old in ("1.9.1", "2", "3", "4", "5", "6", "7", "8", "9"):
+        self.assertEqual(project["version"], "11")
+        for old in ("1.9.1", "2", "3", "4", "5", "6", "7", "8", "9", "10"):
             project["version"] = old
             save(full / "project.json", project)
             save(authority(full) / "mandate.json", project)

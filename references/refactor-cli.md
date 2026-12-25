@@ -4,9 +4,9 @@
 
 必须同时执行[内容验收与执行对账](acceptance.md)和[独立证据与发布资格](assurance.md)，按该页补全来源复核、独立判定、实测事件与回收字段。
 
-## 记录格式 10
+## 记录格式 11
 
-新建记录在 `project.json` 和独立的 `mandate.json` 中写入 `"version": "10"`。这个值标识记录格式。Skill 版本、辅助资料目录和各阶段实测的程序版本各自独立。
+新建记录在 `project.json` 和独立的 `mandate.json` 中写入 `"version": "11"`。这个值标识记录格式。Skill 版本、辅助资料目录和各阶段实测的程序版本各自独立。
 
 | 位置 | 当前格式 |
 |---|---|
@@ -18,6 +18,7 @@
 | G09 分批开发 | 独立封存每批实施记录，按二十个维度核验累计回归、工程和恢复证据。 |
 | G10 实物集成 | 九个辅助 Skill、全矩阵和累计回归、隔离读回及恢复均参与封存。二十五项检查全部通过方可收件。 |
 | G11 差分兼容 | 十个辅助 Skill、旧端制品或归档、双端上下文和累计回归共同参与封存。三十项检查全部通过方可收件。 |
+| G12 调用方联调 | 十一个辅助 Skill、调用方资产、独立读回和嵌套累计回归参加封存。三十五项检查全部满足方可收件。 |
 | G16 回收 | 交接包 analysis_report、refactoring_plan、api_contract、test_design、pilot_report、implementation_report、integration_report 分别保存已验收的分析、方案、接口、测试规范、试点、分批实施及集成验证报告全文，未通过或不在范围时为 null。 |
 | G03 字段契约 | `preconditions` 记录操作前置条件。按类型、枚举及明确声明的格式提取场景，额外类别由受控契约的 `profiles` 指定。 |
 | G05 拒绝用例 | 成功码下的应用拒绝须有 `state.application_error=true` 和实际读回。 |
@@ -27,7 +28,7 @@
 
 历史记录使用生成时的检查器和配套文档复验，原版可从标签 `v1.9.1` 取得。阶段卡和交付要求参与封存摘要计算，直接修改旧版版本号或字段会使证据失效。切换到当前格式时保留旧目录，另建记录与策略目录，按原始来源复核并重新封存。
 
-记录格式与专项清单分别管理。复验旧的格式 2、3、4、5、6、7、8 和 9 记录时，使用生成记录时的提交。迁移到当前清单时重新执行 discover 和 expand，按独立来源为资源引用补充 reference，清单外的专项通过 native 逐项保留原有分支与判据。不得直接删减历史用例。
+记录格式与专项清单分别管理。复验旧的格式 2、3、4、5、6、7、8、9 和 10 记录时，使用生成记录时的提交。迁移到当前清单时重新执行 discover 和 expand，按独立来源为资源引用补充 reference，清单外的专项通过 native 逐项保留原有分支与判据。不得直接删减历史用例。
 
 ## 一句话委托和自动执行
 
@@ -60,6 +61,8 @@ python -B $gate report $run
 **G10 按[真实依赖集成验证](integration.md)执行。** 命令为 `integration $run scope|cases|prepare|check|render`，逐项执行。任务名 dependencies 对应 G10，任务名 integration 对应 G12。
 
 **G11 按[新旧系统差分测试与兼容性验证](comparison.md)执行。** 依次执行 `comparison $run scope|prepare|check|render`。仅到 G11 选择 compare，完成后执行 G16。
+
+**G12 按[真实调用方联调与端到端操作验收](consumer.md)执行。** 依次执行 `consumer $run scope|cases|prepare|check|render`。仅到 G12 选择 integration，完成后执行 G16。
 
 **必读[字段验收与自动生成](field-rules.md)。** G03 前先用 `fields $run discover` 并按[通用 API 契约](api-contracts.md)复核外部 api.json，按需 `fields $run expand`，然后 `fields $run extract`，G04 计划前使用 `fields $run examples`，G05 计划前使用 `fields $run render`。fields 也带相同 --task 和 --policy。辅助参考通过 `assist G06` 等命令读取，非 HTTP 加 --non-http。
 
@@ -175,7 +178,7 @@ G04 的 limits 为每个适用门保存指标名到 op、unit、target 的映射
 
 ### 收件与 G16
 
-每门按 [84 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。运行 `python -B $gate preview $run G00`，按该门角色的 checks 填 content。@ 项逐值复算，# 项逐 ID 覆盖，其余按类型查验。每个角色同时核对独立 source 记录和外部 accept-Gxx.json。不适用的项目事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，原始操作语义需人工或项目原生工具核验。
+每门按 [85 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。运行 `python -B $gate preview $run G00`，按该门角色的 checks 填 content。@ 项逐值复算，# 项逐 ID 覆盖，其余按类型查验。每个角色同时核对独立 source 记录和外部 accept-Gxx.json。不适用的项目事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，原始操作语义需人工或项目原生工具核验。
 
 collect.json 填 receiver、reproduce、next_action。blockers 必须与 open_items 的阻断集合精确一致，G16 可带阻断交接，但不授予就绪。open_items 每项含 id、owner、impact、resume、gate、obligations、due、blocking。提前停止时 G16 按原目标保留所有未通过门，每门用门号作为未完成事项 ID，给出恢复步骤。G16 自身收件完成不会让原任务变成成功。recovered 索引由工具生成，失败草稿、引用文件、缺件及未执行项也纳入摘要。禁止覆盖旧记录，重新验证请另建版本。
 
@@ -184,7 +187,7 @@ G16 采用 clean-copy。终验 detail 文件含 kind、files、revision、receiv
 | 等级 | 最低实物清单 |
 |---|---|
 | documents，至 G07 | documents |
-| runnable，G08–G13 | 上述及 source、dependencies、startup。仅 G08 时 startup 交 pilot-kit.zip，仅 G09 时交 implementation-kit.zip，仅 G10 时交 integration-kit.zip，G11 起交 comparison-kit.zip |
+| runnable，G08–G13 | 上述及 source、dependencies、startup。仅 G08 时 startup 交 pilot-kit.zip，仅 G09 时交 implementation-kit.zip，仅 G10 时交 integration-kit.zip，仅 G11 时交 comparison-kit.zip，G12 起交 consumer-kit.zip |
 | release，G14–G15 | 上述及 artifact、restore。制品须与 G09 摘要一致 |
 
 先按[交接包格式](acceptance.md)用 `bundle` 导出 documents，完成干净副本读回。verification 含 hashes（各角色实物的 SHA-256）、revision、clean_copy 布尔真、checks。checks 按相同角色逐项记录 method、exit_code 为 0、observed 为正整数和 log 文件。按等级在干净环境实际复算资料、重建启动、核验候选与恢复流程。接收人与 collect 一致。报告输出 scope_complete、ready_for_release、rollout_observed，分别表达委托完成、候选就绪、真实发布观察。只在对应声明和 report 退出码均满足时接受。
@@ -194,4 +197,4 @@ python -B $gate report ./clean-copy --task full --policy $trustedPolicy --pin $t
 if ($LASTEXITCODE -ne 0) { throw '任务未达标或归档失效' }
 ```
 
-0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。旧记录按[版本说明](#记录格式-10)处理。
+0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。旧记录按[版本说明](#记录格式-11)处理。

@@ -653,6 +653,15 @@
       "limitations": "text"
     }
   },
+  "consumer-report": {
+    "fields": "files fingerprint review",
+    "requirement": "真实调用方联调与端到端操作验收报告、八图、前八阶段追溯、累计回归与可复跑交接包",
+    "checks": {
+      "files": "@consumer.files",
+      "fingerprint": "@consumer.fingerprint",
+      "review": "text"
+    }
+  },
   "consumer-matrix": {
     "fields": "consumers versions roles entries modification limitations",
     "requirement": "真实客户端及版本、角色、入口、是否改包、约束",

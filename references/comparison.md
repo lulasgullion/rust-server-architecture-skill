@@ -59,7 +59,7 @@ python -B $cli comparison $run render @options
 python -B $cli preview $run G11 @options
 ```
 
-9. 完成 comparison-plan、paired-results、diff-register、compatibility-verdict、comparison-report 五项角色及其独立 source、accept-G11.json 和 collect。运行 `python -B $cli seal $run G11 collect @options`。按[操作手册](refactor-cli.md)执行 G16。自 G11 起交接 startup 采用 evidence/comparison-kit.zip，继承 G10 工程与测试资产。按包内 README.md 在空目录复跑，复跑结果需要新的见证。
+9. 完成 comparison-plan、paired-results、diff-register、compatibility-verdict、comparison-report 五项角色及其独立 source、accept-G11.json 和 collect。运行 `python -B $cli seal $run G11 collect @options`。按[操作手册](refactor-cli.md)执行 G16。仅到 G11 时交接 startup 采用 evidence/comparison-kit.zip，继承 G10 工程与测试资产。按包内 README.md 在空目录复跑，复跑结果需要新的见证。
 
 ## 适配器与证据协议
 

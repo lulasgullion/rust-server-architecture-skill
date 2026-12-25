@@ -44,13 +44,15 @@ OpenAPI 3.0/3.1 支持本地引用、无冲突 allOf、仅含互斥简单类型�
 - G08–G14 每条原始记录带 `binding = digest([revision, version, run_id, id, input, environment, variant])`。前者为项目修订，version 和 run_id 取当前观测，其余取计划行。各次调用导出独立日志，原始键集与本文件负责的用例集合一致。多余尝试先定位、保留、归类后在新修订重跑，不准删除失败记录换取通过。
 - 普通契约用例记录 outcome 和 emission。字段用例记录 emission、control、trace_id、chain_sha256，响应探针额外记录 output。original、变异、实际返回和独立读回分开保留。只有符合冻结义务并独立复验的执行才能计入通过。
 
-## 各门的 84 项交付验收
+## 各门的 85 项交付验收
 
 G09 增加 [implementation-report](implementation.md)。按 G04 全部批次独立复验，末批覆盖完整冻结全集。仅至 G09 的 G16 可运行包核对 implementation-kit.zip 的完整摘要。
 
 G10 增加 [integration-report](integration.md)。重放实物观测、历史样本、恢复、全部冻结用例与独立见证。逐字节复算 35 份材料和包含 19 个脚本的 integration-kit.zip。G10 收件后的 G16 可运行和发布包使用该包的完整摘要。
 
 G11 增加 [comparison-report](comparison.md)。逐例重算旧端参照、候选回归、差异、批准变化、记录归属和反向索引。独立复核 30 项检查、40 份文件、22 个脚本及 comparison-kit.zip。
+
+G12 增加 [consumer-report](consumer.md)。按独立范围复算调用方、原始制品、身份、顺序、逐键读回、累计回归与 35 项指标。逐字节核对 45 份文件及含 25 个脚本的 consumer-kit.zip。
 
 G08 增加 [pilot-report](pilot.md)。按独立范围复算所有试点资产。G16 对 pilot 委托的 startup 按完整 pilot-kit.zip 摘要核对，在空目录展开并启动。
 

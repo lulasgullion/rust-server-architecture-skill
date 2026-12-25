@@ -321,6 +321,8 @@ def raw_runs(ctx, gate, plan, record, proof):
                                  value=raw["reference"]), "independent reference")
         if gate == "G12":
             texts(raw, "journey consumer")
+            from consumer import native_step
+            native_step(ctx, key, raw)
             secondary.setdefault(raw["readback"], set()).add(key)
             result = sample(raw["readback"], key)
             same(result, dict(journey=raw["journey"], run_id=record["run_id"],
@@ -440,7 +442,9 @@ def handoff(ctx, detail, proof):
         proof.add(KIT)
         same(hashes["startup"], proof.files[KIT], "pilot startup")
     if kind != "documents" and "G09" in ctx.plans:
-        if "G11" in ctx.plans:
+        if "G12" in ctx.plans:
+            from consumer import KIT
+        elif "G11" in ctx.plans:
             from comparison import KIT
         elif "G10" in ctx.plans:
             from integration import KIT
@@ -529,10 +533,11 @@ def failed_snapshot(ctx, gate, phase, state, stats):
     import testing
     import pilot
     import implementation
-    if gate in ("G10", "G11"):
+    if gate in ("G10", "G11", "G12"):
         import integration
         import comparison
-        stage = integration if gate == "G10" else comparison
+        import consumer
+        stage = {"G10": integration, "G11": comparison, "G12": consumer}[gate]
         for name in stage.POLICIES:
             try:
                 files["policy/" + name + ".json"] = digest(outside(ctx, name))
@@ -654,6 +659,9 @@ def trust_templates(project):
     if through >= "G11":
         import comparison
         spec.update({k: {} for k in comparison.POLICIES})
+    if through >= "G12":
+        import consumer
+        spec.update({k: {} for k in consumer.POLICIES})
     for g in ("G08", "G09"):
         if g <= through:
             spec[g] = dict.fromkeys(("source", "artifact", "configuration",

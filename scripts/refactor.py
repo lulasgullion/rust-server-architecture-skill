@@ -18,6 +18,7 @@ import pilot_model
 import implementation
 import integration
 import comparison
+import consumer
 import refactoring_plan as design
 from assistants import assistants, instructions
 from field_rules import artifacts, failed_hits, coverage, field_observation, field_plan
@@ -74,6 +75,10 @@ def initialize(root, through, scope, source, target, rust_workspace=False, *,
     if through >= "G11":
         (root / "evidence/comparison").mkdir()
         (root / "scripts/comparison").mkdir()
+    if through >= "G12":
+        (root / "evidence/consumer").mkdir()
+        (root / "evidence/consumers").mkdir()
+        (root / "scripts/consumer").mkdir()
     write(root / "project.json", project)
     for name, spec in trust_templates(project).items():
         write(policy / (name + ".json"), spec)
@@ -184,6 +189,8 @@ class Audit:
                 external = integration.plan_evidence(self, record, proof, external)
             if gate == "G11":
                 external = comparison.plan_evidence(self, record, proof, external)
+            if gate == "G12":
+                external = consumer.plan_evidence(self, record, proof, external)
             self.input_digest[gate] = proof.files[record["inputs"]]
             self.plans[gate] = record
             row.update({k: record[k] for k in ("version", "environment", "mode", "exclusions")
@@ -235,6 +242,8 @@ class Audit:
                         external = integration.final_evidence(self, proof, record, external)
                     if gate == "G11" and phase == "final":
                         external = comparison.final_evidence(self, proof, record, external)
+                    if gate == "G12" and phase == "final":
+                        external = consumer.final_evidence(self, proof, record, external)
                 except ERRORS:
                     # A PASS is provisional until independently sourced evidence matches.
                     stats.clear()
@@ -356,6 +365,8 @@ class Audit:
                     refactoring_plan=design.REPORT if "G04" in passed else None,
                     api_contract=api_contract.REPORT if "G05" in passed else None,
                     contract_coverage=self.contract_coverage if "G05" in passed else {"status": "UNKNOWN"},
+                    consumer_report=consumer.REPORT if "G12" in passed else None,
+                    consumer_acceptance=self.consumer_acceptance if "G12" in passed else {"status": "UNKNOWN"},
                     comparison_report=comparison.REPORT if "G11" in passed else None,
                     comparison_acceptance=self.comparison_acceptance if "G11" in passed else {"status": "UNKNOWN"},
                     integration_report=integration.REPORT if "G10" in passed else None,
@@ -449,12 +460,15 @@ def main():
     diff = sub.add_parser("comparison", help="G11 differential and compatibility verification")
     diff.add_argument("directory", type=Path)
     diff.add_argument("action", choices=("scope", "prepare", "check", "render"))
+    clients = sub.add_parser("consumer", help="G12 consumer journeys and terminal acceptance")
+    clients.add_argument("directory", type=Path)
+    clients.add_argument("action", choices=("scope", "cases", "prepare", "check", "render"))
     pack = sub.add_parser("bundle", help="emit canonical G16 document JSON to stdout")
     pack.add_argument("directory", type=Path)
     view = sub.add_parser("preview", help="show derived delivery facts after sealing final")
     view.add_argument("directory", type=Path)
     view.add_argument("gate", choices=GATES)
-    for command in (init, seal, report, field, analyze, plan, contract, suite, trial, batch, deps, diff, pack, view):
+    for command in (init, seal, report, field, analyze, plan, contract, suite, trial, batch, deps, diff, clients, pack, view):
         command.add_argument("--task", choices=TASKS, default="full")
         command.add_argument("--policy", type=Path, help="external trusted input directory")
     sub.add_parser("profiles", help="list available type and format scenarios")
@@ -468,7 +482,7 @@ def main():
             result = profile_catalog()
         elif args.command == "assist":
             result = assistants([args.gate], http=not args.non_http)
-            if args.gate <= "G11":
+            if args.gate <= "G12":
                 methods = instructions(args.gate, http=not args.non_http)
                 for item in result:
                     item.update(methods[item["id"]])
@@ -496,13 +510,15 @@ def main():
                 from deliveries import bundle
                 audit.run()
                 result = bundle(audit)
-            elif args.command in ("fields", "analysis", "design", "contract", "testing", "pilot", "implementation", "integration", "comparison"):
+            elif args.command in ("fields", "analysis", "design", "contract", "testing", "pilot", "implementation", "integration", "comparison", "consumer"):
                 if args.command == "analysis":
                     files = analysis.artifacts(audit, args.action, args.project, args.workspace_id)
                 elif args.command == "design":
                     files = design.artifacts(audit, args.action)
                 elif args.command == "contract":
                     files = api_contract.artifacts(audit, args.action)
+                elif args.command == "consumer":
+                    files = consumer.artifacts(audit, args.action)
                 elif args.command == "comparison":
                     files = comparison.artifacts(audit, args.action)
                 elif args.command == "integration":
@@ -533,6 +549,10 @@ def main():
                             json.dump(obj, stream, ensure_ascii=False, indent=2)
                             stream.write("\n")
                 result = {"generated": list(files)}
+                if args.command == "consumer":
+                    result.update(audit.consumer_status)
+                    if args.action == "prepare":
+                        result["instructions"] = instructions("G12")
                 if args.command == "comparison":
                     result.update(audit.comparison_status)
                     if args.action == "prepare":

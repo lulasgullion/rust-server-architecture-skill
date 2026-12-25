@@ -1,6 +1,6 @@
 # 运行证据
 
-完整重构默认强制执行。缩小委托仍执行到对应终点，提前终止照常回收，未执行的层次不能报通过。继续执行[内容验收](acceptance.md)和[字段、事件链与回收规则](assurance.md)。本页补充八项检查，与 17 个阶段、84 项交付角色及既有上线授权边界配合使用。第一阶段另见[分析收件](analysis.md)。
+完整重构默认强制执行。缩小委托仍执行到对应终点，提前终止照常回收，未执行的层次不能报通过。继续执行[内容验收](acceptance.md)和[字段、事件链与回收规则](assurance.md)。本页补充八项检查，与 17 个阶段、85 项交付角色及既有上线授权边界配合使用。第一阶段另见[分析收件](analysis.md)。
 
 ## 采集边界
 
@@ -61,6 +61,7 @@ runner 指向实际测试执行器文件或完整执行器清单。entrypoint �
 
 - 普通成功行另给 route、dispatch、code、readback。route 是从实际分发事件取得的 {protocol, entry, handler}，dispatch 必须为 handled。code 等于冻结值。readback 指向独立查询或消费端的原件，含 reader、run_id、invocation、terminal、value、effects、outcome。reader 独立于观察方和 G06 计划所有者，invocation 等于子调用 id，terminal 必须为 completed，其余逐值匹配实际结果、冻结副作用和操作终态。
 - G11 成功行另给 reference 文件路径。旧端或独立回放结果含 reader、baseline、run_id、invocation、input、environment、variant、level、value、outcome、effects、emission。按同一输入环境核对旧端基线、操作等级、完整输出和副作用。value 与 emission 保留独立旧端原值，按[差分验证](comparison.md)核对冻结规则、原始记录和比较结果。不得用新端读回代替旧端。静态对比不计行为等价。
+- G12 另按[真实调用方联调](consumer.md)收集实际调用和只读终态。原始 consumer 对应独立配置编号，journey 取该原始用例编号。附加多步链单独按执行序号和前一关联编号复核。
 - 字段行另给 hit，含 rule、slot、code、accepted、trace_id、chain、peers、changed。accepted 为目标规则局部判定，chain 是原始 chain_sha256。peers 为去掉 condition、conflicts 后的非目标上下文摘要。changed 从正反样本差异提取，接受时为空数组，拒绝时仅含目标 slot。逐项核对完整有序事件和独立预期。响应变异在隔离环境执行。
 - 其他行只给三个基础键。每条调用有独立 ID，不允许复用其他轮次记录。
 

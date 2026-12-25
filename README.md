@@ -2,7 +2,7 @@
 
 基于 **1.9.1**，支持任意技术栈的存量后端重构、迁移和阶段验收，也保留独立 Rust API 的开发与评审能力。随包提供 Cargo workspace、可运行的 Axum 示例、接口约定和架构检查器。生成的项目拥有自己的源码、文档、锁文件和检查器，可以独立构建、提交和运行 CI。
 
-Rust 模板仅提供健康检查，项目自行添加应用模块和存储。检查器采用[记录格式 10](references/refactor-cli.md#记录格式-10)。使用原检查器复验历史封存，新任务另建记录目录和策略目录。
+Rust 模板仅提供健康检查，项目自行添加应用模块和存储。检查器采用[记录格式 11](references/refactor-cli.md#记录格式-11)。使用原检查器复验历史封存，新任务另建记录目录和策略目录。
 
 ## 安装与调用
 
@@ -78,6 +78,8 @@ git clone $repoUrl $skillPath
 
 [第八阶段 G11](references/comparison.md)使用十个辅助 Skill，对照旧端与候选的逐例观测和逐条记录。交付 32 章、8 图的报告、共 40 份文件及 22 个脚本。30 项检查全部满足后才能收件。仅到差分验收时选 `--task compare`。
 
+[第九阶段 G12](references/consumer.md)使用十一个辅助 Skill，按调用方版本和身份复核实际请求、操作链、逐记录状态及独立终态。交付 34 章、8 图的报告、共 45 份材料及 25 个脚本。35 项检查满足后方可收件。仅到此阶段选 `--task integration`。
+
 ### 请求、响应和字段专项
 
 > 使用 $rust-server-architecture 为当前后端生成接口契约和请求、响应字段文档。
@@ -106,7 +108,7 @@ git clone $repoUrl $skillPath
 
 - G03–G06 复算每个样本的基础约束和专项条件，核对正反对照，冻结普通用例与字段用例的输出模型。
 - G07–G14 逐项对账变异子运行、原始尝试、候选、真实输出和独立读回。失败或失效的记录不计通过。
-- 各门收件按[84 个交付角色](references/deliverables.json)逐字段校验。运行 `preview` 查看可复算的部分与待复核 ID。G16 通过 `bundle` 生成可重新读取的交接资料，延期仅限事先登记的未来工作。
+- 各门收件按[85 个交付角色](references/deliverables.json)逐字段校验。运行 `preview` 查看可复算的部分与待复核 ID。G16 通过 `bundle` 生成可重新读取的交接资料，延期仅限事先登记的未来工作。
 
 ### 自动化检查
 
@@ -123,7 +125,7 @@ python -B $gate report ./review-v1
 
 - [17 阶段规范](references/backend-refactor.md)规定各门如何规划、验证、处理异常和回收。
 - [操作手册](references/refactor-cli.md)说明受控输入、按阶段执行、报告格式和旧记录迁移。
-- [84 项收件字段](references/deliverables.json)由检查器直接加载。
+- [85 项收件字段](references/deliverables.json)由检查器直接加载。
 - 在 Skill 仓库执行 `python -B -m unittest discover -s tests -v` 检查通用门禁，另在模板及新建工程运行 `cargo xtask verify`。测试夹具使用合成数据，禁止用于验收。
 
 检查器能验证内容结构、引用、实测数据和受控计划的一致性，采集来源与授权仍需由项目方或受控 CI 保证。

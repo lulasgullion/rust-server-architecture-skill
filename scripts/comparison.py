@@ -73,7 +73,7 @@ def candidate(ctx, proof, record, campaign, bounds):
         require(v.run["cases"].keys() <= run["cases"].keys(), "missing batch history")
 
 
-def evidence(ctx, proof, record, observer):
+def evidence(ctx, proof, record, observer, *, replay=None):
     pins = {}
     def capture(name):
         path = proof.add(name)
@@ -90,11 +90,12 @@ def evidence(ctx, proof, record, observer):
     same(record["version"], cfg["version"], "G11 candidate")
     run_id = ctx.comparison_run = string(record["run_id"])
     require(run_id not in ctx.batch_runs and run_id != ctx.integration_receipt["run_id"], "reused comparison run")
-    cursor = timestamp(read(safe_path(ctx.root, "G11/interim.json"))["at"])
+    folder = m.RUNS if replay is None else replay["folder"]
+    cursor = timestamp(read(safe_path(ctx.root, "G11/interim.json"))["at"] if replay is None else replay["started"])
     logs, results, legacy = {}, {}, {}
-    campaign = {name: read(capture(m.RUNS + "candidate/" + name + ".json")) for name in im.ACTIONS}
+    campaign = {name: read(capture(folder + "candidate/" + name + ".json")) for name in im.ACTIONS}
     for name in engine.ACTIONS:
-        log = logs[name] = read(capture(m.RUNS + name + ".json"))
+        log = logs[name] = read(capture(folder + name + ".json"))
         cursor = chronology(log, name, record, pins[engine.CONFIG], cursor, timestamp(record["at"]))
         val = log["results"]
         if name in ("run_legacy", "replay_history"):
