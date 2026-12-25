@@ -163,7 +163,10 @@ def prepare_plan(root, gate, obj):
         save(policy / (gate + ".json"), obj["composition"])
     if "G10" <= gate <= "G15":
         obj["version"] = digest(read(policy / "G09.json"))
-    if gate in ("G09", "G11", "G12", "G14"):
+    if gate == "G10":
+        import integration_fixture
+        integration_fixture.configure(root)
+    if gate in ("G09", "G10", "G11", "G12", "G14"):
         obj["cases"] = CASES
     if gate in ENGINEERING:
         obj["commands"] = read(policy / "G04.json")["commands"][gate]
@@ -266,6 +269,11 @@ def approve(root, gate, obj):
         for rel, data in implementation.artifacts(Audit(root), "render").items():
             (root / rel).write_bytes(data)
         entries["implementation-report"]["content"].update(implementation.facts(root))
+    if gate == "G10":
+        import integration
+        for rel, data in integration.artifacts(Audit(root), "render").items():
+            (root / rel).write_bytes(data)
+        entries["integration-report"]["content"].update(integration.facts(root))
     src = export(root, source, sources)
     for role, item in entries.items():
         approvals[role] = dict(reviewer="second-reader", basis="compared records for " + role,
@@ -337,7 +345,10 @@ def detail(root, gate, phase, obj, log):
             files[name] = rel
             hashes[name] = hashlib.sha256((root / rel).read_bytes()).hexdigest()
     if kind != "documents" and "G09" in audit.plans:
-        from implementation import KIT
+        if "G10" in audit.plans:
+            from integration import KIT
+        else:
+            from implementation import KIT
         for name in ("source", "startup", "artifact"):
             if name in files:
                 files[name] = KIT if name == "startup" else f"evidence/G09-{name}.bin"
@@ -375,6 +386,8 @@ def observation(root, gate, phase, obj):
                 has_model = "response" not in read(authority(root) / "api.json")[OP]["absent"]
                 raw.update(outcome="done", emission=dict(document={"value": True} if has_model else {}, metadata={}))
         if gate == "G10":
+            raw.update(mode=plan["mode"], instances={})
+        if gate == "G10" and case["subject"] == OP:
             raw.update(mode=plan["mode"], instances={
                 "store": dict(id="store-1", version="v2", receipt=source_path)})
             sources[case["id"]] = {"store": dict(id="store-1", version="v2", run_id=obj["run_id"],
@@ -590,6 +603,9 @@ def fill(root, gate, phase):
         if gate == "G08" and phase == "final":
             import pilot_fixture
             pilot_fixture.capture(root, obj)
+        if gate == "G10" and phase == "final":
+            import integration_fixture
+            integration_fixture.capture(root, obj)
     save(path, obj)
 
 
@@ -773,7 +789,7 @@ class Workflow(unittest.TestCase):
         report = Audit(self.root).run()
         self.assertTrue(report["complete"], report)
         self.assertEqual(len(report["gates"]), 17)
-        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 82)
+        self.assertEqual(sum(len(c["roles"]) for c in CARDS.values()), 83)
         self.assertEqual(report["highest"], "G15")
         self.assertEqual(report["gates"]["G12"]["final"]["passed"], 3)
         self.assertEqual(report["gates"]["G16"]["status"], "PASS")
@@ -787,7 +803,7 @@ class Workflow(unittest.TestCase):
             with self.subTest(gate=gate, phase="collect"):
                 self.mutate(gate, "collect", lambda o: o["deliveries"].popitem(), "fields")
 
-    def test_all_82_deliverables_are_required(self):
+    def test_all_83_deliverables_are_required(self):
         for gate in GATES:
             for role in CARDS[gate]["roles"]:
                 with self.subTest(gate=gate, role=role):
@@ -926,8 +942,8 @@ class ShortRun(unittest.TestCase):
         self.assertEqual(read(authority(full) / "case_oracles.json"), {})
         self.assertEqual(Audit(full).run()["operation_coverage"], {"status": "UNKNOWN"})
         project = read(full / "project.json")
-        self.assertEqual(project["version"], "8")
-        for old in ("1.9.1", "2", "3", "4", "5", "6", "7"):
+        self.assertEqual(project["version"], "9")
+        for old in ("1.9.1", "2", "3", "4", "5", "6", "7", "8"):
             project["version"] = old
             save(full / "project.json", project)
             save(authority(full) / "mandate.json", project)

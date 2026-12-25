@@ -124,7 +124,7 @@ def validate_matrix(ctx, plan):
 def frozen_cases(ctx, gate, plan):
     expected = {r["id"]: {k: r[k] for k in case_template()} for r in ctx.matrix}
     needed = {r["id"] for r in ctx.matrix if r["gate"] == gate}
-    if gate in ("G09", "G11", "G12", "G14"):
+    if gate in ("G09", "G10", "G11", "G12", "G14"):
         needed.update(expected)
     by_key = {execution_key(r): r["id"] for r in ctx.matrix}
     actual = {c["id"]: c for c in plan["cases"]}
@@ -300,12 +300,17 @@ def raw_runs(ctx, gate, plan, record, proof):
         same(raw["actual"], row["actual"], "raw value")
         if gate == "G10":
             same(raw["mode"], plan["mode"], "dependency mode")
-            fields(raw["instances"], ctx.strategy["dependencies"])
+            required_deps = ctx.integration_scope["routes"][case["subject"]]
+            fields(raw["instances"], required_deps)
             for component, instance in raw["instances"].items():
                 fields(instance, ["id", "version", "receipt"])
                 texts(instance, "id version")
+                ref = ctx.integration_scope["dependencies"][component]
+                for attr in ("id", "version"):
+                    same(instance[attr], ref[attr], "frozen dependency " + attr)
                 secondary.setdefault(instance["receipt"], set()).add(key)
                 receipt = sample(instance["receipt"], key)[component]
+                fields(cache[instance["receipt"]][key], required_deps)
                 same(receipt, dict(id=instance["id"], version=instance["version"],
                                    run_id=record["run_id"], mode=plan["mode"]), "instance receipt")
         if gate == "G11":
@@ -436,7 +441,10 @@ def handoff(ctx, detail, proof):
         proof.add(KIT)
         same(hashes["startup"], proof.files[KIT], "pilot startup")
     if kind != "documents" and "G09" in ctx.plans:
-        from implementation import KIT
+        if "G10" in ctx.plans:
+            from integration import KIT
+        else:
+            from implementation import KIT
         proof.add(KIT)
         same(hashes["startup"], proof.files[KIT], "implementation startup")
     if kind == "release":
@@ -520,6 +528,15 @@ def failed_snapshot(ctx, gate, phase, state, stats):
     import testing
     import pilot
     import implementation
+    if gate == "G10":
+        import integration
+        for name in integration.POLICIES:
+            try:
+                files["policy/" + name + ".json"] = digest(outside(ctx, name))
+            except (ValueError, OSError, RecursionError) as exc:
+                files["policy/" + name + ".json"] = {"missing": type(exc).__name__}
+        for rel in integration.paths():
+            capture(rel)
     if gate == "G09":
         for name in implementation.policy_names(ctx):
             try:
@@ -628,6 +645,9 @@ def trust_templates(project):
         spec.update({"pilot-scope": {}, "pilot-witness": {}})
     if through >= "G09":
         spec["implementation-scope"] = {}
+    if through >= "G10":
+        import integration
+        spec.update({k: {} for k in integration.POLICIES})
     for g in ("G08", "G09"):
         if g <= through:
             spec[g] = dict.fromkeys(("source", "artifact", "configuration",

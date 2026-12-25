@@ -129,7 +129,7 @@ def plan_evidence(ctx, gate, plan, proof, external):
         return [external, specification(ctx, plan)]
     if gate in ("G08", "G09"):
         external = [external, build(ctx, gate, plan, proof)]
-    if gate in ("G08", "G09", "G11", "G12", "G14", "G15"):
+    if gate in ("G08", "G09", "G10", "G11", "G12", "G14", "G15"):
         names = {c["id"] for c in plan["cases"]}
         required = set(ctx.execution["positives"])
         if gate == "G08":

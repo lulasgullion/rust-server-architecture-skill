@@ -99,10 +99,11 @@
       "G06",
       "G07",
       "G08",
-      "G09"
+      "G09",
+      "G10"
     ],
     "http_only": false,
-    "task": "从脱敏契约提取入口、正反请求、错误和禁止副作用。HTTP 还须核对 OpenAPI、状态码和响应头。 G09 对每批重新应用并核对历史回归。",
+    "task": "从脱敏契约提取入口、正反请求、错误和禁止副作用。HTTP 还须核对 OpenAPI、状态码和响应头。 G09 对每批重新应用并核对历史回归。 G10 追溯依赖验证和累计回归。",
     "files": {
       "SKILL.md": "e34342fcb6ac0a9f275c0cea81f5dc40c00054e6941ba4c49d74a148f6eaa59c"
     },
@@ -188,12 +189,85 @@
     "id": "regression-impact-analysis",
     "source": "references/skills/regression-impact-analysis/SKILL.md",
     "gates": [
-      "G09"
+      "G09",
+      "G10"
     ],
     "http_only": false,
-    "task": "沿反向依赖计算影响闭包，逐批重跑累计测试与属性反例。",
+    "task": "沿反向依赖计算影响闭包，逐批重跑累计测试与属性反例。 G10 追溯依赖验证和累计回归。",
     "files": {
       "SKILL.md": "cdcc726da7fd996443a89f5472ae15bd75dd9d7c11aec7224571ace758b73472"
+    }
+  },
+  {
+    "id": "dependency-integration-testing",
+    "source": "references/skills/dependency-integration-testing/SKILL.md",
+    "gates": [
+      "G10"
+    ],
+    "http_only": false,
+    "task": "核验真实依赖清单、版本、访问授权和运行实例。",
+    "files": {
+      "SKILL.md": "b64ba82c142437c41dad9ff116977bfc2e1f8e31884bbb6f58163529f32e06b2"
+    }
+  },
+  {
+    "id": "database-compatibility-testing",
+    "source": "references/skills/database-compatibility-testing/SKILL.md",
+    "gates": [
+      "G10"
+    ],
+    "http_only": false,
+    "task": "核对表结构、字段、索引、约束、事务与新旧系统读写组合。",
+    "files": {
+      "SKILL.md": "116e193a590ca8e91fc6476d5bf8995e8bca17ef3eb00dbcd71e101229f0705a"
+    }
+  },
+  {
+    "id": "middleware-integration-testing",
+    "source": "references/skills/middleware-integration-testing/SKILL.md",
+    "gates": [
+      "G10"
+    ],
+    "http_only": false,
+    "task": "验证缓存、消息和对象存储的真实行为及恢复。",
+    "files": {
+      "SKILL.md": "6b3b552f3aed3ec989ade6fe7b45fbde9d24cbd2e94e9d4e9b6187c3a62dc295"
+    }
+  },
+  {
+    "id": "external-service-contract-testing",
+    "source": "references/skills/external-service-contract-testing/SKILL.md",
+    "gates": [
+      "G10"
+    ],
+    "http_only": false,
+    "task": "核验外部服务、SDK、协议与回调的真实终态。",
+    "files": {
+      "SKILL.md": "6dc5942c4505de4b6fa91350385c450c5983de84754ce7eca768eb0920e15862"
+    }
+  },
+  {
+    "id": "data-migration-validation",
+    "source": "references/skills/data-migration-validation/SKILL.md",
+    "gates": [
+      "G10"
+    ],
+    "http_only": false,
+    "task": "验证历史快照、结构变化、逐记录对账及回退。",
+    "files": {
+      "SKILL.md": "beebc9a6c082fc0b8c06c286af136cc8fe2aff4b4a24d41c6df0b029d9102d8d"
+    }
+  },
+  {
+    "id": "fault-injection-testing",
+    "source": "references/skills/fault-injection-testing/SKILL.md",
+    "gates": [
+      "G10"
+    ],
+    "http_only": false,
+    "task": "在独立授权的隔离环境验证故障、重试及恢复。",
+    "files": {
+      "SKILL.md": "a0a1aa69c9994cd05be5fc0be7929e2b2b8b5d5c0454fe5224eaa440cc02c3a6"
     }
   }
 ]

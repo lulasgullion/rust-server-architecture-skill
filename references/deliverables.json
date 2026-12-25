@@ -548,6 +548,15 @@
       "invalidated": "list"
     }
   },
+  "integration-report": {
+    "fields": "files fingerprint review",
+    "requirement": "真实依赖与历史数据集成验证报告、八图、实测对账、冻结回归、恢复证据和可执行交接包",
+    "checks": {
+      "files": "@integration.files",
+      "fingerprint": "@integration.fingerprint",
+      "review": "text"
+    }
+  },
   "dependency-results": {
     "fields": "instances versions modes receipts failures",
     "requirement": "实例标识、真实版本、模式、受理凭证与依赖故障",

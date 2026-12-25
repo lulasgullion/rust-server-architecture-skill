@@ -220,7 +220,7 @@ class FullFields(unittest.TestCase):
         self.assertEqual(sections["direction/response"]["passed"], 22)
         self.assertGreater(sections["response/mutation"]["passed"], 0)
         self.assertGreater(sections["response/live"]["passed"], 0)
-        for gate in ("G09", "G11", "G12", "G14"):
+        for gate in ("G09", "G10", "G11", "G12", "G14"):
             summary = cov["executions"][gate]
             self.assertEqual(summary["complete_rules"], 4)
             for key in ("executed", "hit", "passed"):
@@ -539,11 +539,11 @@ class Extractor(unittest.TestCase):
 
     def test_offline_fallback_and_file_pin(self):
         routes = assistants(route("G14"), roots=[])
-        self.assertEqual(len(routes), 13)
-        self.assertEqual([r["mode"] for r in routes].count("missing"), 13)
+        self.assertEqual(len(routes), 19)
+        self.assertEqual([r["mode"] for r in routes].count("missing"), 19)
         self.assertTrue(all(r["mode"] == ("missing" if r["required"] else "builtin") and r["task"]
                             for r in routes))
-        self.assertEqual(len(assistants(route("G14"), http=False, roots=[])), 12)
+        self.assertEqual(len(assistants(route("G14"), http=False, roots=[])), 18)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = root / "guide" / "SKILL.md"
