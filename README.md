@@ -2,7 +2,7 @@
 
 基于 **1.9.1**，支持任意技术栈的存量后端重构、迁移和阶段验收，也保留独立 Rust API 的开发与评审能力。随包提供 Cargo workspace、可运行的 Axum 示例、接口约定和架构检查器。生成的项目拥有自己的源码、文档、锁文件和检查器，可以独立构建、提交和运行 CI。
 
-Rust 模板仅提供健康检查，项目自行添加应用模块和存储。检查器采用[记录格式 6](references/refactor-cli.md#记录格式-6)。使用原检查器复验历史封存，新任务另建记录目录和策略目录。
+Rust 模板仅提供健康检查，项目自行添加应用模块和存储。检查器采用[记录格式 7](references/refactor-cli.md#记录格式-7)。使用原检查器复验历史封存，新任务另建记录目录和策略目录。
 
 ## 安装与调用
 
@@ -58,6 +58,12 @@ git clone $repoUrl $skillPath
 
 [第四阶段 G06–G07](references/test-design.md)从已验收的分析、方案与接口契约构造测试，逐项绑定目标模块、开发任务、字段、场景和环境。G06 生成脱敏数据、独立判据、执行脚本、Excel 用例表与双向索引。G07 复核属性试验、变异和工具自检，交付 `evidence/test-design.md` 及八类图。仅测试设计与复核用 `--task tests`，通过后执行 G16。实际系统运行状态由后续门禁核实。
 
+### 第五阶段交付项目工程建设与试点开发验证报告
+
+> 使用 $rust-server-architecture 完成当前项目的重构试点，交付可运行的工程、复验脚本、测试结果和试点报告。
+
+[第五阶段 G08](references/pilot.md)从已验收的前四阶段选定可撤销的真实操作。逐任务完成测试驱动开发、工程构建、独立读回和回退演练。检查器核对五个 Skill 的应用、源码行和符号、接口、字段、场景、冻结测试资产及实际制品。仅试点使用 `--task pilot`，完成 G16 可运行包复验。主报告为 `evidence/pilot/pilot-report.md`，可运行交付包为 `evidence/pilot-kit.zip`。试点不授予发布资格。
+
 ### 请求、响应和字段专项
 
 > 使用 $rust-server-architecture 为当前后端生成接口契约和请求、响应字段文档。
@@ -70,7 +76,7 @@ git clone $repoUrl $skillPath
 
 支持 OpenAPI 3.0、3.1 JSON 与 JSON Schema 的常用约束。RPC、队列、应用代码、数据库和复杂条件可以通过原生导出接入。**必须提供可信来源、独立预期和真实采集结果**。检查器不会从任意源码自动推断全部项目规则。
 
-[字段操作指南](references/field-rules.md)包含生成命令、来源格式、用例模板、命中事件与覆盖率算法。[辅助 Skill 清单](references/assistants.json)指定六种方法。前四个阶段采用的六份辅助资料和许可已随包提供。检查器离线运行。
+[字段操作指南](references/field-rules.md)包含生成命令、来源格式、用例模板、命中事件与覆盖率算法。[辅助 Skill 清单](references/assistants.json)包含六份上游辅助参考及许可和三份本仓库的工程开发 Skill。检查器离线运行。
 
 ### 验收与升级
 
@@ -86,7 +92,7 @@ git clone $repoUrl $skillPath
 
 - G03–G06 复算每个样本的基础约束和专项条件，核对正反对照，冻结普通用例与字段用例的输出模型。
 - G07–G14 逐项对账变异子运行、原始尝试、候选、真实输出和独立读回。失败或失效的记录不计通过。
-- 各门收件按[80 个交付角色](references/deliverables.json)逐字段校验。运行 `preview` 查看可复算的部分与待复核 ID。G16 通过 `bundle` 生成可重新读取的交接资料，延期仅限事先登记的未来工作。
+- 各门收件按[81 个交付角色](references/deliverables.json)逐字段校验。运行 `preview` 查看可复算的部分与待复核 ID。G16 通过 `bundle` 生成可重新读取的交接资料，延期仅限事先登记的未来工作。
 
 ### 自动化检查
 
@@ -103,7 +109,7 @@ python -B $gate report ./review-v1
 
 - [17 阶段规范](references/backend-refactor.md)规定各门如何规划、验证、处理异常和回收。
 - [操作手册](references/refactor-cli.md)说明受控输入、按阶段执行、报告格式和旧记录迁移。
-- [80 项收件字段](references/deliverables.json)由检查器直接加载。
+- [81 项收件字段](references/deliverables.json)由检查器直接加载。
 - 在 Skill 仓库执行 `python -B -m unittest discover -s tests -v` 检查通用门禁，另在模板及新建工程运行 `cargo xtask verify`。测试夹具使用合成数据，禁止用于验收。
 
 检查器能验证内容结构、引用、实测数据和受控计划的一致性，采集来源与授权仍需由项目方或受控 CI 保证。

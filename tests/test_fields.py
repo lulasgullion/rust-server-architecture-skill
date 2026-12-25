@@ -539,11 +539,11 @@ class Extractor(unittest.TestCase):
 
     def test_offline_fallback_and_file_pin(self):
         routes = assistants(route("G14"), roots=[])
-        self.assertEqual(len(routes), 6)
-        self.assertEqual([r["mode"] for r in routes].count("missing"), 6)
+        self.assertEqual(len(routes), 9)
+        self.assertEqual([r["mode"] for r in routes].count("missing"), 9)
         self.assertTrue(all(r["mode"] == ("missing" if r["required"] else "builtin") and r["task"]
                             for r in routes))
-        self.assertEqual(len(assistants(route("G14"), http=False, roots=[])), 5)
+        self.assertEqual(len(assistants(route("G14"), http=False, roots=[])), 8)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = root / "guide" / "SKILL.md"

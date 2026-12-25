@@ -1,6 +1,6 @@
 # 运行证据
 
-完整重构默认强制执行。缩小委托仍执行到对应终点，提前终止照常回收，未执行的层次不能报通过。继续执行[内容验收](acceptance.md)和[字段、事件链与回收规则](assurance.md)。本页补充八项检查，与 17 个阶段、80 项交付角色及既有上线授权边界配合使用。第一阶段另见[分析收件](analysis.md)。
+完整重构默认强制执行。缩小委托仍执行到对应终点，提前终止照常回收，未执行的层次不能报通过。继续执行[内容验收](acceptance.md)和[字段、事件链与回收规则](assurance.md)。本页补充八项检查，与 17 个阶段、81 项交付角色及既有上线授权边界配合使用。第一阶段另见[分析收件](analysis.md)。
 
 ## 采集边界
 
@@ -35,6 +35,8 @@
 | checks | 按与 tests 相同的门、命令、测试全名组织。每项为 {rerun, required}。rerun 是独立冻结的单项补跑命令，required 是该测试必须实际完成的检查 ID 非空数组。普通断言、外部进程完成与必要对端均由独立观察者指定和采集。 |
 
 ## G08、G09 构建实物
+
+G08 先按[试点规范](pilot.md)打包干净源码，以此 ZIP 原始字节摘要绑定 source。套件结果须与同编号原生观察一致。以独立见证核对启动、停止和三次恢复读回。
 
 策略 build-G08.json 和 build-G09.json 含 workspace、version、files、registry、runner、entrypoint。files 按 composition 六个键给 evidence/ 下的文件路径。文件原字节 SHA-256 必须等于对应指纹，version 等于 digest(composition)。source 包含未提交变更，artifact 使用实际产物或部署包，解释型服务采用实际加载的可分发包。configuration、dependencies、instances、flags 保存相应脱敏快照。
 

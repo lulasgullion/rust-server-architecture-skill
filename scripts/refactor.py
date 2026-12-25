@@ -13,6 +13,8 @@ import api_contract
 import contract_model
 import testing
 import testing_model
+import pilot
+import pilot_model
 import refactoring_plan as design
 from assistants import assistants, instructions
 from field_rules import artifacts, failed_hits, coverage, field_observation, field_plan
@@ -59,6 +61,8 @@ def initialize(root, through, scope, source, target, rust_workspace=False, *,
     (root / "evidence").mkdir()
     if through >= "G06":
         (root / "evidence/tests").mkdir()
+    if through >= "G08":
+        (root / "evidence/pilot").mkdir()
     write(root / "project.json", project)
     for name, spec in trust_templates(project).items():
         write(policy / (name + ".json"), spec)
@@ -161,6 +165,8 @@ class Audit:
                 external = contract_model.plan_evidence(self, external)
             if gate in ("G06", "G07"):
                 external = testing_model.plan_evidence(self, gate, proof, external)
+            if gate == "G08":
+                external = pilot_model.plan_evidence(self, record, proof, external)
             self.input_digest[gate] = proof.files[record["inputs"]]
             self.plans[gate] = record
             row.update({k: record[k] for k in ("version", "environment", "mode", "exclusions")
@@ -204,6 +210,8 @@ class Audit:
                     if gate in ("G06", "G07") and phase == "final":
                         testing.final_evidence(self, gate, proof, record)
                     external = runtime.observe(self, gate, phase, record, proof)
+                    if gate == "G08" and phase == "final":
+                        external = pilot.final_evidence(self, proof, record, external)
                 except ERRORS:
                     # A PASS is provisional until independently sourced evidence matches.
                     stats.clear()
@@ -325,6 +333,8 @@ class Audit:
                     refactoring_plan=design.REPORT if "G04" in passed else None,
                     api_contract=api_contract.REPORT if "G05" in passed else None,
                     contract_coverage=self.contract_coverage if "G05" in passed else {"status": "UNKNOWN"},
+                    pilot_report="evidence/pilot/pilot-report.md" if "G08" in passed else None,
+                    pilot_acceptance=self.pilot_acceptance if "G08" in passed else {"status": "UNKNOWN"},
                     test_design=testing.REPORT if "G07" in passed else None,
                     test_coverage=self.test_coverage if "G07" in passed else {"status": "UNKNOWN"},
                     operation_coverage=operations, case_history=self.history, open_items=self.open_items,
@@ -395,12 +405,16 @@ def main():
     suite = sub.add_parser("testing", help="prepare, build and verify the G06/G07 test design")
     suite.add_argument("directory", type=Path)
     suite.add_argument("action", choices=("scope", "prepare", "check", "build", "review", "render"))
+    trial = sub.add_parser("pilot", help="scope, package and verify the G08 implementation")
+    trial.add_argument("directory", type=Path)
+    trial.add_argument("action", choices=("scope", "package", "prepare", "check", "render"))
+    trial.add_argument("--project", type=Path, help="clean source export for package")
     pack = sub.add_parser("bundle", help="emit canonical G16 document JSON to stdout")
     pack.add_argument("directory", type=Path)
     view = sub.add_parser("preview", help="show derived delivery facts after sealing final")
     view.add_argument("directory", type=Path)
     view.add_argument("gate", choices=GATES)
-    for command in (init, seal, report, field, analyze, plan, contract, suite, pack, view):
+    for command in (init, seal, report, field, analyze, plan, contract, suite, trial, pack, view):
         command.add_argument("--task", choices=TASKS, default="full")
         command.add_argument("--policy", type=Path, help="external trusted input directory")
     sub.add_parser("profiles", help="list available type and format scenarios")
@@ -414,7 +428,7 @@ def main():
             result = profile_catalog()
         elif args.command == "assist":
             result = assistants([args.gate], http=not args.non_http)
-            if args.gate <= "G07":
+            if args.gate <= "G08":
                 methods = instructions(args.gate, http=not args.non_http)
                 for item in result:
                     item.update(methods[item["id"]])
@@ -442,13 +456,15 @@ def main():
                 from deliveries import bundle
                 audit.run()
                 result = bundle(audit)
-            elif args.command in ("fields", "analysis", "design", "contract", "testing"):
+            elif args.command in ("fields", "analysis", "design", "contract", "testing", "pilot"):
                 if args.command == "analysis":
                     files = analysis.artifacts(audit, args.action, args.project, args.workspace_id)
                 elif args.command == "design":
                     files = design.artifacts(audit, args.action)
                 elif args.command == "contract":
                     files = api_contract.artifacts(audit, args.action)
+                elif args.command == "pilot":
+                    files = pilot.artifacts(audit, args.action, args.project)
                 elif args.command == "testing":
                     files = testing.artifacts(audit, args.action)
                 else:
@@ -469,6 +485,12 @@ def main():
                             json.dump(obj, stream, ensure_ascii=False, indent=2)
                             stream.write("\n")
                 result = {"generated": list(files)}
+                if args.command == "pilot":
+                    result["instructions"] = instructions("G08")
+                    if args.action == "package":
+                        result["source"] = hashlib.sha256(files[pilot_model.SOURCE]).hexdigest()
+                    if args.action == "check":
+                        result["validated"] = pilot_model.MODEL
                 if args.command == "testing" and args.action in ("prepare", "review"):
                     result["instructions"] = audit.testing_methods["G06" if args.action == "prepare" else "G07"]
                 if args.command == "testing" and args.action == "check":

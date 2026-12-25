@@ -42,7 +42,7 @@ def assistants(gates, http=None, roots=None):
         if not applicable or (http is False and spec["http_only"]):
             continue
         paths = resolve(spec, roots)
-        required = any(g <= "G07" for g in applicable)
+        required = any(g <= "G08" for g in applicable)
         routes.append(dict(id=spec["id"], gates=applicable, task=spec["task"], required=required,
                            http_only=spec["http_only"], references=paths,
                            mode="local-reference" if paths else ("missing" if required else "builtin")))
@@ -90,6 +90,14 @@ TECHNIQUES = "test-design-techniques"
 GENERATOR = "api-to-testcase-generator"
 PROPERTIES = "property-based-testing"
 TEST_TOPICS = {
+    "G08": {
+        "pilot-project-engineering": {"selection": "Choose the pilot", "build": "Build from clean sources",
+                                      "recovery": "Rehearse restoration"},
+        "pilot-test-driven-development": {"red": "Expose a specific failure", "green": "Implement and repeat"},
+        "pilot-code-review": {"architecture": "Inspect the implementation", "review": "Check independent evidence"},
+        GENERATOR: {"contract": "Quality Checklist", "execute": "Step 3 — Generate Test Code"},
+        PROPERTIES: {"property": "Property catalog", "regression": "Pin the edge cases you already know about"}},
+
     "G06": {
         TECHNIQUES: {"partition": "Equivalence partitioning", "boundary": "Boundary value analysis",
                      "decision": "Decision tables", "transition": "State-transition testing"},

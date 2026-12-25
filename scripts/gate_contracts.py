@@ -431,6 +431,10 @@ def handoff(ctx, detail, proof):
         composition = ctx.plans["G09" if "G09" in ctx.plans else "G08"]["composition"]
         for key in ("source", "dependencies"):
             same(hashes[key], composition[key], "handoff " + key)
+    if kind == "runnable" and "G09" not in ctx.plans:
+        from pilot import KIT
+        proof.add(KIT)
+        same(hashes["startup"], proof.files[KIT], "pilot startup")
     if kind == "release":
         same(hashes["artifact"], ctx.plans["G09"]["composition"]["artifact"], "release artifact")
     check = read(proof.add(detail["verification"]))
@@ -510,10 +514,20 @@ def failed_snapshot(ctx, gate, phase, state, stats):
     import design_model as design
     from api_contract import FILES
     import testing
+    import pilot
+    if gate == "G08":
+        for name in ("pilot-scope", "pilot-witness", "build-G08"):
+            try:
+                obj = outside(ctx, name)
+                files["policy/" + name + ".json"] = digest(obj)
+                visit(obj)
+            except (OSError, ValueError, RecursionError) as exc:
+                files["policy/" + name + ".json"] = {"missing": type(exc).__name__}
     for rel in {"G01": [INDEX], "G03": [INVENTORY, INDEX, MODEL, REPORT],
                 "G04": [design.MODEL, design.TRACE, design.REPORT],
                 "G05": [DOCUMENT, EXAMPLES, *FILES.values()], "G06": testing.FILES["G06"],
-                "G07": [CONTROLS, "evidence/mutation-runs.json", *testing.FILES["G07"]]}.get(gate, []):
+                "G07": [CONTROLS, "evidence/mutation-runs.json", *testing.FILES["G07"]],
+                "G08": pilot.OUTPUTS}.get(gate, []):
         capture(rel)
     if "G08" <= gate <= "G14":
         for stage in ("interim", "final"):
@@ -597,6 +611,8 @@ def trust_templates(project):
         spec["contract-scope"] = {}
         spec["oracles"] = {}
         spec["judgments"] = {}
+    if through >= "G08":
+        spec.update({"pilot-scope": {}, "pilot-witness": {}})
     for g in ("G08", "G09"):
         if g <= through:
             spec[g] = dict.fromkeys(("source", "artifact", "configuration",

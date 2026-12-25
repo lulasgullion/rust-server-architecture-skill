@@ -421,6 +421,15 @@
       "review": "text"
     }
   },
+  "pilot-report": {
+    "fields": "files fingerprint review",
+    "requirement": "试点验证报告、八图、实现索引、工程源码、执行脚本、实测判据与恢复演练",
+    "checks": {
+      "files": "@pilot.files",
+      "fingerprint": "@pilot.fingerprint",
+      "review": "text"
+    }
+  },
   "build-recipe": {
     "fields": "commands lockfile profile tools environment",
     "requirement": "干净构建命令、锁文件、构建类型、工具链与环境",

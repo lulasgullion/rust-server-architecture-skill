@@ -23,8 +23,12 @@ def prepare(root, gate, plan):
         spec = read(policy / "execution.json")
         files = {}
         for kind in (*plan["composition"], "runner"):
+            if gate == "G08" and kind == "source":
+                files[kind] = "evidence/pilot-source.zip"
+                continue
             rel = f"evidence/{gate}-{kind}.bin"
-            (root / rel).write_bytes((kind + gate).encode())
+            if gate != "G08" or kind != "artifact":
+                (root / rel).write_bytes((kind + gate).encode())
             files[kind] = rel
         save(policy / f"build-{gate}.json", dict(workspace=spec["workspace"], version=plan["version"],
              files=files, registry=spec["entries"], entrypoint="dispatcher", runner=files.pop("runner")))

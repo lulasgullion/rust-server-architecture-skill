@@ -86,6 +86,8 @@ def facts(root, gate, receipt, project, plans, policy):
         result["matrix_keys"] = {r["id"]: [r[k] for k in ("subject", "rule", "environment", "variant")]
                                  for r in matrix}
     if gate == "G08":
+        from pilot import facts as pilot_facts
+        result["pilot"] = pilot_facts(root)
         for label, key in (("exits", "exit_code"), ("failures", "failed"), ("ignored", "ignored"),
                            ("command_logs", "log")):
             result[label] = {k: v[key] for k, v in final["commands"].items()}
@@ -169,6 +171,9 @@ def verify(gate, receipt, records, proof, ctx):
     if gate in ("G06", "G07"):
         from testing import verify as verify_tests
         verify_tests(ctx, gate, proof, values["final"])
+    if gate == "G08":
+        from pilot import verify as verify_pilot
+        verify_pilot(ctx, proof)
     ctx.delivered[gate] = records
     return policy
 
@@ -201,6 +206,8 @@ def bundle(ctx):
         api = safe_path(ctx.root, "evidence/field-api.md").read_text(encoding="utf8")
     return dict(project=ctx.project, gates=ctx.index(), deliveries={g: d for g, d in ctx.delivered.items() if g != "G16"},
                 history=ctx.history, operation_coverage=coverage(ctx), api=api,
+                pilot_report=ctx.pilot_report if "G08" in ctx.delivered else None,
+                pilot_acceptance=ctx.pilot_acceptance if "G08" in ctx.delivered else None,
                 test_design=ctx.test_design if "G07" in ctx.delivered else None,
                 test_coverage=ctx.test_coverage if "G07" in ctx.delivered else None,
                 api_contract=ctx.api_contract if "G05" in ctx.delivered else None,
