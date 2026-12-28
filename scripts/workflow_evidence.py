@@ -112,13 +112,18 @@ def journal(ctx, gate, cfg, events, specs=None):
             continue
         require(item["challenge"] == digest(pending), "stale attempt")
         if item.get("recovery"):
-            fields(item, ("challenge", "recovery", "signature"))
+            signed = ctx.mode == "enterprise"
+            fields(item, ("challenge", "recovery", "signature" if signed else "review"))
             note = item["recovery"]
             fields(note, ("cause", "repair", "restored", "evidence", "sha256", "at"))
             texts(note, "cause repair restored evidence")
             require(note["evidence"].startswith("resources/"), "recovery record outside policy")
             same(note["sha256"], sha(safe_path(ctx.trust, note["evidence"])), "recovery evidence")
-            verify_signature(cfg["identities"]["reviewer"], ["resume", item["challenge"], note], item["signature"])
+            payload = ["resume", item["challenge"], note]
+            if signed:
+                verify_signature(cfg["identities"]["reviewer"], payload, item["signature"])
+            else:
+                same(item["review"], digest(payload), "changed recovery review")
             previous_end = timestamp(note["at"])
             require(previous_end >= timestamp(pending.get("ended", pending.get("started"))), "early recovery")
             if "started" in pending:
@@ -162,8 +167,7 @@ def journal(ctx, gate, cfg, events, specs=None):
     return state
 
 
-def statement(ctx, gate, cfg, events, state, runs, facts, primary):
-    roles = outside(ctx, "accept-"+gate)
+def statement(ctx, gate, cfg, events, state, runs, facts, primary, roles):
     prior = read(safe_path(ctx.root, gate+"/final.lock.json"))
     return dict(version=1, project=digest(ctx.project), gate=gate, final=digest(prior), policy=digest(cfg),
                 collection=result_pin(ctx, gate, "collect"), accept=digest(roles),
@@ -176,6 +180,9 @@ def signed_payload(role, statement, identity, previous=None):
 
 
 def identities(ctx, gate, cfg):
+    if ctx.mode == "personal":
+        # Labels describe separate software checks, not independent people or trusted credentials.
+        return {"receiver": {"id": "local:clean-replay"}}
     p = cfg["identities"]
     owner = read(safe_path(ctx.root, gate+"/plan.json"))["owner"]
     final = read(safe_path(ctx.root, gate+"/final.json"))
@@ -187,7 +194,7 @@ def identities(ctx, gate, cfg):
     return p
 
 
-def verify(ctx, gate, proof):
+def verify(ctx, gate, proof, approved):
     cfg = outside(ctx, "automation")
     parties = identities(ctx, gate, cfg)
     primary = digest(proof.files)
@@ -203,6 +210,8 @@ def verify(ctx, gate, proof):
         facts["control_sha256"] = digest(outside(ctx, "control-"+gate))
     if gate == "G14":
         from kit_receiver import verify as receiver
+        if ctx.mode == "personal":
+            require("receiver" in state, "missing clean receiver checkpoint")
         facts["receiver"] = receiver(ctx, proof, parties)
     paths = set(proof.files) | set(ctx.report[gate].get("files", {}))
     paths.update(rel for item in events if item.get("reply") for rel in item["reply"]["observations"])
@@ -213,7 +222,11 @@ def verify(ctx, gate, proof):
     state["total_bytes"] = used + sum(r["bytes"] for r in previous)
     require(state["total_ms"] <= cfg["max_elapsed_ms"] and state["total_bytes"] <= cfg["max_evidence_bytes"],
             "workflow execution budget exceeded")
-    message = statement(ctx, gate, cfg, events, state, application, facts, primary)
+    message = statement(ctx, gate, cfg, events, state, application, facts, primary, approved)
+    if ctx.mode == "personal":
+        ctx.automation[gate] = dict(state, facts=facts, statement=digest(message),
+                                    verification="local-replay", roles=approved)
+        return dict(statement=digest(message), verification="local-replay")
     ctx.proposal = message
     signature = None
     for role in ("collector", "reviewer"):

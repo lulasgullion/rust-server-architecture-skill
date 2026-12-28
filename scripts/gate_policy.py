@@ -4,7 +4,8 @@ import json
 import re
 from pathlib import Path
 
-RECORD_VERSION = "15"
+RECORD_VERSION = "16"
+ACCEPTANCE_MODES = ("personal", "enterprise")
 GATES = tuple(f"G{i:02}" for i in range(15))
 PHASES = ("plan", "interim", "final", "collect")
 STATES = ("FAIL", "BLOCKED", "PARTIAL", "STALE", "SKIPPED", "NOT_RUN", "PASS")

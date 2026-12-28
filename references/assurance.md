@@ -2,7 +2,7 @@
 
 同时执行[运行证据规范](runtime-evidence.md)。八项门禁随委托阶段默认启用，旧版记录保留并按新修订重新取证。
 
-本页与[通用契约](api-contracts.md)、[基础格式](field-rules.md)配合使用。这里的新增字段和检查默认生效。目录由 `refactor.py start` 建立，外部策略由调用方或独立 CI 管理。示例均为结构说明，不能作为验收记录。用 `python -B scripts/refactor.py profiles` 查看全部专项。
+本页与[通用契约](api-contracts.md)、[基础格式](field-rules.md)配合使用。这里的新增字段和检查默认生效。目录由 `refactor.py start` 建立，个人模式由 Codex 依据授权范围与独立实测建立技术策略和复核记录，企业模式由调用方或独立 CI 管理外部策略并签署。两者都须满足下列技术判据。示例均为结构说明，不能作为验收记录。用 `python -B scripts/refactor.py profiles` 查看全部专项。
 
 同时执行[十项验收与数据格式](acceptance.md)。
 

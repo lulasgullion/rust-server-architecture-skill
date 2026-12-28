@@ -19,7 +19,7 @@
 | 9 | G05–G14 反例 | 同环境正例缺失、目标未改变、其他输入变动、单项反例混入其他失败、冲突优先级缺证 |
 | 10 | G00–G14 批次 | 历史调用被重用，或修订、候选、环境、样本、判据、运行和封存链不一致 |
 
-可计算事实由检查器复算。实际含义、来源真实性、原生验证器的正确性和复核人身份依赖项目方控制的采集与审批渠道。生产流水线必须保护策略、原始采集和摘要，禁止让被验程序自行批准。无法取得证据时报告受阻。
+可计算事实由检查器复算。个人模式记录本地技术核验的依据及边界。企业模式的来源真实性和复核人身份依赖项目方控制的采集与审批渠道。两种模式都必须独立核对实际含义与原生验证器。生产流水线必须保护策略、原始采集和摘要，禁止让被验程序自行批准。无法取得证据时报告受阻。
 
 ## G00 与 G03 的输入
 
@@ -80,7 +80,7 @@ G06 与 G07 按[第四阶段验收](test-design.md)收取 test-suite 和 test-de
 | text、hash | 有实际含义的文本，或对应材料的小写 SHA-256。占位文字不合格 |
 | boolean、number、zero | 布尔值、正数、必须为空的未解决项数组 |
 
-每一角色的 source 指向交付物之外的原始复核记录。以角色名为键，每项含 run_id、anchor、observations。run_id 与本门 final 一致，anchor 定位原始证据，observations 覆盖全部非 @ 内容并保留原值。受控 `accept-Gxx.json` 逐角色给 reviewer、basis、source_sha256、content_sha256。复核人独立于计划 owner，前一摘要取 source 文件字节，后一摘要取完整交付条目对象，含 gate、scope、version、cases、source、content。仅在确认原件后批准。缺角色、缺字段、错误版本或事后替换均阻断。
+每一角色的 source 指向交付物之外的原始复核记录。以角色名为键，每项含 run_id、anchor、observations。run_id 与本门 final 一致，anchor 定位原始证据，observations 覆盖全部非 @ 内容并保留原值。个人模式依据已核验的来源和完整交付条目自动计算摘要，标记为 local:delivery-checker。企业模式由受控 `accept-Gxx.json` 逐角色给 reviewer、basis、source_sha256、content_sha256。复核人独立于计划 owner，前一摘要取 source 文件字节，后一摘要取完整交付条目对象，含 gate、scope、version、cases、source、content。仅在确认原件后批准。缺角色、缺字段、错误版本或事后替换均阻断。
 
 ## 终点收件和复验
 

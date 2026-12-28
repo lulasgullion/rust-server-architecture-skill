@@ -1,8 +1,49 @@
 # 十一个阶段的自动执行与验收
 
-适用于[记录格式 15](refactor-cli.md#记录格式-15)。每个委托只检查到原定终点。完整委托共 15 道门、60 个步骤，G14 交付上线准备材料并停止。本文的命令不会批准或启动生产切换。
+适用于[记录格式 16](refactor-cli.md#记录格式-16)。每个委托只检查到原定终点。完整委托共 15 道门、60 个步骤，G14 交付上线准备材料并停止。本文的命令不会批准或启动生产切换。
 
-## 接入与预检
+## 选择验收模式
+
+新委托默认 `personal`。仅在用户要求企业严格验收、项目制度或可信 CI 明确要求独立签署时，用 `start --mode enterprise` 建立委托。后续命令从 project 和 mandate 读取相同模式，显式传 `--mode` 会校验模式一致。已有严格记录缺少密钥时保留阻断，不能改写或自动降级。需要切换时保留原件，新建独立修订并重新验收。格式 15 固定按企业模式处理。
+
+| 检查 | 个人自动化 personal | 企业严格验收 enterprise |
+|---|---|---|
+| 启动 | 自建本地策略、绑定内置采集器并列出后续资源 | 可先建档并扫描。执行前必须通过资源、策略摘要、独立身份和公钥检查 |
+| 计划到收件 | Codex 执行技术核验，自动复算逐角色原件与收件摘要 | 同一技术核验，另查 accept 表、采集签名和复核签名 |
+| 恢复 | Codex 修复、取得恢复原件并记录摘要 | 同一恢复链，另查复核人签署 |
+| G14 | 独立干净目录重建、重跑及自动比对 | 同一复验，另查外部包摘要和接收人签名 |
+
+两种模式均须完成适用的辅助 Skill、工程实现、真实测试、独立读回、八项运行门禁、覆盖与双向追溯、累计回归和预算检查。个人模式的 `local-replay` 仅证明本地材料可复算，不能证明外部来源身份、人工审查或组织合规。验收完成也不执行生产切换。
+
+## 个人自动化执行
+
+Python 3.10+，检查器只用标准库。Codex 在项目目录自行选择项目外的记录路径。示例为完整委托，短任务从 start 开始每条记录命令追加同一个 `--task`。项目构建和测试仍使用实际工具链。
+
+```powershell
+$gate = Join-Path $skillPath 'scripts/refactor.py'
+$run = '../review-v1'
+python -B $gate start $run
+python -B $gate workflow $run discover
+python -B $gate workflow $run preflight
+python -B $gate workflow $run status
+```
+
+1. 检查 discover 的入口、跳过项和建议命令，preflight 的 required 列出需求及首次使用门。ready 仅表示可开始。按门核实已授权环境、真实资源和独立判据。Codex 依据委托、代码、契约及独立工具输出填写技术策略，不要求用户预填整套表。先读对应阶段卡和 `assist Gxx` 方法原文。
+2. 根据 status 的 gate 和 phase 自主生成本步材料。G00 先从原始委托、仓库约束和实际范围制作输入原件、计划和正反例。G01 plan 前执行 analysis scan。其余门执行[本阶段命令](refactor-cli.md)，实际开发、运行、复核并导出原始日志。按顺序执行下列命令，每步成功即准备下一步，无需等待用户确认。
+
+```powershell
+python -B $gate workflow $run run --step
+python -B $gate workflow $run status
+```
+
+3. plan 封存后补 interim 的首条路径和反例，再为 final 实际另跑并独立复算。collect 前按阶段 render、preview，补齐全部角色的独立 source、交付物和 collect.json。角色标识写实际工具或进程及分工，如计划执行者 Codex、原生测试运行器和独立读回工具。不得捏造第三方身份、证据或豁免。涉及差异的 approval、review、witness 等技术字段仍须有已授权范围、可追溯决定和具体核验依据。超出授权的变更不得自行批准。
+4. 内置采集器只读导出的材料。它不会根据空模板生成项目代码或成功测试。Codex 负责执行各阶段工作。去掉 `--step` 可连续处理已备好的步骤。返回 `prepare-evidence` 或 `contract-scope` 时，Codex 补齐对应输入再继续，空模板不消耗重试。成功收件自动封存，无需 accept 表、外部配置摘要、人工签名或签署命令。状态和报告不执行项目脚本。
+5. 失败先查 status，保留已追加的事件和失败原件。排查根因、修复、清理并实测恢复。在策略目录 resources/ 下保存本次独立恢复证据，在恢复 JSON 填 cause、repair、restored、evidence，最后一项为相对路径 `resources/本次原件`。执行 `python -B $gate workflow $run resume --recovery $note`，自动绑定失败事件、证据摘要与时间，随后重新 run。不得自动把失败改成通过。过期封存或耗尽重试次数时按新修订重验。
+6. G14 收件前检查准备包和隔离环境。在已有委托允许该隔离执行时由 Codex 调用 `python -B $gate workflow $run run --step --authorize-isolated`。自动按已验证的包摘要解包到干净目录，重建、重跑 34 项动作并复核切换前与回退后的累计回归，留存独立检查点。随后运行 `python -B $gate report $run`，核实 complete、ready_for_release、release_authorized 和剩余缺口。缺少真实资源时继续可独立完成的工作，按实际门号报告缺口，不用替身冲抵实测。
+
+默认单次进程 3600 秒、每步 3 次尝试、累计 24 小时、证据 10 GiB。需要自定义受控采集程序时，在 start 时传 `--adapter $adapter` 固定程序摘要，preflight 和 run 传相同路径，run 同时传 `--authorize-isolated`。隔离参数只用于已授权的执行环境，不提供系统级隔离或新增权限。下文的适配器协议、方法执行与累计回归适用于两种模式。
+
+## 企业严格验收的接入与预检
 
 使用 Python 3.10+ 和支持 Ed25519 的 `cryptography`。发起方保管受控策略、公开验证密钥和预算，采集人、复核人分别保管独立私钥，完整委托再指定独立接收人。把策略放在记录目录和受检项目之外，由受控作业提供可信副本和配置摘要。签名证明相应密钥签过这份材料，人员身份、实际隔离、设备和资源可用性仍须由组织核实。
 
@@ -13,7 +54,7 @@ $gate = Join-Path $skillPath 'scripts/refactor.py'
 $run = '../review-v1'
 $policy = '../policy-v1'
 $task = 'full'
-python -B $gate start $run --policy $policy --task $task
+python -B $gate start $run --mode enterprise --policy $policy --task $task
 python -B $gate workflow $run discover --policy $policy --task $task
 python -B $gate workflow $run preflight --policy $policy --task $task
 ```
@@ -28,6 +69,8 @@ discover 只读源码和构建清单，输出源码摘要、入口、跳过项�
 - 在可信环境核准 preflight 返回的 policy_sha256，独立保存为 `$configPin`。非只读命令使用 --config-pin。签名和策略必须独立于被检应用控制。把下载包中自带的策略视为未核实输入。
 
 ## 自动执行、方法应用与证据
+
+以下是企业模式的调用。个人模式使用上文的无签名命令。
 
 ```powershell
 $adapter = Join-Path $skillPath 'scripts/workflow_adapter.py'
@@ -65,6 +108,8 @@ python -B $gate workflow $run status --policy $policy --task $task
 
 ## 签署、恢复和接收
 
+本节仅用于企业模式。
+
 collect 采集成功只返回 captured 和 accepted=false。status 通过 awaiting_signature 指明待签角色，返回 statement 摘要和 proposal。正式封存后单步执行返回 sealed 和 accepted=true。签名前复核受控输入、观测原件、预算和方法结论。采集人先签，复核人核验前一签名后再签。每位签署者在独立受控环境执行自己的命令。示例中的 key 为各自保管的 32 字节十六进制私钥文件路径，必须在项目、记录与策略目录之外。不得把密钥随包交付。
 
 ```powershell
@@ -88,4 +133,4 @@ python -B $gate workflow $run status --policy $policy
 python -B $gate workflow $run sign --policy $policy --config-pin $configPin --role receiver --key $receiverKey --statement $receiverStatement
 ```
 
-workflow 命令成功返回 0，预检缺件或连续运行待签返回 1，命令、签名、执行或证据无效返回 2。status 成功读取状态不代表项目验收通过。即使手工执行 seal，collect 也核验同一方法记录、原始观测、签名、恢复链和资源上限。最终查看 report 的 complete、ready_for_release 和阻断项，release_authorized 始终为 false。
+workflow 命令成功返回 0，预检缺件、材料待准备或连续运行待签返回 1，命令、签名、执行或证据无效返回 2。status 成功读取状态不代表项目验收通过。即使手工执行 seal，collect 也核验同一方法记录、原始观测、签名、恢复链和资源上限。最终查看 report 的 complete、ready_for_release 和阻断项，release_authorized 始终为 false。

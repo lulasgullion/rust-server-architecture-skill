@@ -4,11 +4,11 @@
 
 必须同时执行[内容验收与执行对账](acceptance.md)和[独立证据与发布资格](assurance.md)，按该页补全来源复核、独立判定、实测事件与回收字段。
 
-所有任务先读[自动执行与验收](automation.md)。下面的单门命令用于生成和核对资产。使用 workflow 驱动每步采集，手工封存也须满足同一验收条件。
+所有任务先读[自动执行与验收](automation.md)。下面的单门命令用于生成和核对资产。使用 workflow 驱动每步采集，各阶段的封存示例采用默认个人模式。企业模式按执行手册另传受控适配器和配置摘要并完成签署。单独 seal 不会补录执行证据。
 
-## 记录格式 15
+## 记录格式 16
 
-新建记录在 `project.json` 和独立的 `mandate.json` 中写入 `"version": "15"`。这个值标识记录格式。Skill 版本、辅助资料目录和各阶段实测的程序版本各自独立。
+新建记录在 `project.json` 和独立的 `mandate.json` 中写入 `"version": "16"` 和 mode。新任务默认 personal，要求独立签署时使用 `start $run --mode enterprise`。其余记录命令读取已绑定的模式，显式 --mode 用于断言，不能更换。格式 15 无 mode，始终沿用企业验收。Skill 版本、辅助资料目录和各阶段实测的程序版本各自独立。
 
 | 位置 | 当前格式 |
 |---|---|
@@ -38,11 +38,11 @@
 
 Skill 负责发现、规划、调用门禁、复验、回收。默认任务为 full，在 G14 收件并交付上线准备包。用户无需知道门号、脚本或版本号。检查器读取证据、创建模板、保留已识别的失败记录并封存，不执行记录里的命令，不启动被检服务，不批准发布。
 
-以下是供 Skill 和维护人员复验的操作说明。Python 3.10+，签署与复核需安装 cryptography。在目标工作区使用 PowerShell，`$skillPath` 是已安装目录。
+以下是供 Skill 和维护人员复验的操作说明。Python 3.10+，仅企业签署与验签需安装 cryptography。在目标工作区使用 PowerShell，`$skillPath` 是已安装目录。
 
 ```powershell
 $gate = Join-Path $skillPath 'scripts/refactor.py'
-$run = './review-v1'
+$run = '../review-v1'
 python -B $gate start $run
 python -B $gate workflow $run discover
 python -B $gate workflow $run preflight
@@ -87,12 +87,12 @@ python -B $gate report $run
 
 ## 执行顺序与独立策略
 
-start 生成记录目录和旁边的 `<目录名>.policy`。可用 `--policy` 指定其他外部目录，所有涉及记录的命令保持一致。策略由委托方、受控项目仓库或 CI 保管。**CI 必须从可信配置传入任务及策略目录，不得使用待验包附带的策略副本**。首次建立的文件是待补齐的计划框架，按下表逐门核实，再冻结并保护。默认相邻目录便于单机独立存放，不提供操作系统权限隔离。无法确认外部来源时只报告本地检查。此流程不授予生产发布权限。
+start 生成记录目录和旁边的 `<目录名>.policy`。可用 `--policy` 指定其他外部目录，所有涉及记录的命令保持一致。个人模式由 Codex 管理本地技术策略。企业模式由委托方、受控项目仓库或 CI 保管。**CI 必须从可信配置传入任务及策略目录，不得使用待验包附带的策略副本**。首次建立的文件是待补齐的计划框架，按下表逐门核实，再冻结并保护。默认相邻目录便于单机独立存放，不提供操作系统权限隔离。无法确认外部来源时只报告本地检查。此流程不授予生产发布权限。
 
 | 策略文件 | 何时定稿 | 来源与强制校验 |
 |---|---|---|
 | test-scope.json | G06 计划前 | 适配器摘要、任务数据与预期、目标字段探针、行为风险和属性计划，见[第四阶段](test-design.md)。 |
-| case_oracles.json | G06 | 对照普通用例的冻结输入、预期输出和独立复核人，详见[验收说明](acceptance.md)。 |
+| case_oracles.json | G06 | 对照普通用例的冻结输入、预期输出和独立复核来源，详见[验收说明](acceptance.md)。 |
 | execution.json | G06 | 冻结工作区、入口、成功路径和原生测试发现清单。 |
 | pilot-scope.json | G08 plan 前 | 独立审核操作、文件清单、旧基线、生命周期命令、实载制品路径和配置反例。 |
 | pilot-witness.json | G08 final 前 | 独立审核实现、执行、开发历史、命令日志与回退读回。 |
@@ -113,13 +113,13 @@ start 生成记录目录和旁边的 `<目录名>.policy`。可用 `--policy` �
 
 ```powershell
 # 填 G00/plan.json，先验证并封存计划
-python -B $gate seal $run G00 plan
+python -B $gate workflow $run run --step  # G00 plan
 # 首条路径与反例完成，填 interim.json
-python -B $gate seal $run G00 interim
+python -B $gate workflow $run run --step  # G00 interim
 # 对冻结集合独立全量复核，填 final.json
-python -B $gate seal $run G00 final
+python -B $gate workflow $run run --step  # G00 final
 # 按角色核实实物、收件与未完成项，填 collect.json
-python -B $gate seal $run G00 collect
+python -B $gate workflow $run run --step  # G00 collect
 ```
 
 其余门依此顺序。每一步重算全部上游，seal 成功只证明该步。计划封存自动生成三张草稿和 `deliveries.template.json`，空值无法通过。扩大范围、修改共享能力或从故障恢复时重复中验，分批留存原始记录。每门按最终批准的冻结版本验收。
@@ -171,7 +171,7 @@ at、verified_at 分别为采集和本轮复验时间，ISO 8601 带时区。复
 - G12、G14 终验 reachable 为实际可达 ID，按环境与身份拆分操作。重算计划与可达双向差、计划漏测、禁用误开。对消息、任务和数据管道同样按真实调度与订阅核验。
 
 ```powershell
-python -c "import hashlib,json,sys; d=json.load(open(sys.argv[1],encoding='utf-8-sig')); print(hashlib.sha256(json.dumps(d,sort_keys=True,ensure_ascii=False).encode()).hexdigest())" ./review-v1.policy/G09.json
+python -c "import hashlib,json,sys; d=json.load(open(sys.argv[1],encoding='utf-8-sig')); print(hashlib.sha256(json.dumps(d,sort_keys=True,ensure_ascii=False).encode()).hexdigest())" ../review-v1.policy/G09.json
 ```
 
 ### 质量与上线准备
@@ -183,7 +183,7 @@ G04 的 limits 为每个适用门保存指标名到 op、unit、target 的映射
 
 ### 收件与终点复验
 
-每门按 [78 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。运行 `python -B $gate preview $run G00`，按该门角色的 checks 填 content。@ 项逐值复算，# 项逐 ID 覆盖，其余按类型查验。每个角色同时核对独立 source 记录和外部 accept-Gxx.json。不适用的项目事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，原始操作语义需人工或项目原生工具核验。
+每门按 [78 项收件字段](deliverables.json) 审查原件。复制本门 deliveries.template.json 到 collect.json 指定的 evidence 路径。文件顶层以角色名为键，anchor 与角色同名。每项必含 gate、scope、version、cases（本门全部执行编号）、source（独立材料路径）、content。运行 `python -B $gate preview $run G00`，按该门角色的 checks 填 content。@ 项逐值复算，# 项逐 ID 覆盖，其余按类型查验。每个角色都核对独立 source 记录。个人模式自动计算和绑定验收摘要，企业模式额外核对外部 accept-Gxx.json 和双签。不适用的项目事实写明客观依据、验证方法及适用边界，不能删角色或字段。角色可共享报告，Codex 需结合原始操作语义和项目原生工具核验。
 
 collect.json 填 receiver、reproduce、next_action。open_items 的每项包含 id、owner、impact、resume、gate、obligations、due、blocking。blockers 必须与阻断 ID 集合相同，存在阻断项时收件失败。委托终点核对全部已批准延期和累计未决项，见[独立复核](assurance.md)。提前停止时用 report 核对缺件、失败快照和阻断原因。保留原始材料和恢复步骤，禁止覆盖失败历史。
 
@@ -196,4 +196,4 @@ python -B $gate report $run --task full --policy $trustedPolicy --pin $trustedDi
 if ($LASTEXITCODE -ne 0) { throw '任务未达标或归档失效' }
 ```
 
-0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。旧记录按[版本说明](#记录格式-15)处理。
+0 代表本次命令通过，1 为报告不完整或 pin 不符，2 为命令、策略、记录或封存无效。成功摘要要从目录外的受控记录获得。摘要用于检测变化，不能证明来源身份。禁止让同一个不受信任的包同时决定规则、输入和结论。旧记录按[版本说明](#记录格式-16)处理。

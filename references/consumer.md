@@ -4,7 +4,7 @@ G12 要求 [G11 差分与兼容性](comparison.md)完成收件，沿用 G09 末�
 
 ## 十一个辅助 Skill
 
-`python -B scripts/refactor.py assist G12` 读取以下十一份本地锁定资料。所有协议强制应用二十二段方法。逐段关联真实步骤、调用端源文件行、候选源码锚点和独立发现。检查器核对章节摘要、步骤类别、调用位置、任务归属、非空行与重复发现。无异步等适用样本时，通过冻结矩阵用例核对边界，在 finding 和 limitations 写明缺口。方法结论的真实性、独立性与业务充分性仍需人工复核。
+`python -B scripts/refactor.py assist G12` 读取以下十一份本地锁定资料。所有协议强制应用二十二段方法。逐段关联真实步骤、调用端源文件行、候选源码锚点和独立发现。检查器核对章节摘要、步骤类别、调用位置、任务归属、非空行与重复发现。无异步等适用样本时，通过冻结矩阵用例核对边界，在 finding 和 limitations 写明缺口。Codex 须对照原始证据复核结论的真实性、独立性与场景覆盖，企业模式另需独立签署。
 
 | 辅助 Skill | 两段方法的用法 |
 |---|---|
@@ -45,9 +45,9 @@ python -B $cli consumer $run cases @options
 8. 计划封存后准备脚本和 consumer-model.template.json。外部见证人独立采集原生测试、入口、调用方原始请求和读回。中验检查代理、固定身份、临时改包及补参。consumer_workarounds 必须为零。原生行 consumer 填配置键，journey 填对应冻结用例号。额外多步流程另有逐步证据。
 
 ```powershell
-python -B $cli seal $run G12 plan @options
+python -B $cli workflow $run run --step @options  # G12 plan
 python -B $cli consumer $run prepare @options
-python -B $cli seal $run G12 interim @options
+python -B $cli workflow $run run --step @options  # G12 interim
 ```
 
 9. 审阅程序、凭据注入、主机隔离和恢复预案后，在授权环境使用从末批构建的新候选目录 $candidate、唯一编号 $runId 和不存在的输出目录。脚本实际执行项目代码，检查器只做离线复算。不能对生产系统执行写入试验。
@@ -61,12 +61,12 @@ python -B "$run/scripts/consumer/run_all.py" --project $candidate --run-id $runI
 
 ```powershell
 python -B $cli consumer $run check @options
-python -B $cli seal $run G12 final @options
+python -B $cli workflow $run run --step @options  # G12 final
 python -B $cli consumer $run render @options
 python -B $cli preview $run G12 @options
 ```
 
-12. 独立核对 consumer-matrix、journey-results、enabled-vs-tested、terminal-evidence、consumer-report，完成角色来源、accept-G12.json 与 collect。执行 `python -B $cli seal $run G12 collect @options`。G12 交付 evidence/consumer-kit.zip。包内保留前期工程和脚本。按 README.md 在新目录解包、构建、复跑并重新见证。
+12. 独立核对 consumer-matrix、journey-results、enabled-vs-tested、terminal-evidence、consumer-report，完成角色来源、accept-G12.json（仅企业模式） 与 collect。执行 `python -B $cli workflow $run run --step @options`。G12 交付 evidence/consumer-kit.zip。包内保留前期工程和脚本。按 README.md 在新目录解包、构建、复跑并重新见证。
 
 ## 运行协议和验收边界
 

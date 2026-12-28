@@ -2,9 +2,9 @@
 
 基于 **1.9.1**，支持任意技术栈的存量后端重构、迁移和阶段验收，也保留独立 Rust API 的开发与评审能力。随包提供 Cargo workspace、可运行的 Axum 示例、接口约定和架构检查器。生成的项目拥有自己的源码、文档、锁文件和检查器，可以独立构建、提交和运行 CI。
 
-重构委托统一使用[自动执行与验收](references/automation.md)。先运行 workflow discover 和 preflight，核准资源与独立签署身份。逐步运行适配器、复算方法应用，失败先核实恢复，收件验证累计回归与双签。完整委托再由独立接收人复建和重跑上线准备包。
+重构委托默认采用[个人自动化模式](references/automation.md)。Codex 负责开发、采集、复算、恢复与累计回归，最后在干净目录复建和重跑上线准备包。企业严格验收在相同技术检查基础上增加独立签署和审批。
 
-Rust 模板仅提供健康检查，项目自行添加应用模块和存储。检查器采用[记录格式 15](references/refactor-cli.md#记录格式-15)。使用原检查器复验历史封存，新任务另建记录目录和策略目录。
+Rust 模板仅提供健康检查，项目自行添加应用模块和存储。检查器采用[记录格式 16](references/refactor-cli.md#记录格式-16)。使用原检查器复验历史封存，新任务另建记录目录和策略目录。
 
 ## 安装与调用
 
@@ -120,13 +120,20 @@ git clone $repoUrl $skillPath
 
 ### 自动化检查
 
-需要 Python 3.10+ 和用于验证独立签名的 cryptography。可在独立环境中用 `python -m pip install cryptography` 安装此依赖。在项目目录中，Skill 负责调用检查器。以下是维护人员独立复验用的 PowerShell 例子。
+默认使用**个人自动化模式**，Python 3.10+ 标准库即可运行检查器。直接委托 Codex「重构当前项目」，由它执行 11 个阶段、15 道门的开发及验证，自动复算证据、收件和恢复，不要求个人配置密钥或审批。真实依赖、调用方、独立读回、累计回归和干净环境复验仍须通过。完整任务止于上线准备。
+
+要求组织独立签署时选**企业严格验收模式**，用 `start ../strict-v1 --mode enterprise` 新建委托，安装 `cryptography`，按[执行手册](references/automation.md)配置独立身份、资源证明和签名。复验时传相同的 `--mode enterprise` 可拒绝个人记录。格式 15 保持严格模式，已有委托不自动转换。
+
+在项目目录中，Skill 负责调用检查器。以下是维护人员独立复验用的 PowerShell 例子。
 
 ```powershell
 $gate = Join-Path $skillPath 'scripts/refactor.py'
-python -B $gate start ./review-v1
+python -B $gate start ../review-v1
+python -B $gate workflow ../review-v1 discover
+python -B $gate workflow ../review-v1 preflight
+python -B $gate workflow ../review-v1 status
 python -B $gate catalog
-python -B $gate report ./review-v1
+python -B $gate report ../review-v1
 ```
 
 启动生成记录目录和独立的 `review-v1.policy` 目录，默认任务 full。首次 report 尚未收件，预期退出 1。部署流水线须从受控来源提供 `--policy` 和预期任务，禁止从待验材料反推。初始计划、环境指标、验证结果和交付证据须来自该项目。不得将记录和规则文件打包后一起当成可信输入。涉及敏感材料时使用授权位置的脱敏快照。

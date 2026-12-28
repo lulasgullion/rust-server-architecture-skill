@@ -12,7 +12,7 @@ G04 承接同一委托中通过验收的 G00–G03。仅制定方案时从启动
 
 ```powershell
 $gate = Join-Path $skillPath 'scripts/refactor.py'
-$run = './review-plan'
+$run = '../review-plan'
 # 新委托先 start，并按第一阶段完成 G00–G03
 python -B $gate start $run --task plan --project .
 python -B $gate assist G04
@@ -30,7 +30,7 @@ python -B $gate assist G04
 python -B $gate fields $run examples --task plan
 # 合并 field-requirements.json 到 G04.requirements，核实比较等级、依赖和适用门槛
 # 准备 G04/plan.json、原始输入与检查用例
-python -B $gate seal $run G04 plan --task plan
+python -B $gate workflow $run run --step --task plan  # G04 plan
 python -B $gate design $run prepare --task plan
 ```
 
@@ -81,16 +81,16 @@ prepare 输出 `refactoring.template.json`，同时在终端返回 15 项方法�
 ```powershell
 python -B $gate design $run check --task plan
 # 完成原系统反查、关键假设试验和中验记录
-python -B $gate seal $run G04 interim --task plan
+python -B $gate workflow $run run --step --task plan  # G04 interim
 # 修订设计后复查，保存修订对照及独立终验
 python -B $gate design $run check --task plan
-python -B $gate seal $run G04 final --task plan
+python -B $gate workflow $run run --step --task plan  # G04 final
 python -B $gate preview $run G04 --task plan
 # 填入原五项收件材料，确认 G04/collect.json 的证据路径
 python -B $gate design $run render --task plan
 python -B $gate preview $run G04 --task plan
 # 独立复核八图、追溯表、任务和回退步骤，完成外部验收
-python -B $gate seal $run G04 collect --task plan --project .
+python -B $gate workflow $run run --step --task plan --project .  # G04 collect
 python -B $gate bundle $run --task plan
 # bundle 为可选导出。按受控摘要复验 G04 收件
 python -B $gate report $run --task plan
@@ -109,6 +109,6 @@ check 只验证候选模型，不批准计划。final 封存验证过的模型�
 | 分批实施依赖图 | 前置批到后续批 |
 | 回退流程图 | 逐批触发、停止、恢复、验证和升级处理 |
 
-第二次 preview 才有已生成的报告与追溯表摘要。按[独立验收要求](acceptance.md)提交 refactoring-plan.review、对应来源 observations.review 和受控 accept-G04.json。G04 collect 使用与启动相同的源目录及工作区标识，复扫源码，重新验证模型，重算追溯 JSON 和 Markdown 全文。缺件、内容漂移、错批次或复核缺失均阻断 G05。已封存材料不得原地改写。
+第二次 preview 才有已生成的报告与追溯表摘要。按[独立验收要求](acceptance.md)提交 refactoring-plan.review、对应来源 observations.review 和受控 accept-G04.json（仅企业模式）。G04 collect 使用与启动相同的源目录及工作区标识，复扫源码，重新验证模型，重算追溯 JSON 和 Markdown 全文。缺件、内容漂移、错批次或复核缺失均阻断 G05。已封存材料不得原地改写。
 
 检查器验证数据关联和生成内容的一致性，复核者还要在 Mermaid 阅读器核实显示，实际判断设计与任务是否充分、回退是否可行。方案通过不代表已执行开发、演练恢复或获准上线。

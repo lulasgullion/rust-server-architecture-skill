@@ -23,9 +23,9 @@ python -B $cli quality $run scope @options
 5. scenarios 使用稳定编号，每个启用操作至少覆盖 security、concurrency、idempotency、transaction 和 fault 各一次，按实际风险增加场景。为各项填写输入 input、逐次结果 results、提交次数 commits、完整独立快照 snapshot、副作用 effects、时限 deadline_ms、故障 fault 和判据依据 basis。非故障项的 fault 可为空。security 输入包含 identity 和其他归属的 owner，预期为单次 denied，禁止写入。idempotency 复用同一 key 顺序操作，concurrency 用同一对象并发操作。无提交必须保持初始快照。事务、故障及恢复按实际资源设置。按 G10 的表、记录键、owner、sample 和 values 给出完整状态。不得遗漏未授权成功、重复不可逆操作、无解释损失或外发。
 
 ```powershell
-python -B $cli seal $run G13 plan @options
+python -B $cli workflow $run run --step @options  # G13 plan
 python -B $cli quality $run prepare @options
-python -B $cli seal $run G13 interim @options
+python -B $cli workflow $run run --step @options  # G13 interim
 python -B "$run/scripts/quality/run_all.py" --project $candidate --run-id $runId --output "$run/evidence/quality-runs" --authorize-isolated
 ```
 
@@ -35,13 +35,13 @@ python -B "$run/scripts/quality/run_all.py" --project $candidate --run-id $runId
 
 ```powershell
 python -B $cli quality $run check @options
-python -B $cli seal $run G13 final @options
+python -B $cli workflow $run run --step @options  # G13 final
 python -B $cli quality $run render @options
 python -B $cli preview $run G13 @options
-python -B $cli seal $run G13 collect @options
+python -B $cli workflow $run run --step @options  # G13 collect
 ```
 
-9. 终验后渲染，独立审核 quality-plan、load-results、fault-results、resource-series、ledger、retest 和 quality-report。确认原始来源及 accept-G13.json，补齐 collect.json 后收件。检查器对标准文件和交接包重新生成并逐字节比较。未收件时总报告保留 UNKNOWN。技术检查通过不授权上线。仅到此阶段时交付 evidence/quality-kit.zip。复验时在干净副本重新构建、执行并读回。
+9. 终验后渲染，独立审核 quality-plan、load-results、fault-results、resource-series、ledger、retest 和 quality-report。确认原始来源及 accept-G13.json（仅企业模式），补齐 collect.json 后收件。检查器对标准文件和交接包重新生成并逐字节比较。未收件时总报告保留 UNKNOWN。技术检查通过不授权上线。仅到此阶段时交付 evidence/quality-kit.zip。复验时在干净副本重新构建、执行并读回。
 
 ## 执行及读回协议
 

@@ -16,7 +16,8 @@ from deliveries import bundle
 from gate_checks import Evidence, read
 from gate_policy import GUIDE
 from project_analysis import INDEX, MODEL, REPORT, ROLE, diagrams, validate, verify
-from refactor import Audit, initialize, route
+from refactor import Audit, route
+from test_refactor import initialize
 from source_analysis import entries, scan, validate_index
 
 

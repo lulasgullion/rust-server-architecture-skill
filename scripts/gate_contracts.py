@@ -507,7 +507,7 @@ def trust_templates(project):
         if gate <= through:
             spec["control-"+gate] = {}
     for gate, card in CARDS.items():
-        if gate <= through:
+        if gate <= through and project.get("mode") != "personal":
             spec["accept-" + gate] = {
                 role: dict.fromkeys(("reviewer", "basis", "source_sha256", "content_sha256"), "")
                 for role in card["roles"]}

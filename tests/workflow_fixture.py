@@ -39,7 +39,7 @@ def configure(ctx, adapter=None):
 def prepare(root, gate):
     from test_refactor import Audit, save
     ctx = Audit(root)
-    if gate == "G00":
+    if gate == "G00" and ctx.mode == "enterprise":
         configure(ctx)
     cfg = read(ctx.trust/"automation.json")
     if gate in ("G02", "G04"):
@@ -64,6 +64,8 @@ def prepare(root, gate):
         save(ctx.trust/"control-G10.json",
              {t:{s:dict(version="v1", population=n, minimum=n, basis="fixture census")
                  for s,n in Counter(r["sample"] for r in table.values()).items()} for t,table in rows.items()})
+    if ctx.mode == "personal":
+        return  # Exercise the actual CLI worker and journal in personal tests.
     folder = root/evidence.base(gate)
     folder.mkdir(parents=True, exist_ok=True)
     events = []

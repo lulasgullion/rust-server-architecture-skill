@@ -20,7 +20,7 @@ G08 用最小可回退的实现检验 G04 的架构假设。先完成 G07 收件
 
 1. 从[项目分析](analysis.md)取源码定位与原有行为，从[实施方案](refactoring-plan.md)取目标模块、依赖、文件和批次，核对[接口契约](api-contract.md)及[第四阶段测试](test-design.md)的字段、场景、判据与清理步骤。确认构建、隔离资源、读回和回退权限。先跑旧版基准，保留失败和忽略项。
 2. 在 G08/plan.json 草案填入所选真实入口的 `cases`。从 G06 的 matrix 复制对应行，去掉 gate。包含所有指定给 G08 的行、每个入选启用操作的成功行，存在冻结字段用例时带上至少一条。检查器另外收取入选操作在 G06 的全部环境、字段、场景和适用风险用例，以及入选任务的专用用例。两类执行分别统计。
-3. 建立受控范围。`pilot scope` 按计划行推导操作和文件。填写 `pilot-scope.template.json` 后由独立维护方冻结为策略目录里的 `pilot-scope.json`。为每项操作记录技术假设、代表性、风险、隔离、覆盖、撤销和复用条件。未入选部分保留在 remaining。基线 `baseline` 填命令、原修订、实际结果和证据目录下的日志路径。
+3. 建立受控范围。`pilot scope` 按计划行推导操作和文件。填写 `pilot-scope.template.json` 后经独立复算后冻结为策略目录里的 `pilot-scope.json`。为每项操作记录技术假设、代表性、风险、隔离、覆盖、撤销和复用条件。未入选部分保留在 remaining。基线 `baseline` 填命令、原修订、实际结果和证据目录下的日志路径。
 4. 逐任务用同一条冻结用例驱动实现。在写功能前记录 red 实际失败值，最小实现通过记 green，整理实现后复跑记 refactor。各步从真实测试历史保留带时区时间、唯一运行号、源码归档摘要与 observed 对象。比较器从冻结判据复算结果，缺字段、执行器故障或改期望均不算有效失败。最后一步必须对应交付源码。模板在 prepare 时生成，先保存原始历史。
 5. 由 Skill 编写实际工程及其原生构建、启动、检查、停止、回退入口。锁定工具链与依赖，提供环境模板和必要的数据初始化或迁移工具。仅将审查后的 UTF-8 源文件、脚本、配置模板、锁文件等导出到独立干净目录 `$export`。每个文件应有可定位的有效行，声明在 `files` 中，值为负责该文件的 G04 任务 ID 数组。清单须包含任务目标文件。二进制制品、依赖缓存、真实凭据和运行数据单独保管。目录与清单必须完全相同，不能含链接。路径为相对路径，用 / 分隔。
 
@@ -38,7 +38,7 @@ python -B $gate pilot $run package --project $export @options
 ## 逐项实现复核
 
 ```powershell
-python -B $gate seal $run G08 plan @options
+python -B $gate workflow $run run --step @options  # G08 plan
 python -B $gate pilot $run prepare @options
 # 完成模型和历史记录
 python -B $gate pilot $run check @options
@@ -78,11 +78,11 @@ python -B $runner rollback @argsForPilot --output "$run/evidence/pilot-rollback.
 - 独立策略 `pilot-witness.json` 记录 observer、run_id、version 和 files。observer 与 witness-G08-final 一致，独立于执行与采集。files 用证据相对路径映射原始文件 SHA-256，覆盖模型、开发历史、执行结果、checks、六份命令日志及三份恢复原件。只有独立可信渠道能证明采集来源，文件摘要用于检查内容变化。
 
 ```powershell
-python -B $gate seal $run G08 final @options
+python -B $gate workflow $run run --step @options  # G08 final
 python -B $gate pilot $run render @options
 python -B $gate preview $run G08 @options
 # 完成六项交付、独立复核和批准
-python -B $gate seal $run G08 collect @options
+python -B $gate workflow $run run --step @options  # G08 collect
 python -B $gate report $run @options
 ```
 

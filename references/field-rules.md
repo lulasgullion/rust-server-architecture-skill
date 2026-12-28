@@ -60,7 +60,7 @@
 
 ```powershell
 $gate = Join-Path $skillPath 'scripts/refactor.py'
-$run = './review-v1'
+$run = '../review-v1'
 python -B $gate fields $run discover
 # 按 api.template.json 复核外部 api.json，新增字段类别时可用 fields $run expand
 python -B $gate fields $run extract

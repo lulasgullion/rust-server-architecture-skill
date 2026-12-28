@@ -28,7 +28,7 @@ python -B $cli assist G09
 python -B $cli implementation $run scope @options
 ```
 
-1. 由独立维护方核准 implementation-scope.template.json 中每批的变更、制品相对路径、配置拒绝码和诊断、超时、命令数组，以及 configuration、dependencies、instances、flags 四项实物摘要。交给受控目录的 implementation-scope.json。第一批从 G08 源码开始，后续批次按前一批的完整文件表递推。files 用 UTF-8 相对路径映射任务数组，覆盖源码、工程配置、构建锁、脚本和测试。变更集 changes 用路径映射 A、M、D 或 R:旧路径。重命名要求字节相同，改名又改内容分列 D 与 A。模板仅预填可推导的新增项。每批的批次号等于 G04 waves 的 id，建议使用英数字、下划线和短横线。特殊 ID 按摘要生成目录，使用 package 输出的实际路径。
+1. 依据独立技术证据核准 implementation-scope.template.json 中每批的变更、制品相对路径、配置拒绝码和诊断、超时、命令数组，以及 configuration、dependencies、instances、flags 四项实物摘要。交给受控目录的 implementation-scope.json。第一批从 G08 源码开始，后续批次按前一批的完整文件表递推。files 用 UTF-8 相对路径映射任务数组，覆盖源码、工程配置、构建锁、脚本和测试。变更集 changes 用路径映射 A、M、D 或 R:旧路径。重命名要求字节相同，改名又改内容分列 D 与 A。模板仅预填可推导的新增项。每批的批次号等于 G04 waves 的 id，建议使用英数字、下划线和短横线。特殊 ID 按摘要生成目录，使用 package 输出的实际路径。
 2. 每批从当前任务的冻结用例开始。保留 red、green、refactor 三次按时间递增的独立运行，失败必须是有效断言失败，接入故障无效。按任务写实际源码，复用已核验的试点基础设施，执行原生工具与检查。每次改动共享模块均重测现有消费者。按授权核查目录中无密钥、缓存和构建产物。
 3. 运行 package。revision 为空字符串时使用无链接的干净源码导出，含全部未提交改动。需要按 Git 取证时提供完整提交 ID，--project 指向对应仓库。只读导出该提交全部常规文件，记录提交与 blob ID。工作树修改不包含在提交模式内。以逐文件真实字节核对差异，实际使用的提交与工作区归属另由见证方确认。归档统一按普通文件交付，命令请显式指定解释器。禁止把未授权目录作为输入。
 

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -17,7 +18,10 @@ import runtime_fixture
 from gate_checks import Evidence, digest, read, validate_receipt
 from gate_contracts import UNITS
 from gate_policy import CARDS, CONTROLS, COVERAGE, ENGINEERING, GATES, LIMITS, PHASES, ROLES, ZERO
-from refactor import Audit, authority, initialize, route
+from refactor import Audit, authority, initialize as create_record, route
+
+# Keep the original signed fixtures exercising the strict path after changing the user default.
+initialize = partial(create_record, mode="enterprise")
 
 OP = "process.event.v2"
 DISABLED = "delete.v1"
@@ -295,7 +299,8 @@ def approve(root, gate, obj):
     for role, item in entries.items():
         approvals[role] = dict(reviewer="second-reader", basis="compared records for " + role,
                                source_sha256=src["sha256"], content_sha256=digest(item))
-    save(authority(root) / ("accept-" + gate + ".json"), approvals)
+    if read(root/"project.json").get("mode") != "personal":
+        save(authority(root) / ("accept-" + gate + ".json"), approvals)
     save(root / report, entries)
 
 
@@ -961,7 +966,7 @@ class ShortRun(unittest.TestCase):
         self.assertEqual(read(authority(full) / "case_oracles.json"), {})
         self.assertEqual(Audit(full).run()["operation_coverage"], {"status": "UNKNOWN"})
         project = read(full / "project.json")
-        self.assertEqual(project["version"], "15")
+        self.assertEqual(project["version"], "16")
         for old in ("1.9.1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"):
             project["version"] = old
             save(full / "project.json", project)

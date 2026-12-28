@@ -1,6 +1,6 @@
 # 第十一阶段 · 上线准备与隔离演练
 
-收件前执行[接收方独立复验](automation.md#签署恢复和接收)。接收方独立核准上线准备包摘要，在空目录重新构建、重跑演练并复核前后两组累计回归，再签署本轮接收结果。
+收件前执行[接收方独立复验](automation.md)。在空目录重新构建、重跑演练并复核前后两组累计回归。个人模式由 Codex 在已授权隔离环境调用 `workflow $run run --step --authorize-isolated` 自动核对准备包摘要并复验。企业模式另由接收人独立核准包摘要、执行 receive 并签署。
 
 G14 使用 full 任务，位于[专项质量验收](quality.md)之后。沿用[原生检查及独立见证](runtime-evidence.md)、[阶段卡](backend-refactor.md#g14)和[收件规则](acceptance.md)。仅在授权、可隔离且可以恢复的环境运行实际制品。禁止把演练运行号、脚本或就绪报告视为生产授权。G14 收件是完整重构的终点。
 
@@ -19,9 +19,9 @@ python -B $cli release $run scope @options
 4. 封存 G14 plan，再 prepare。审核输出的 26 段方法、输入和脚本。中验使用规定的反例、真实样本及已核准的切换故障预演记录，保存差异和现场。正式演练必须在中验后另开一轮。$candidate 是从最后一批签收源码构建且与记录、输出目录隔离的实际工程副本。运行脚本前确认授权范围与终止手段。
 
 ```powershell
-python -B $cli seal $run G14 plan @options
+python -B $cli workflow $run run --step @options  # G14 plan
 python -B $cli release $run prepare @options
-python -B $cli seal $run G14 interim @options
+python -B $cli workflow $run run --step @options  # G14 interim
 python -B "$run/scripts/release/run_all.py" --project $candidate --output "$run/evidence/release-runs" --run-id $runId --authorize-isolated
 ```
 
@@ -31,14 +31,14 @@ python -B "$run/scripts/release/run_all.py" --project $candidate --output "$run/
 
 ```powershell
 python -B $cli release $run check @options
-python -B $cli seal $run G14 final @options
+python -B $cli workflow $run run --step @options  # G14 final
 python -B $cli release $run render @options
 python -B $cli preview $run G14 @options
-python -B $cli seal $run G14 collect @options
+python -B $cli workflow $run run --step --authorize-isolated @options  # G14 collect
 python -B $cli report $run @options
 ```
 
-8. render 输出 evidence/release/ 下的 55 份文件及 evidence/release-kit.zip。按外部 accept-G14.json 独立核对 release-manifest、readiness、rollback-runbook、rehearsal-results、final-checks、release-report 六个角色的来源与内容。封存 collect 时逐字节复建报告、附件和准备包，检查清单路径和实物。缺少独立证据、未收件或有阻断项均不得判为就绪。
+8. render 输出 evidence/release/ 下的 55 份文件及 evidence/release-kit.zip。按外部 accept-G14.json（仅企业模式） 独立核对 release-manifest、readiness、rollback-runbook、rehearsal-results、final-checks、release-report 六个角色的来源与内容。封存 collect 时逐字节复建报告、附件和准备包，检查清单路径和实物。缺少独立证据、未收件或有阻断项均不得判为就绪。
 
 ## 最终交付的上线准备材料
 

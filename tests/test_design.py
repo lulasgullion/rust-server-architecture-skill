@@ -14,7 +14,8 @@ from assistants import BLUEPRINT, WRITING, instructions
 from deliveries import bundle
 from design_model import MODEL, REPORT, ROLE, TRACE, validate
 from gate_checks import Evidence, read
-from refactor import Audit, initialize, route
+from refactor import Audit, route
+from test_refactor import initialize
 from refactoring_plan import diagrams, trace, verify
 
 

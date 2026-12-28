@@ -14,7 +14,9 @@ metadata:
 
 “重构当前项目”“完整迁移”等未缩小范围的请求，默认任务 full。共 11 个阶段，使用 G00–G14 共 15 道检查门，最后交付上线准备包。用户无需提供阶段编号、检查命令或防漏要求。明确仅分析、方案、契约、用例或试点时分别取 analysis、plan、contract、tests、pilot，其他单项范围见[操作手册](references/refactor-cli.md)。仅答咨询时不创建工作区。简单日常修复按目标项目要求执行。
 
-开始重构时先读[十一阶段自动执行与验收](references/automation.md)。启动后先运行 workflow discover 和 preflight，列出委托全程的资源与权限缺口。每道门按核准的方法原文开展实际工作，通过受控适配器运行 workflow run，回收原始证据和逐方法结果。失败保留日志，验证清理恢复并经独立复核签署后用 resume，随后只重试未成功步骤。不得代替独立人员签字。每次 collect 都验证累计回归、资源预算和采集、复核双签。G14 收件前另由接收人使用 workflow receive 在干净环境重建和复跑、独立签署。仅交付上线准备材料。
+开始重构时先读[十一阶段自动执行与验收](references/automation.md)。**默认个人自动化模式 personal**。Codex 自行初始化、发现项目、执行预检，按阶段卡和辅助 Skill 实际完成设计、编码、测试、采集、修复与验收。无需用户配置签名、公钥、审批人或逐步确认。每步准备好材料后运行 `workflow <记录目录> run --step`，按返回的门和步骤自动继续到委托终点。缺材料先自行补齐，不能只初始化就交还用户。失败保留现场，实际修复并取得恢复证据后用 resume。G14 在已有授权的隔离环境由 Codex 传 --authorize-isolated，自动执行干净目录重建和回归复验。
+
+用户、组织制度或受控流水线明确要求严格验收时，新委托用 `start <记录目录> --mode enterprise`。企业模式额外要求全程资源证明、独立身份、受控策略摘要、收件双签、恢复签署和 G14 接收人签名。续跑遵从原模式，不可降级或代签。两种模式共用全部技术检查。下文的独立复核和见证在个人模式由 Codex 组织独立工具、另一验证方法和原始读回完成，保留真实来源和局限。不得将本地复算宣称为第三方背书，不得跳过缺少真实条件的检查。
 
 第一阶段必须执行[项目分析与四类图验收](references/analysis.md)。G00–G03 调用 assist 并应用 architecture-blueprint-generator，G03 同时应用 documentation。读取核验过的章节，逐项将结论落到源码位置，不能仅填写技能名称。缺少必需的原文、方法应用或复核时阻断。G01 计划前执行 analysis scan，G02 逐项核对候选入口。G03 终验后执行 analysis prepare，依据事实填写模型，执行 analysis render，复核后封存 collect。交付一份 evidence/project-analysis.md，包含架构图、模块依赖图、调用链图和数据流图。仅分析时以 G03 收件为终点。后续阶段必须先通过 G03。
 
@@ -22,7 +24,7 @@ metadata:
 
 第二阶段 G04 强制执行[项目重构设计与实施方案](references/refactoring-plan.md)。先运行 assist G04，应用 architecture-blueprint-generator 和 documentation 的设计与执行手册章节。基于通过验收的第一阶段分析、可信组件图与必测集合，封存 G04 plan 后执行 design prepare、design check。按模块和批次列出具体文件、任务、通过标准、回退措施及恢复验证。独立复核后封存 final，执行 design render 并逐项核对八类图和追溯表。收件时复扫项目，交付 evidence/refactoring-plan.md、模型与追溯表。仅方案走 plan 任务。未通过禁止进入 G05。
 
-第三阶段 G05 强制执行[项目 API 接口与行为契约规范](references/api-contract.md)。先运行 assist G05 并应用 documentation，涉及 HTTP 时还须采用 openapi-spec-generation 和模板。根据 G03 规则与 G04 任务执行 contract scope 和 diff，独立冻结新旧行为、审批与完整范围。计划封存后执行 contract prepare、check，逐接口补齐校验、报文、状态和副作用。终验后 contract render，独立核验八图、双格式 OpenAPI、对照、覆盖率及追溯表。收件复扫源码并交付 evidence/api-contract.md 和配套文件。仅契约走 contract 任务。未通过禁止进入 G06。
+第三阶段 G05 强制执行[项目 API 接口与行为契约规范](references/api-contract.md)。先运行 assist G05 并应用 documentation，涉及 HTTP 时还须采用 openapi-spec-generation 和模板。根据 G03 规则与 G04 任务执行 contract scope 和 diff，独立冻结新旧行为、变更依据与完整范围。计划封存后执行 contract prepare、check，逐接口补齐校验、报文、状态和副作用。终验后 contract render，独立核验八图、双格式 OpenAPI、对照、覆盖率及追溯表。收件复扫源码并交付 evidence/api-contract.md 和配套文件。仅契约走 contract 任务。未通过禁止进入 G06。
 
 第四阶段 G06–G07 强制执行[项目测试设计与验收规范](references/test-design.md)。G06 应用 test-design-techniques 和 api-to-testcase-generator，G07 复核时再应用 api-to-testcase-generator 与 property-based-testing。原生协议只使用适用方法。按前三阶段收件结果执行 testing scope、prepare、check、build，逐条落实数据、步骤、判据与复位。独立核准风险、属性与原生适配器。G07 执行 testing review，用生成的脚本在隔离环境验证属性和变异，终验后 testing render。逐项验收八图、报告、工作簿、脚本、追溯和冻结清单。仅用例走 tests 任务。未通过禁止进入 G08。
 
@@ -40,14 +42,14 @@ metadata:
 
 第十一阶段 G14 强制执行[上线准备与隔离演练](references/release.md)。执行 assist G14，应用十三个辅助 Skill 的二十六段方法。G13 收件后按 release scope、prepare、check、render 执行。同一组合在两个干净目录复建，受控演练切换、五种故障和恢复，逐项对账在途操作和恢复后数据。两次重跑 G13 及其累计回归。复算 RTO、RPO、实际损失并检查前十阶段双向追溯。验收 38 章八图、55 份文件、35 个脚本和 45 项指标。逐项核验报告第 38 章清单、release-readiness.json 中的 materials 及 release-kit.zip 包内实物。仅限隔离演练。
 
-新建记录使用格式 15。遇到旧格式时保留原件，使用对应版本复验，切换格式须另建记录。对带版本 HTTP 复核具体成功状态，字段拒绝码须为单值。终验缺行纳入未执行历史。原生测试另核对独立冻结的 execution.checks、实际引擎选择、程序摘要、必需断言回执与独立补跑号。配置缺失或提前返回不得计为通过。
+新建记录使用格式 16。格式 15 沿用企业严格验收，更早记录使用对应版本复验。改模式或格式须另建记录。对带版本 HTTP 复核具体成功状态，字段拒绝码须为单值。终验缺行纳入未执行历史。原生测试另核对独立冻结的 execution.checks、实际引擎选择、程序摘要、必需断言回执与独立补跑号。配置缺失或提前返回不得计为通过。
 
 按实际来源建立历史批次登记、操作和字段清单。所有样本复算同字段约束，单项反例配同环境正例。普通和字段用例逐一核对完整输出。交接前核实变异子运行、执行全集、候选指纹与历史失效。每门运行 preview 核对可推导值，按 78 项角色清单补齐原始事实和独立复核，执行 collect。需要导出已验收正文和缺口时可用 bundle。缺少独立判据、原始采集或复核时如实阻断，禁止用测试夹具代签。公共规则只引用协议、已冻结契约和可测事实，项目特有约束放在该项目的独立策略和原生适配器中。
 
 1. **学习与定界。** 读项目指令、原始委托、上次记录和最近决定，识别源栈、目标栈、部署方式、实际注册、消费者、数据所有权、后台任务、共享能力、权限与副作用。读[执行规范](references/backend-refactor.md)第 1、2、5 节。未指定迁移技术栈时沿用项目自身技术约束，不擅自切换语言。对可逆工作自主推进，只有关键需求或授权无法确定时才询问。
 2. **启动与续跑。** 从 Skill 目录使用 [refactor.py](scripts/refactor.py)。先找既有记录，续跑时按原委托、外部策略和已存摘要执行 report，从最早失效门恢复。新委托在允许位置自动调用 `python -B <Skill目录>/scripts/refactor.py start <记录目录>`，按实际情况补范围、版本、环境、模板标记和政策目录。生成的发现提示须由实际清单核实。保护独立策略和原始证据，不在公共仓库放入项目私有资料。
 3. **逐门执行。** 每门先读对应阶段卡和反例表。G00–G04 冻结目标、来源、操作归属、变更依赖、分批计划和指标。G05–G07 冻结契约、用例、环境变体和独立判据。G08 走真实试点。G09–G12 分批验证受影响集合、实物、差分、消费者终态。G13 复算完整窗口。G14 按同一候选组合重跑并演练恢复。实际执行项目原生工具，独立核对观察来源。无需用户提醒。
-4. **每门强制运行检查器。** 开工前 seal plan，首条路径与反例后 seal interim，独立复算后 seal final，按[收件字段](references/deliverables.json)逐项审核后 seal collect。以 `seal <记录目录> <门号> <阶段>` 调用。非默认委托的每条命令都带相同 --task。共享依赖、授权、基线、范围、计划或候选变化时保留原版，重算受影响项并在新记录重验。不跳门、不移除失败或未执行项、不为通过而改低指标，不以分析、替身、受理或局部实测代替相应实证。未达要求不可放行。
+4. **每门强制运行检查器。** 开工前 seal plan，首条路径与反例后 seal interim，独立复算后 seal final，按[收件字段](references/deliverables.json)逐项审核后 seal collect。通过 workflow run 驱动这四步并核验执行日志，不用单独 seal 替代工作流。非默认委托的每条命令都带相同 --task。共享依赖、授权、基线、范围、计划或候选变化时保留原版，重算受影响项并在新记录重验。不跳门、不移除失败或未执行项、不为通过而改低指标，不以分析、替身、受理或局部实测代替相应实证。未达要求不可放行。
 5. **交付与边界。** 以委托终点的 collect 为最后一步。用 report 核实实际完成范围、阻断项、失效证据和恢复条件。full 在 G14 交付上线准备清单、验证报告、制品和复验包，标明包摘要及待发布方确认的环境差异、审批、窗口、值守与回退权限。流程不执行生产切换、放量或上线观察。用户叫停立即停止指定行动，保留原始证据和接续说明。按规范第 7 节交付实际状态、依据、不可推断的结论和下一动作。
 
 ### 通用 API 契约与字段验收，默认强制执行

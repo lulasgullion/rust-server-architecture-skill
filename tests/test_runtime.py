@@ -6,7 +6,8 @@ from types import SimpleNamespace
 
 import test_refactor as fx
 from gate_checks import Evidence, digest, read
-from refactor import Audit, authority, initialize, route
+from refactor import Audit, authority, route
+from test_refactor import initialize
 import runtime_evidence as rt
 
 

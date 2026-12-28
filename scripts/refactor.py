@@ -30,7 +30,7 @@ from gate_checks import (
 )
 from gate_contracts import (check_contract, failed_snapshot, inspect_observation, outside,
                             same, trust_templates)
-from gate_policy import ROLES, TASKS, CARDS, GATES, PHASES, STATES, RECORD_VERSION, draft, plan_template
+from gate_policy import ROLES, TASKS, CARDS, GATES, PHASES, STATES, RECORD_VERSION, ACCEPTANCE_MODES, draft, plan_template
 
 ERRORS = (ValueError, KeyError, OSError, TypeError, OverflowError, IndexError, RecursionError, AttributeError)
 
@@ -52,11 +52,17 @@ def authority(root, trust=None):
 
 
 def initialize(root, through, scope, source, target, rust_workspace=False, *,
-               baseline="baseline-v1", environment="isolated", trust=None, revision="1", workspace=None):
+               baseline="baseline-v1", environment="isolated", trust=None, revision="1", workspace=None,
+               mode="personal", adapter=None):
     root = root.resolve()
     policy = authority(root, trust)
     require(through in TASKS.values(), "unsupported scope")
-    project = dict(version=RECORD_VERSION, workspace=workspace or digest(str(root.parent)), scope=scope, source=source, target=target,
+    require(mode in ACCEPTANCE_MODES, "unknown acceptance mode")
+    require(adapter is None or mode == "personal", "enterprise adapter must be pinned in external policy")
+    if adapter is not None:
+        from workflow_evidence import sha
+        adapter_pin = sha(adapter.resolve(strict=True))
+    project = dict(version=RECORD_VERSION, mode=mode, workspace=workspace or digest(str(root.parent)), scope=scope, source=source, target=target,
                    through=through, rust_workspace=rust_workspace, baseline=baseline,
                    environment=environment, revision=revision)
     texts(project, "scope source target baseline environment revision")
@@ -88,7 +94,12 @@ def initialize(root, through, scope, source, target, rust_workspace=False, *,
         (root / "evidence/release").mkdir()
         (root / "scripts/release").mkdir()
     write(root / "project.json", project)
-    for name, spec in trust_templates(project).items():
+    policies = trust_templates(project)
+    if mode == "personal":
+        (policy/"resources").mkdir()
+        if adapter is not None:
+            policies["automation"]["adapter_sha256"] = adapter_pin
+    for name, spec in policies.items():
         write(policy / (name + ".json"), spec)
     for gate in route(through):
         (root / gate).mkdir()
@@ -100,13 +111,18 @@ def initialize(root, through, scope, source, target, rust_workspace=False, *,
 
 
 class Audit:
-    def __init__(self, root, trust=None, expected=None):
+    def __init__(self, root, trust=None, expected=None, mode=None):
         self.root = root.resolve()
         self.trust = authority(self.root, trust)
         p = self.project = read(safe_path(self.root, "project.json"))
-        require(p.get("version") == RECORD_VERSION,
+        require(p.get("version") in ("15", RECORD_VERSION),
                 f"unsupported record version, expected {RECORD_VERSION}. Use the original checker for archived records.")
-        fields(p, "version workspace scope source target through rust_workspace baseline environment revision".split())
+        keys = "version workspace scope source target through rust_workspace baseline environment revision".split()
+        # Archived v15 mandates predate the selector and always require independent signatures.
+        fields(p, keys if p["version"] == "15" else [*keys, "mode"])
+        self.mode = p.get("mode", "enterprise")
+        require(self.mode in ACCEPTANCE_MODES, "unknown acceptance mode")
+        require(mode is None or mode == self.mode, "acceptance mode mismatch, start a new revision")
         texts(p, "workspace scope source target baseline environment revision")
         require(p["through"] in TASKS.values()
                 and type(p["rust_workspace"]) is bool, "invalid project")
@@ -219,7 +235,7 @@ class Audit:
                 import workflow_evidence
                 self.proposal = None
                 self.checked_receipt = gate
-                external["execution"] = workflow_evidence.verify(self, gate, proof)
+                external["execution"] = workflow_evidence.verify(self, gate, proof, approved)
             else:
                 require(record["run_id"] not in self.archive, "STALE archived attempt")
                 require(record["run_id"] not in self.seen_runs | self.execution_ids, "duplicate run ID")
@@ -356,7 +372,7 @@ class Audit:
                     row["snapshot"] = snapshot["files"]
                     break
                 if commit:
-                    return dict(gate=gate, sealed=phase, digest=self.parent,
+                    return dict(gate=gate, sealed=phase, mode=self.mode, digest=self.parent,
                                 scope_complete=phase == "collect" and gate == self.project["through"])
             else:
                 row["status"] = "PASS"
@@ -372,7 +388,7 @@ class Audit:
                           not cov["executions"]["G14"]["passed"]["missing"]))
         operations = runtime.coverage(self)
         complete = not blocked and not self.release_blockers
-        return dict(project=self.project, gates=self.report, execution=self.automation, field_coverage=cov, complete=complete,
+        return dict(project=self.project, mode=self.mode, gates=self.report, execution=self.automation, field_coverage=cov, complete=complete,
                     project_analysis=analysis.REPORT if "G03" in passed else None,
                     refactoring_plan=design.REPORT if "G04" in passed else None,
                     api_contract=api_contract.REPORT if "G05" in passed else None,
@@ -433,6 +449,7 @@ def main():
     init.add_argument("--project", type=Path, default=Path.cwd())
     for key in ("scope", "source", "target", "baseline", "environment"):
         init.add_argument("--" + key)
+    init.add_argument("--adapter", type=Path, help="pin a personal exporter at creation")
     init.add_argument("--revision", default="1")
     init.add_argument("--workspace-id", help="stable trusted checkout identity, defaults to digest of project path")
     init.add_argument("--rust-workspace", action="store_true")
@@ -497,6 +514,8 @@ def main():
     view.add_argument("directory", type=Path)
     view.add_argument("gate", choices=GATES)
     for command in (init, seal, report, field, analyze, plan, contract, suite, trial, batch, deps, diff, clients, quality_cli, release_cli, pack, view):
+        command.add_argument("--mode", choices=ACCEPTANCE_MODES, default="personal" if command is init else None,
+                             help="select at start, otherwise assert the recorded mode")
         command.add_argument("--task", choices=TASKS, default="full")
         command.add_argument("--policy", type=Path, help="external trusted input directory")
     sub.add_parser("profiles", help="list available type and format scenarios")
@@ -524,13 +543,13 @@ def main():
                        args.source or source, args.target or args.source or source,
                        args.rust_workspace or rust, baseline=args.baseline or baseline,
                        environment=args.environment or "isolated",
-                       trust=args.policy, revision=args.revision,
+                       trust=args.policy, revision=args.revision, mode=args.mode, adapter=args.adapter,
                        workspace=args.workspace_id or digest(str(args.project.resolve())))
-            result = {"created": str(args.directory), "route": route(through),
+            result = {"created": str(args.directory), "mode": args.mode, "route": route(through),
                       "assistants": assistants(route(through)),
                       "policy": str(authority(args.directory.resolve(), args.policy))}
         else:
-            audit = Audit(args.directory, args.policy, TASKS[args.task])
+            audit = Audit(args.directory, args.policy, TASKS[args.task], args.mode)
             if getattr(args, "config_pin", None) is not None:
                 same(args.config_pin, digest(outside(audit, "automation")), "trusted automation policy")
             if args.command == "preview":

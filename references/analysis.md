@@ -23,18 +23,18 @@
 
 ```powershell
 $gate = Join-Path $skillPath 'scripts/refactor.py'
-$run = './review-v3'
+$run = '../review-v3'
 python -B $gate start $run --task analysis --project .
 python -B $gate assist G00
 # 完成 G00 四步，准备 G01 计划
 python -B $gate assist G01
 python -B $gate analysis $run scan --task analysis --project .
-python -B $gate seal $run G01 plan --task analysis --project .
+python -B $gate workflow $run run --step --task analysis --project .  # G01 plan
 # 完成 G01 的其余三步后，按 G02 计划核实发现
 python -B $gate assist G02
 ```
 
-[扫描器](../scripts/source_analysis.py)只读源目录，记录相对路径、原文件 SHA-256、行数和依赖、符号、入口、调用、数据读写的候选行号。Python 额外用 AST 提取调用和启动条件。不保存源码正文或字面参数。人工核实误报、解析错误和漏报，特别是动态注册、宏、生成物、调度与异步投递。结合运行注册及独立来源完成 G02.json 的五类处置，每项操作只能归入一类。
+[扫描器](../scripts/source_analysis.py)只读源目录，记录相对路径、原文件 SHA-256、行数和依赖、符号、入口、调用、数据读写的候选行号。Python 额外用 AST 提取调用和启动条件。不保存源码正文或字面参数。由 Codex 对照原始代码和原生清单核实误报、解析错误和漏报，特别是动态注册、宏、生成物、调度与异步投递。结合运行注册及独立来源完成 G02.json 的五类处置，每项操作只能归入一类。
 
 默认仅采集扫描器列出的后缀和清单。排除隐藏路径、常见构建与依赖目录、记录及策略目录。记录合格路径中的链接、特殊文件、超过 2 MB、非 UTF-8、二进制或空文件等跳过原因。对不支持的语言或只有制品的情况，使用获授权的原生导出，将带行号可核对的脱敏事实放在源目录的 `analysis-inventory.json` 或 `analysis-inventory.txt`，保留原始来源摘要、导出方法及局限。没有可核实材料时保持阻断。
 
@@ -82,15 +82,15 @@ prepare 输出指引和 `analysis.template.json`。阅读章节后将模板另�
 ```powershell
 python -B $gate analysis $run render --task analysis --project .
 python -B $gate preview $run G03 --task analysis
-# 复核报告并补齐第六个角色、独立来源及外部验收
-python -B $gate seal $run G03 collect --task analysis --project .
+# 复核报告并补齐第六个角色、独立来源与收件核验
+python -B $gate workflow $run run --step --task analysis --project .  # G03 collect
 python -B $gate bundle $run --task analysis
 # bundle 为可选导出。核对本次委托的完成状态
 python -B $gate report $run --task analysis
 ```
 
 1. render 重新扫描并比对 G01 基线。[生成器](../scripts/project_analysis.py)按部署单元汇总架构图，按直接依赖画模块依赖图，逐操作生成调用链时序图和数据流图。四图共用模型，关联模块、操作和源码位置。所有生成命令拒绝覆盖已有文件。
-2. 独立复核者逐项核对四图、入口排除依据、调用方向、数据边界、失败与恢复语义，并在支持 Mermaid 的阅读器检查显示。第二次 preview 提供 project-analysis 的三份摘要、方法和操作清单。第一次 preview 中尚未生成的摘要为空，不能作为最终值。review 填复核结论，同时提交独立来源中的 observations.review，按原规则提供外部 accept-G03.json。报告不嵌入自身摘要。
+2. 独立复核者逐项核对四图、入口排除依据、调用方向、数据边界、失败与恢复语义，并在支持 Mermaid 的阅读器检查显示。第二次 preview 提供 project-analysis 的三份摘要、方法和操作清单。第一次 preview 中尚未生成的摘要为空，不能作为最终值。review 填复核结论，同时提交独立来源中的 observations.review，按原规则提供外部 accept-G03.json（仅企业模式）。报告不嵌入自身摘要。
 3. G03 collect 复扫工作区，检查收件摘要、逐主题依据、逐操作覆盖及图中引用，从封存证据和模型重新生成报告，按 UTF-8、LF 逐字节比对。缺图、改图、旧批次、缺少独立复核均阻断。必要时保留原件并新建修订。未通过不得推进 G04。
 4. report 的 project_analysis 给出已通过报告的路径。可选的 bundle 在 analysis_report 中包含完整正文。若分析未通过则该值为 null，按现有失败快照、未决项和恢复条件交接，不能宣称已完成分析。
 

@@ -41,7 +41,7 @@ python -B $gate testing $run scope @options
 ## G06 生成与验收
 
 ```powershell
-python -B $gate seal $run G06 plan @options
+python -B $gate workflow $run run --step @options  # G06 plan
 python -B $gate testing $run prepare @options
 ```
 
@@ -49,18 +49,18 @@ python -B $gate testing $run prepare @options
 
 ```powershell
 python -B $gate testing $run check @options
-python -B $gate seal $run G06 interim @options
-python -B $gate seal $run G06 final @options
+python -B $gate workflow $run run --step @options  # G06 interim
+python -B $gate workflow $run run --step @options  # G06 final
 python -B $gate testing $run build @options
 python -B $gate preview $run G06 @options
 # 据预览完成 cases、trace-map、fixtures、oracles、test-plan、test-suite 六项收件记录
-python -B $gate seal $run G06 collect --project . @options
+python -B $gate workflow $run run --step --project . @options  # G06 collect
 ```
 
 ## G07 独立验证与交接
 
 ```powershell
-python -B $gate seal $run G07 plan @options
+python -B $gate workflow $run run --step @options  # G07 plan
 python -B $gate testing $run review @options
 $runner = Join-Path $run 'evidence/tests/run_tests.py'
 python -B $runner self-test
@@ -72,12 +72,12 @@ python -B $runner verify --version $version --run-id $runId --output "$run/evide
 按[重构命令说明](refactor-cli.md)独立实施 positive 与八种错误输入实验，保留输入、日志和拒绝原因。存在冻结字段用例时仍须提交 `field-controls.json` 和 `mutation-runs.json`，按[字段规则](field-rules.md)验证原生检查和隔离变异。改错观察结果只能证明比较器的检出能力，源码变异另计。
 
 ```powershell
-python -B $gate seal $run G07 interim @options
-python -B $gate seal $run G07 final @options
+python -B $gate workflow $run run --step @options  # G07 interim
+python -B $gate workflow $run run --step @options  # G07 final
 python -B $gate testing $run render @options
 python -B $gate preview $run G07 @options
 # 完成 case-audit、tool-selftest、frozen-manifest、gaps、test-design 五项收件记录
-python -B $gate seal $run G07 collect --project . @options
+python -B $gate workflow $run run --step --project . @options  # G07 collect
 python -B $gate report $run @options
 ```
 

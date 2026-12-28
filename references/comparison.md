@@ -37,7 +37,7 @@ python -B $cli comparison $run scope @options
 4. 在 evidence/comparison-context.py 实现候选端有效配置读取，填 context_reader 摘要。冻结环境、时区、时钟、身份、权限、开关、故障和 window_ms。确认凭据不入包，使用受控会话和脱敏副本。指定执行账户、隔离主机、数据范围、出站限制与恢复责任人。没有授权不得运行旧系统。
 
 ```powershell
-python -B $cli seal $run G11 plan @options
+python -B $cli workflow $run run --step @options  # G11 plan
 python -B $cli comparison $run prepare @options
 ```
 
@@ -45,7 +45,7 @@ python -B $cli comparison $run prepare @options
 6. $candidate 指向从 G09 末批独立解包并构建的候选工程，使用新目录、全新运行号 $runId。G11 的输出目录事先不能存在。程序实际执行适配器和工程命令，必须先审阅源码。检查器收件时仅离线复算。
 
 ```powershell
-python -B $cli seal $run G11 interim @options
+python -B $cli workflow $run run --step @options  # G11 interim
 python -B "$run/scripts/comparison/run_all.py" --project $candidate --run-id $runId --output "$run/evidence/comparison-runs" --authorize-isolated
 ```
 
@@ -54,12 +54,12 @@ python -B "$run/scripts/comparison/run_all.py" --project $candidate --run-id $ru
 
 ```powershell
 python -B $cli comparison $run check @options
-python -B $cli seal $run G11 final @options
+python -B $cli workflow $run run --step @options  # G11 final
 python -B $cli comparison $run render @options
 python -B $cli preview $run G11 @options
 ```
 
-9. 完成 comparison-plan、paired-results、diff-register、compatibility-verdict、comparison-report 五项角色及其独立 source、accept-G11.json 和 collect。运行 `python -B $cli seal $run G11 collect @options`。仅到 G11 时交付 evidence/comparison-kit.zip，继承 G10 工程与测试资产。按包内 README.md 在空目录复跑，复跑结果需要新的见证。
+9. 完成 comparison-plan、paired-results、diff-register、compatibility-verdict、comparison-report 五项角色及其独立 source、accept-G11.json（仅企业模式） 和 collect。运行 `python -B $cli workflow $run run --step @options`。仅到 G11 时交付 evidence/comparison-kit.zip，继承 G10 工程与测试资产。按包内 README.md 在空目录复跑，复跑结果需要新的见证。
 
 ## 适配器与证据协议
 

@@ -42,14 +42,14 @@ python -B $cli integration $run scope @options
 按[运行证据规范](runtime-evidence.md)准备 G10 plan。候选版本严格等于末批版本。G06 矩阵去掉 gate 全量搬入 cases，保留原始编号和预期，包含全部字段用例。运行下列命令。
 
 ```powershell
-python -B $cli seal $run G10 plan @options
+python -B $cli workflow $run run --step @options  # G10 plan
 python -B $cli integration $run prepare @options
 ```
 
 prepare 生成执行计划 evidence/integration-plan.json、integration-model.template.json 和 19 个脚本。在独立场次完成中验和原生运行见证，封存 G10 interim。先测试单组件读回，核实隔离条件再进入终验。中验不得复用终验运行号。按 G09 最后一批的 run_batch.py 从空目录 unpack 并 build。$candidate 指向该工程，$runId 为预约的 G10 终验运行号。
 
 ```powershell
-python -B $cli seal $run G10 interim @options
+python -B $cli workflow $run run --step @options  # G10 interim
 python -B "$run/scripts/integration/run_all.py" --project $candidate --run-id $runId --output "$run/evidence/integration-runs" --authorize-isolated
 ```
 
@@ -75,12 +75,12 @@ python -B $cli integration $run check @options
 check 给出待核对 receipt 和 25 项复算值，不代表批准。与运行见证一致的独立观测者比对原始采集记录、动作顺序、脱敏状态、环境读回和文件摘要，独立提交 $policy/integration-witness.json。不可用执行方自填内容代签。检查器只读复算，不能证明项目适配器实际连接的对象或外部操作语义。
 
 ```powershell
-python -B $cli seal $run G10 final @options
+python -B $cli workflow $run run --step @options  # G10 final
 python -B $cli integration $run render @options
 python -B $cli preview $run G10 @options
 ```
 
-完成 dependency-results、snapshot-manifest、data-reconciliation、fault-timeline、integration-report 五个角色的独立复核，补齐 collect 和受控 accept-G10.json，封存 G10 collect。渲染结果逐字节复算，少图、错行、文件被替换、漏用例或修改清单均不得通过。仅执行至 G10 时，交付 `evidence/integration-kit.zip`，内含 G09 完整工程材料、G06/G07 套件和 G10 原始记录、报告、脚本与说明。按包内 README.md 在新目录解包、构建、复测与清理。交接包保留所有批准后的脱敏快照，分发前复核权限。未通过 G10 的报告和验收值不计入已通过结果。
+完成 dependency-results、snapshot-manifest、data-reconciliation、fault-timeline、integration-report 五个角色的独立复核，补齐 collect 和受控 accept-G10.json（仅企业模式），封存 G10 collect。渲染结果逐字节复算，少图、错行、文件被替换、漏用例或修改清单均不得通过。仅执行至 G10 时，交付 `evidence/integration-kit.zip`，内含 G09 完整工程材料、G06/G07 套件和 G10 原始记录、报告、脚本与说明。按包内 README.md 在新目录解包、构建、复测与清理。交接包保留所有批准后的脱敏快照，分发前复核权限。未通过 G10 的报告和验收值不计入已通过结果。
 
 ## 报告与配套文件
 

@@ -25,7 +25,21 @@ def needs(through):
     return {item: gate for gate, items in NEEDS.items() if gate <= through for item in items}
 
 
+def personal_needs(through):
+    return {item: gate for item, gate in needs(through).items()
+            if item not in ("independent-observer", "independent-reviewer")}
+
+
+def builtin_adapter():
+    from pathlib import Path
+    return Path(__file__).resolve().with_name("workflow_adapter.py")
+
+
 def template(project):
+    if project.get("mode") == "personal":
+        from workflow_evidence import sha
+        return dict(adapter_sha256=sha(builtin_adapter()), timeout_seconds=3600, max_attempts=3,
+                    max_elapsed_ms=86400000, max_evidence_bytes=10 * 1024**3)
     roles = ["collector", "reviewer"]
     if project["through"] == "G14":
         roles.append("receiver")
@@ -46,6 +60,11 @@ def readiness(ctx):
             gaps[k] = "positive integer required"
     if not re.fullmatch("[0-9a-f]{64}", str(config["adapter_sha256"])):
         gaps["adapter_sha256"] = "pin the authorized adapter"
+    if ctx.mode == "personal":
+        # No declarations of resources being available. Check the actual artifacts at each gate.
+        required = personal_needs(ctx.project["through"])
+        return dict(through=ctx.project["through"], required=required, gaps=gaps,
+                    ready=not gaps, policy_sha256=digest(config))
     parties = config["identities"]
     fields(parties, expected["identities"])
     for k, identity in parties.items():
@@ -74,19 +93,25 @@ def readiness(ctx):
                 gaps=gaps, ready=not gaps, policy_sha256=digest(config))
 
 
-def preflight(ctx, adapter=None):
+def preflight(ctx, adapter=None, *, check_adapter=True):
     """Probe local tooling without executing project code or requiring completed stage models."""
     from assistants import instructions
     from workflow_evidence import sha
     report = readiness(ctx)
     gaps = report["gaps"]
-    try:
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-        for identity in outside(ctx, "automation")["identities"].values():
-            if identity["public_key"]:
-                Ed25519PublicKey.from_public_bytes(bytes.fromhex(identity["public_key"]))
-    except (ImportError, ValueError, TypeError) as exc:
-        gaps["cryptography"] = str(exc)
+    report["mode"] = ctx.mode
+    if ctx.mode == "enterprise":
+        try:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+            for identity in outside(ctx, "automation")["identities"].values():
+                if identity["public_key"]:
+                    Ed25519PublicKey.from_public_bytes(bytes.fromhex(identity["public_key"]))
+        except (ImportError, ValueError, TypeError) as exc:
+            gaps["cryptography"] = str(exc)
+    else:
+        report["verification"] = "local-replay"
+        if check_adapter and adapter is None:
+            adapter = builtin_adapter()
     if adapter is not None:
         try:
             same(sha(adapter.resolve(strict=True)), outside(ctx, "automation")["adapter_sha256"], "authorized adapter")
