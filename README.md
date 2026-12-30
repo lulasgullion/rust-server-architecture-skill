@@ -166,13 +166,18 @@ python -B $engineering assist
 python -B (Join-Path $skillPath 'scripts/new_project.py') ./example-api --name example-api --requirements $record
 python -B $engineering check $record
 python -B $plan trace $record --through 2
+$delivery = Join-Path $skillPath 'scripts/delivery.py'
+python -B $delivery assist
+python -B $delivery run $record
+python -B $delivery check $record --through 7
+python -B $plan trace $record --through 7
 Set-Location ./example-api
 cargo xtask architecture
 cargo test --locked -p example-api
 cargo run --locked -p example-api
 ```
 
-上例只建骨架。实际功能使用 [service 需求分析与企业审批流程](references/new-requirements.md)。[工程初始化与框架验收](references/new-engineering.md)复验 N01–N20，并执行 E01–E25。十个辅助 Skill 从源码、需求和 Cargo 记录生成 25 章报告、8 类图、25 份 JSON、10 个脚本及 CI 入口，独立构建两次并比较可执行文件。企业模式在初始化前另行签收工程候选。更新模板须同步[模板清单](assets/workspace-files.txt)和固定摘要。初始化目标应位于 Skill 模板之外，可以是新目录、空目录或只含 `.git` 的目录。包名使用小写字母开头，可含数字及分隔单词的连字符。若已有项目文件，按已有服务流程增量接入。
+上例只建骨架。按[后五阶段执行与恢复手册](references/new-delivery.md)在项目外保留原生记录、逐阶段报告和回执。个人模式自动执行到委托终点，企业模式额外要求每阶段独立双签。第七阶段在干净目录重建并比较制品，实际复跑所有适用场景，最终交付 stage-7/project.zip。功能项目由 Codex 补全设计、代码、测试及所需的独立观察器，任何阶段缺证据都会阻断。实际功能使用 [service 需求分析与企业审批流程](references/new-requirements.md)。[工程初始化与框架验收](references/new-engineering.md)复验 N01–N20，并执行 E01–E25。十个辅助 Skill 从源码、需求和 Cargo 记录生成 25 章报告、8 类图、25 份 JSON、10 个脚本及 CI 入口，独立构建两次并比较可执行文件。企业模式在初始化前另行签收工程候选。更新模板须同步[模板清单](assets/workspace-files.txt)和固定摘要。初始化目标应位于 Skill 模板之外，可以是新目录、空目录或只含 `.git` 的目录。包名使用小写字母开头，可含数字及分隔单词的连字符。若已有项目文件，按已有服务流程增量接入。
 
 默认地址为 `127.0.0.1:8090`，可用 `SERVICE_BIND_ADDR` 配置。在另一个终端执行[启动验证示例](assets/workspace/docs/new-service.md#验证启动基线)，核对 HTTP 200、405、404、响应码和请求 ID。随后在服务终端按 Ctrl+C 停止。只交付工程骨架时，在生成的项目根目录执行 `cargo xtask verify` 完成最终检查。
 

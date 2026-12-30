@@ -85,4 +85,4 @@ traceability-matrix.json 的 forward 从用例定位需求和各阶段任务，b
 | 6 | P6-C…、P6-Q…、P6-X… 对应用例、专项指标和风险验证的实测原件 |
 | 7 | P7-HANDOFF 对应最终测试汇总、交接清单和未执行项 |
 
-将每阶段脱敏的实际材料保存在记录目录 evidence/ 下。按 reverse 中当前阶段的全部编号建立证据映射，每项包含 file（如 evidence/start.log）、sha256（文件原始字节的 SHA-256）、anchor（可在原件内定位的 UTF-8 原文）。用 `python -B $cli link $r --stage 3 --evidence ../stage3.json` 追加关联，再用 `python -B $cli trace $r --through 3` 核验。第 4 至 7 阶段替换阶段号及映射路径。阶段 2 的初始工程按完整候选逐文件核对。阶段 5 实施时若合法修改工程清单，先复验工程和差异，link 第 5 阶段时一并记录新摘要。其他阶段的证据不足或发生变化时停止。linked 仅表示关联和原件已核验，具体技术验收仍须运行对应阶段的检查。
+按[后五阶段验收手册](new-delivery.md)用 delivery.py run 驱动实际执行，并以 `python -B $cli trace $r --through 7` 复验。trace 从封存原件重算各阶段材料和前序绑定。只有正式接收的阶段显示 linked。若需单独接收已核验的候选，link 的 --evidence 只能指向该阶段 stage-编号/obligations.json。手写证据映射不再有效。原有独立版本的记录沿用原版本复验，升级时新建修订。阶段 4 签收后允许进入实施，阶段 5 起固定完整源码快照。

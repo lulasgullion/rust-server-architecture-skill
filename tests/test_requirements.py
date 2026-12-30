@@ -194,7 +194,7 @@ class Requirements(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"independent"):
             rq.check(self.root,None,policy,rq.digest(config))
 
-    def test_six_stage_bidirectional_trace(self):
+    def test_bidirectional_trace_requires_verified_stages(self):
         self.build()
         m, files = rq.check(self.root)
         def trace(link=None):
@@ -218,25 +218,19 @@ class Requirements(unittest.TestCase):
             self.assertIn("C11",view["by_subject"][ref])
         self.assertIn("C11",view["obligations"]["P5-F3"]["cases"])
         self.assertIn("P6-X3",view["cases"]["C11"]["stages"]["6"])
-        (self.root/"evidence").mkdir()
-        for i in range(3,8):
-            stage = str(i)
-            link = SimpleNamespace(stage=stage,evidence=self.home/(stage+".json"))
-            material = self.root/"evidence"/(stage+".log")
-            obligations = [k for k,v in view["obligations"].items() if v["stage"] == stage]
-            content = "\n".join(obligations).encode()
-            material.write_bytes(content)
-            entries = {k:dict(file="evidence/"+material.name,sha256=hashlib.sha256(content).hexdigest(),
-                              anchor=k) for k in obligations}
-            link.evidence.write_bytes(rq.dump({}))
-            with self.assertRaises(ValueError):
-                trace(link)
-            link.evidence.write_bytes(rq.dump(entries))
-            view = trace(link)
-            self.assertEqual(set(view["by_file"]["evidence/"+material.name]),set(obligations))
-        self.assertTrue(all(v["status"]=="linked" for v in trace()["stages"].values()))
-        (self.root/"evidence"/"4.log").write_bytes(b"changed")
+        import delivery
+        arbitrary = self.home/"evidence.json"
+        arbitrary.write_bytes(rq.dump({"P3-BASELINE":{"file":"any.log","anchor":"OK"}}))
         with self.assertRaisesRegex(ValueError,"N18"):
+            trace(SimpleNamespace(stage="3",evidence=arbitrary))
+        args = SimpleNamespace(action="run",directory=self.root,mode=None,policy=None,
+                               config_pin=None,stage=None,through="3")
+        self.assertEqual(delivery.execute(args)["accepted"],["3"])
+        self.assertEqual(trace()["stages"]["3"]["status"],"linked")
+        self.assertEqual(trace()["stages"]["4"]["status"],"pending")
+        self.assertEqual(trace()["by_file"]["stage-3/raw.json"],["P3-BASELINE"])
+        (self.root/"stage-3/report.md").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError,"E05"):
             trace()
 
     def test_failed_installation_receipt_rolls_back(self):

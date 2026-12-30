@@ -58,8 +58,8 @@ def compare(folder, files, *, evolving=False, installed=False):
             require(path.stat().st_mode & 0o111, "E20 not executable "+rel)
 
 
-def events(root, mandate, action=None, reason=""):
-    folder = root/"engineering-events"
+def events(root, mandate, action=None, reason="", folder_name="engineering-events"):
+    folder = root/folder_name
     require(folder.resolve()==folder,"E22 linked journal")
     rows = []
     parent = digest(mandate)

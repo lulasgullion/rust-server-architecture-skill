@@ -170,7 +170,7 @@ def verify_files(folder, expected):
     require(actual == set(expected), "N20 unexpected baseline files")
 
 
-def authorize(root, mandate, files, policy, pin, signing=None, *, engineering=False):
+def authorize(root, mandate, files, policy, pin, signing=None, *, engineering=False, stage=None):
     if mandate["mode"] == "personal":
         require(policy is None and pin is None and signing is None, "N20 personal cannot sign or consume enterprise policy")
         return
@@ -199,6 +199,9 @@ def authorize(root, mandate, files, policy, pin, signing=None, *, engineering=Fa
         if engineering:
             payload[0] = "rust-server-architecture/new-service/engineering/1"
             filename = "engineering-"+filename
+        elif stage:
+            payload[0] = "rust-server-architecture/new-service/stage-"+stage+"/1"
+            filename = "stage-"+stage+"-"+filename
         if signing and role == signing.role:
             from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
             require(signing.statement == bound["baseline_sha256"], "N20 stale statement")
