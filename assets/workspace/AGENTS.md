@@ -2,7 +2,7 @@
 
 本仓库采用 Rust workspace + 应用模块架构。开发时使用 rust-server-architecture Skill（如可用）；离线也必须遵守本文件、docs/architecture.md 和 architecture.toml。
 
-新服务的接口和技术选型遵循 [开发约定](docs/new-service.md)。[行为规则](docs/behavior.md)和[交付要求](docs/delivery.md)随仓库维护。检查入口为本仓库的 `cargo xtask verify`。
+新建项目按[七个阶段的产出与门禁](docs/new-service.md)执行。仅建骨架时完成第 1、2、3、7 阶段。开发实际用例时增加第 4 至 6 阶段，覆盖模块设计、实现和真实行为验收。[行为规则](docs/behavior.md)和[交付要求](docs/delivery.md)随仓库维护。工程检查入口为本仓库的 `cargo xtask verify`，进程启动和依赖联调结果单独记录。
 
 - 先定位职责归属再修改。基础库不引用应用模块。
 - 模块根只私有声明子模块、显式重导出；外部只能调用根部导出的 API。

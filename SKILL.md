@@ -68,9 +68,11 @@ metadata:
 
 **新建服务**。以用户指定的目标目录和项目需求为输入。未给路径时使用当前空项目目录；当前目录已有其他项目时，按新服务名另建子目录，或使用用户指定的位置。无需打开、复制或搜索其他项目仓库。
 
-1. 阅读[新服务开发约定](assets/workspace/docs/new-service.md)和[架构边界](references/architecture.md)。明确第一项真实用例的调用方、公开接口、权限、数据与副作用，沿用用户指定的技术约束。
-2. 使用本 Skill 的 [new_project.py](scripts/new_project.py) 创建具名 workspace。调用方式为 `python <Skill目录>/scripts/new_project.py <目标目录> --name <crate-name>`。初始化器按[模板清单](assets/workspace-files.txt)复制文件并保留锁文件，支持空目录和只有 `.git` 的目录。目标已有项目内容时按下方维护流程增量接入。Python 仅用于初始化，新项目独立使用 Cargo 构建、测试和运行。
-3. 模板仅提供 `GET /health`，未指定用例时保持模块入口为空。按实际需求新增模块、DTO、路由、测试与接口说明。第一项用例贯通 HTTP、Service 以及需要的基础设施。交付前检查对外路由清单，执行正常请求、输入拒绝和适用的权限、幂等或故障场景，再运行 `cargo xtask verify`。
+先读[新建项目七阶段及门禁](assets/workspace/docs/new-service.md)和[架构边界](references/architecture.md)。沿用用户指定的技术约束。仅咨询时说明阶段、产出与门禁，无需初始化。执行新建任务时，Codex 自主完成委托范围内的步骤，按实际结果判断是否通过。
+
+1. **范围与工程基线（1–3）**。确认目录、包名、首个用例和验收条件。运行 `python -B <Skill目录>/scripts/new_project.py <目标目录> --name <crate-name>`。[初始化器](scripts/new_project.py)按[模板清单](assets/workspace-files.txt)生成独立 workspace 并保留锁文件，支持空目录和只有 `.git` 的目录。目标已有项目内容时改走维护流程。运行架构检查和应用包测试，启动真实进程，核对健康响应、错误方法、未注册路径与请求 ID。
+2. **按需开发用例（4–6）**。未指定用例时保持模块入口为空，只交付带 `GET /health` 的工程骨架，直接进入第 7 阶段。有实际用例时先设计模块、接口契约和测试矩阵。贯通 HTTP、Service 和必要的基础设施，落实上文的通用 API 契约与字段验收。按真实入口核对成功、拒绝、权限与适用的幂等、故障恢复和独立读回，保留前批回归。
+3. **验收交付（7）**。在最终项目运行 `cargo xtask verify`，核对实际路由、接口文档和测试矩阵。分别列出工具检查、真实进程实测和外部依赖联调的结果。指出阻断项及复验条件，不能用模板健康检查代替用例验收。生成后的项目独立使用 Cargo 构建、测试和运行。
 
 **维护已有服务**。先读目标项目的 AGENTS.md、workspace、架构契约与相关模块。如需接入检查或迁移，参照 [Harness 接入](references/harness.md)。对照[行为要求](references/behavior.md)核实改动涉及的安全、持久化与外部依赖边界。
 

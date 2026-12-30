@@ -1,6 +1,52 @@
 # 新服务开发约定
 
-模板包含启动入口、HTTP 中间件、输入校验库和架构检查器。首次运行使用 `cargo run -p <应用包名> --locked`。默认监听 `127.0.0.1:8090`，可用 `SERVICE_BIND_ADDR` 指定监听地址。
+## 新建项目的七个阶段
+
+先确定交付范围。只建工程骨架时执行 **1 → 2 → 3 → 7**，保留空的模块入口。委托包含实际用例时执行 **1 → 2 → 3 → 4 → 5 → 6 → 7**。多个用例可以分批重复第 4 至 6 阶段，每批保留前面已通过的回归用例。已有工程从实际缺口接入，避免重复初始化。
+
+门禁是进入下一阶段前必须满足的条件。Codex 负责执行和核对，产出可以保存在现有文档、源码、测试及运行记录中。表中列出的命令只检查各自覆盖的内容。
+
+| 阶段 | 主要产出 | 通过条件 |
+|---|---|---|
+| 1. 确定范围 | 工程目录、应用包名、技术约束、用例与验收清单 | 核实目标目录和工具链。开发实际用例前明确调用方、权限、输入输出、数据和副作用，能描述成功及拒绝结果。 |
+| 2. 初始化工程 | 独立 Cargo workspace、应用、四个基础库、锁文件、架构契约、检查器与离线文档 | 初始化器检查目录、包名、模板清单，在临时目录运行 `cargo fmt --all` 和 `cargo metadata --no-deps --format-version 1 --locked`。失败时保留原目录内容，排查后重试。 |
+| 3. 验证启动基线 | 可启动的服务、初始路由清单、健康和错误响应记录 | 运行 `cargo xtask architecture` 和应用包测试。启动实际进程，按下文核对 200、405、404 与请求 ID，确认未注册测试路由。 |
+| 4. 设计模块与契约 | 模块职责和依赖、接口字段表、请求响应示例、错误和测试矩阵 | 每个操作都能追到调用方、模块和用例。明确必填、可空、边界、权限、状态与副作用。涉及写入或异步时，先确定幂等、提交点、超时和恢复判据。 |
+| 5. 实现用例 | 路由、DTO、Service、装配代码、按需提供的存储适配器与迁移、对应测试 | 使用真实入口贯通用例，执行 `cargo xtask architecture` 和应用包测试。核对 DTO 校验、模块公开面与分层。涉及持久化时 Entity 和 Repository 分文件。 |
+| 6. 验证行为与依赖 | 逐接口的成功和拒绝记录、字段覆盖差集、独立读回及适用的联调与恢复记录 | 每个新增接口至少实测一次成功和一次拒绝，逐项核对第 4 阶段的预期。验证拒绝时无非预期写入。涉及认证、存储或外部服务时验证真实依赖及故障恢复，单列替身结果。 |
+| 7. 验收交付 | 源码与锁文件、启动和配置说明、路由与接口文档、测试结果、适用的迁移与回退说明 | 在最终工作区运行 `cargo xtask verify`，核对路由、文档与已验收范围一致，列出未执行项和原因。必测缺口未解决时保留阻断，骨架通过只能交付骨架。 |
+
+**失败处理。** 保存失败命令、输入、实际结果和原因。修复后先按相同条件复测，再重跑受影响的检查。没有对应需求的组件写明不适用即可。对需要但暂时不可用的依赖，记录缺口和恢复条件。
+
+### 验证启动基线
+
+在项目根目录运行 `cargo test --locked -p <应用包名>`，再用 `cargo run --locked -p <应用包名>` 启动。默认监听 `127.0.0.1:8090`，可用 `SERVICE_BIND_ADDR` 指定监听地址。另开终端按实际监听地址执行下面的 PowerShell 7 示例。其他环境可以用等价的 HTTP 客户端核对同一组断言。
+
+```powershell
+$base = 'http://127.0.0.1:8090'
+$checks = @(
+    @{ Method = 'GET';  Path = '/health';   Status = 200; Code = 'OK' }
+    @{ Method = 'POST'; Path = '/health';   Status = 405; Code = 'METHOD_NOT_ALLOWED' }
+    @{ Method = 'POST'; Path = '/v1/probe'; Status = 404; Code = 'NOT_FOUND' }
+)
+foreach ($check in $checks) {
+    $response = Invoke-WebRequest -Uri ($base + $check.Path) -Method $check.Method -SkipHttpErrorCheck -MaximumRedirection 0 -TimeoutSec 10 -ErrorAction Stop
+    $body = $response.Content | ConvertFrom-Json -ErrorAction Stop
+    $id = [string]($response.Headers['X-Request-Id'] -join ',')
+    if ($response.StatusCode -ne $check.Status -or $body.code -cne $check.Code -or
+        [string]::IsNullOrWhiteSpace($id) -or $body.request_id -cne $id -or
+        ($check.Status -eq 200 -and $body.data.status -cne 'ok')) {
+        throw "Unexpected response for $($check.Method) $($check.Path) (HTTP $($response.StatusCode))"
+    }
+    [PSCustomObject]@{ Method = $check.Method; Path = $check.Path; Status = $response.StatusCode; Code = $body.code; RequestId = $id }
+}
+```
+
+验证完成后停止本次启动的进程。`/v1/probe` 是模板测试专用路径。后续新增接口还要单独验证实际路由及其行为。
+
+### 最终门禁的边界
+
+`cargo xtask verify` 依次执行[架构检查](harness.md)、格式检查、Clippy 和工作区测试。任一步失败即停止。它只会运行项目已有的检查。启动实测、用例覆盖、依赖联调和文档一致性由 Codex 另行核对。交付时按阶段写明结论、证据位置、未执行项及下一步。
 
 ## 验证与扩展
 

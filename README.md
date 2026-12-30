@@ -147,31 +147,24 @@ python -B $gate report ../review-v1
 
 ## 从零运行 Rust 服务
 
+按[新建项目七阶段及门禁](assets/workspace/docs/new-service.md)确定交付范围。只建骨架时先确定范围、生成工程并实测启动，再做最终验收。包含实际接口时，在最终验收前完成模块与契约设计、用例实现、行为与依赖验证。生成后的工程在 `docs/new-service.md` 中保留相同清单和启动验证示例。
+
 需要 Git、Python 3 和 Rust 工具链，Windows 上还需要可用的 Rust 链接器。在采用 rustup 的环境中，用 `rustup component add rustfmt clippy` 安装两个检查组件。新建 Rust 服务时 Python 用于初始化，生成后工程门禁独立运行。首次构建需能取得锁文件指定的 Cargo 依赖，或使用已经备齐的本地缓存。
 
-在准备存放新项目的目录运行以下 PowerShell 命令。若使用自己的克隆位置，将 `$skillPath` 改为该目录：
+在准备存放新项目的目录运行以下 PowerShell 命令。若使用自己的克隆位置，将 `$skillPath` 改为该目录。每条命令成功后再执行下一条。
 
 ```powershell
 $skillPath = Join-Path $HOME '.agents/skills/rust-server-architecture'
 python (Join-Path $skillPath 'scripts/new_project.py') ./example-api --name example-api
 Set-Location ./example-api
-cargo xtask verify
+cargo xtask architecture
+cargo test --locked -p example-api
 cargo run --locked -p example-api
 ```
 
 初始化器只复制[模板文件清单](assets/workspace-files.txt)中的文件。新增模板文件时同步更新清单。初始化目标应位于 Skill 模板之外，可以是新目录、空目录或只含 `.git` 的目录。包名使用小写字母开头，可含数字及分隔单词的连字符。若已有项目文件，按已有服务流程增量接入。
 
-默认地址为 `127.0.0.1:8090`，可用 `SERVICE_BIND_ADDR` 配置。在另一个终端执行以下命令（PowerShell 7）：
-
-```powershell
-$url = 'http://127.0.0.1:8090/health'
-foreach ($method in 'GET', 'POST') {
-    $r = Invoke-WebRequest -Uri $url -Method $method -SkipHttpErrorCheck
-    [PSCustomObject]@{ Status = $r.StatusCode; RequestId = $r.Headers['X-Request-Id']; Body = $r.Content }
-}
-```
-
-`GET /health` 应返回 HTTP 200、`code=OK` 和 `data.status=ok`。`POST /health` 应返回 HTTP 405 和 `code=METHOD_NOT_ALLOWED`。每个响应的正文 `request_id` 应与该响应的 `X-Request-Id` 一致。在服务终端按 Ctrl+C 停止。
+默认地址为 `127.0.0.1:8090`，可用 `SERVICE_BIND_ADDR` 配置。在另一个终端执行[启动验证示例](assets/workspace/docs/new-service.md#验证启动基线)，核对 HTTP 200、405、404、响应码和请求 ID。随后在服务终端按 Ctrl+C 停止。只交付工程骨架时，在生成的项目根目录执行 `cargo xtask verify` 完成最终检查。
 
 ## 添加应用模块与运行门禁
 
