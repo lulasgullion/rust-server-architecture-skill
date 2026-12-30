@@ -71,9 +71,10 @@ metadata:
 先读[新建项目七阶段及门禁](assets/workspace/docs/new-service.md)和[架构边界](references/architecture.md)。沿用用户指定的技术约束。仅咨询时说明阶段、产出与门禁，无需初始化。执行新建任务时，Codex 自主完成委托范围内的步骤，按实际结果判断是否通过。
 
 1. **需求分析与建设规划**。建工程前执行[第一阶段强制验收](references/new-requirements.md)。在项目外用 [requirements.py](scripts/requirements.py) 的 assist 读取八个辅助 Skill 的方法，prepare 建立原始委托，逐模块、功能和场景填写分析模型。仅建骨架用 skeleton，包含实际功能用 service 并附原始需求。不得缩小委托以通过检查。运行 build、check 核验 20 章报告、8 类图、17 份结构化文件与 N01–N20。个人模式默认自动完成，企业模式额外验证独立双签。所有实际工作由 Codex 推进到委托终点。
-2. **初始化和启动基线（2–3）**。通过后运行 `python -B <Skill目录>/scripts/new_project.py <目标目录> --name <crate-name> --requirements <记录目录>`。企业模式同时绑定原策略和摘要。[初始化器](scripts/new_project.py)按[模板清单](assets/workspace-files.txt)生成 workspace 并安装已验收材料。运行架构检查和应用包测试，启动真实进程核对 200、405、404 和请求 ID。从本阶段起按第一阶段的追溯矩阵归档实际证据，使用 trace 和 link 逐阶段核对双向关联。
-3. **按需开发用例（4–6）**。未指定用例时保持模块入口为空，只交付带 `GET /health` 的工程骨架，直接进入第 7 阶段。有实际用例时先设计模块、接口契约和测试矩阵。贯通 HTTP、Service 和必要的基础设施，落实上文的通用 API 契约与字段验收。按真实入口核对成功、拒绝、权限与适用的幂等、故障恢复和独立读回，保留前批回归。
-4. **验收交付（7）**。在最终项目运行 `cargo xtask verify`，核对实际路由、接口文档和测试矩阵。分别列出工具检查、真实进程实测和外部依赖联调的结果。指出阻断项及复验条件，不能用模板健康检查代替用例验收。生成后的项目独立使用 Cargo 构建、测试和运行。
+2. **工程初始化与基础框架建设**。执行[第二阶段强制验收](references/new-engineering.md)。先用 [engineering.py](scripts/engineering.py) 的 assist 阅读十个辅助 Skill 的方法。个人模式直接运行 `python -B <Skill目录>/scripts/new_project.py <目标目录> --name <crate-name> --requirements <记录目录>`。企业模式先 build 并取得本阶段独立双签，全程传入原策略与摘要。核验 E01–E25，交付 25 章报告、8 图、25 份 JSON、10 个脚本和通过两次独立构建的源码。复验 check 和 trace --through 2。失败按原因修正，恢复后重试。
+3. **验证启动基线**。运行架构检查和应用包测试，启动真实进程核对 200、405、404、请求 ID 与关闭行为。按需求矩阵归档实际证据，使用 trace 和 link 逐阶段核对双向关联。
+4. **按需开发用例（4–6）**。未指定用例时保持模块入口为空，只交付带 `GET /health` 的工程骨架，直接进入第 7 阶段。有实际用例时先设计模块、接口契约和测试矩阵。贯通 HTTP、Service 和必要的基础设施，落实上文的通用 API 契约与字段验收。按真实入口核对成功、拒绝、权限与适用的幂等、故障恢复和独立读回，保留前批回归。
+5. **验收交付（7）**。在最终项目运行 `cargo xtask verify`，核对实际路由、接口文档和测试矩阵。分别列出工具检查、真实进程实测和外部依赖联调的结果。指出阻断项及复验条件，不能用模板健康检查代替用例验收。生成后的项目独立使用 Cargo 构建、测试和运行。
 
 **维护已有服务**。先读目标项目的 AGENTS.md、workspace、架构契约与相关模块。如需接入检查或迁移，参照 [Harness 接入](references/harness.md)。对照[行为要求](references/behavior.md)核实改动涉及的安全、持久化与外部依赖边界。
 

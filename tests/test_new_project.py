@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 from scripts import new_project
 import requirements
+from engineering_scripts import additions
+from engineering_build import materialize
 
 
 class ProjectTemplate(unittest.TestCase):
@@ -44,14 +46,12 @@ class ProjectTemplate(unittest.TestCase):
         def paths(root):
             return {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
 
-        def cargo(command, *, cwd, **kwargs):
-            self.assertEqual(paths(cwd), expected)
-            if command[1] == "metadata":
-                (cwd / "local.log").touch()
-
+        _,baseline = requirements.check(self.record)
+        expected.update(additions("example-api",baseline))
         (self.destination / ".git").mkdir(parents=True)
-        with patch.object(new_project.subprocess, "run", side_effect=cargo):
-            new_project.generate(self.destination, "example-api", record=self.record)
+        files,_ = new_project.sources("example-api",baseline)
+        self.assertEqual(set(files), expected)
+        materialize(self.destination,files)
         self.assertEqual(paths(self.destination), expected)
         self.assertTrue((self.destination / ".git").is_dir())
         src = self.destination / "apps/example-api/src"
@@ -61,7 +61,7 @@ class ProjectTemplate(unittest.TestCase):
 
     def test_missing_file_stops_before_publishing(self):
         (self.template / "architecture.toml").unlink()
-        with self.assertRaises(FileNotFoundError):
+        with patch("engineering.new_project.TEMPLATE", self.template), self.assertRaises(FileNotFoundError):
             new_project.generate(self.destination, "example-api", record=self.record)
         self.assertFalse(self.destination.exists())
 
@@ -70,5 +70,5 @@ class ProjectTemplate(unittest.TestCase):
             with self.subTest(entry=entry):
                 self.manifest.write_text("Cargo.toml\n" + entry + "\n", encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "Invalid template entry"):
-                    new_project.generate(self.destination, "example-api", record=self.record)
+                    new_project.sources("example-api",{})
                 self.assertFalse(self.destination.exists())

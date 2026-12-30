@@ -4,7 +4,7 @@
 
 新建项目按[七个阶段的产出与门禁](docs/new-service.md)执行。仅建骨架时完成第 1、2、3、7 阶段。开发实际用例时增加第 4 至 6 阶段，覆盖模块设计、实现和真实行为验收。[行为规则](docs/behavior.md)和[交付要求](docs/delivery.md)随仓库维护。工程检查入口为本仓库的 `cargo xtask verify`，进程启动和依赖联调结果单独记录。
 
-- 先读取 docs/01-requirements/ 下的需求基线和追溯矩阵，按阶段任务编号记录证据。
+- 先读取 docs/01-requirements/ 下的需求基线和 docs/02-engineering/ 下的建设报告与追溯矩阵，按阶段任务编号记录证据。
 - 先定位职责归属再修改。基础库不引用应用模块。
 - 模块根只私有声明子模块、显式重导出；外部只能调用根部导出的 API。
 - service 编排；store/infra 负责持久化；http 负责协议；types/error 不携带 HTTP/ORM。

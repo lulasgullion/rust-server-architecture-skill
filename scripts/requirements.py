@@ -19,7 +19,7 @@ import requirement_skills as methods
 
 DOCS = Path("docs/01-requirements")
 ERRORS = (ValueError, KeyError, TypeError, AttributeError, OSError, OverflowError, RecursionError,
-          subprocess.SubprocessError, ImportError)
+          subprocess.SubprocessError, ImportError, SyntaxError, IndexError)
 
 
 def sha(body):
@@ -170,7 +170,7 @@ def verify_files(folder, expected):
     require(actual == set(expected), "N20 unexpected baseline files")
 
 
-def authorize(root, mandate, files, policy, pin, signing=None):
+def authorize(root, mandate, files, policy, pin, signing=None, *, engineering=False):
     if mandate["mode"] == "personal":
         require(policy is None and pin is None and signing is None, "N20 personal cannot sign or consume enterprise policy")
         return
@@ -196,6 +196,9 @@ def authorize(root, mandate, files, policy, pin, signing=None):
     for role in roles:
         payload = ["rust-server-architecture/new-service/1", pin, bound, role, cfg[role], previous]
         filename = role+".signature.json"
+        if engineering:
+            payload[0] = "rust-server-architecture/new-service/engineering/1"
+            filename = "engineering-"+filename
         if signing and role == signing.role:
             from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
             require(signing.statement == bound["baseline_sha256"], "N20 stale statement")
@@ -280,7 +283,8 @@ def main(argv=None):
                 result.update(accepted=True, release_authorized=False, gates=list(model.GATES))
             if args.action in ("trace","link"):
                 from requirement_trace import history
-                result["trace"] = history(args.directory.resolve(), mandate, files, args if args.action=="link" else None)
+                result["trace"] = history(args.directory.resolve(), mandate, files, args if args.action=="link" else None,
+                                          args.policy, args.config_pin)
                 if getattr(args,"through",None):
                     require(all(s["status"] != "pending" for k,s in result["trace"]["stages"].items()
                                 if k <= args.through), "N18 missing stage evidence")

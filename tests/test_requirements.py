@@ -167,7 +167,26 @@ class Requirements(unittest.TestCase):
         rq.check(self.root,"enterprise",policy,pin)
         with self.assertRaisesRegex(ValueError,"policy pin"):
             rq.check(self.root,None,policy,"bad")
+        import engineering as eng
+        m,files = rq.check(self.root,None,policy,pin)
+        with self.assertRaisesRegex(ValueError,"E25"):
+            new_project.generate(self.project,self.name,record=self.root,mode="enterprise",policy=policy,config_pin=pin)
+        candidate = eng.prepare(self.root,m,files)
+        def approve(role, statement):
+            eng.verify(self.root,m,files,policy,pin,SimpleNamespace(
+                role=role,key=self.home/role,statement=statement))
+        with self.assertRaisesRegex(ValueError,"stale"):
+            approve("collector", result["baseline_sha256"])
+        approve("collector", candidate["statement"])
+        with self.assertRaises(OSError):
+            new_project.generate(self.project,self.name,record=self.root,mode="enterprise",policy=policy,config_pin=pin)
+        self.assertFalse(self.project.exists())
+        approve("reviewer", candidate["statement"])
         new_project.generate(self.project,self.name,record=self.root,mode="enterprise",policy=policy,config_pin=pin)
+        self.assertEqual(history(self.root,m,files,None,policy,pin)["stages"]["2"]["status"],"linked")
+        (self.root/"engineering-reviewer.signature.json").write_bytes((self.root/"reviewer.signature.json").read_bytes())
+        with self.assertRaisesRegex(ValueError,"changed statement"):
+            history(self.root,m,files,None,policy,pin)
         self.assertTrue((self.project/rq.DOCS/"requirements-report.md").exists())
         self.assertFalse(list(self.project.rglob("*.signature.json")))
         config["reviewer"] = config["collector"]
@@ -183,6 +202,8 @@ class Requirements(unittest.TestCase):
         self.assertTrue(all(v["status"]=="pending" for v in trace()["stages"].values()))
         new_project.generate(self.project,self.name,record=self.root)
         view = trace()
+        from test_engineering import assert_packet
+        assert_packet(self,self.root,self.project,trace)
         self.assertEqual(view["stages"]["2"]["status"],"linked")
         for rel in ("Cargo.lock","architecture.toml","Cargo.toml","apps/probe-api/Cargo.toml"):
             self.assertEqual(view["by_file"][rel],["P2-WORKSPACE"])
@@ -225,8 +246,14 @@ class Requirements(unittest.TestCase):
         with patch("requirement_trace.initialized", side_effect=OSError("interrupted")):
             with self.assertRaisesRegex(OSError, "interrupted"):
                 new_project.generate(self.project,self.name,record=self.root)
+        import engineering
+        with self.assertRaisesRegex(ValueError,"E22"):
+            new_project.generate(self.project,self.name,record=self.root)
         self.assertEqual(list(self.project.iterdir()), [self.project/".git"])
         self.assertFalse((self.root/"initialization.json").exists())
+        engineering.execute(SimpleNamespace(directory=self.root,action="recover",mode=None,policy=None,config_pin=None))
+        new_project.generate(self.project,self.name,record=self.root)
+        self.assertTrue((self.project/engineering.DOCS/"engineering-report.md").is_file())
 
     def test_personal_cli_without_third_party_packages(self):
         script = Path(new_project.__file__).resolve()

@@ -4,7 +4,6 @@ import argparse
 from pathlib import Path, PureWindowsPath
 import re
 import shutil
-import subprocess
 import tempfile
 import sys
 
@@ -57,6 +56,63 @@ def check_target(destination, name):
         raise ValueError(f"Project directory already contains files: {destination}")
 
 
+def sources(name, baseline):
+    from engineering_scripts import additions
+    from gate_checks import digest, read, require
+    pin = read(Path(__file__).resolve().parents[1]/"references"/"engineering-template.json")
+    with tempfile.TemporaryDirectory(prefix="engineering-") as scratch:
+        staged = Path(scratch)/"workspace"
+        files = stage_template(staged)
+        data = {p.as_posix():(staged/p).read_bytes().replace(b"\r\n", b"\n") for p in files}
+    hashes = {p:requirements.sha(v) for p,v in data.items()}
+    require(pin == dict(version=1,files=hashes) and
+            digest(hashes) == "bc894d24eb0ca243d66609fabf3bd013bb13b488d2b73a784e6540c0d0cb21b6",
+            "E04 changed template or manifest")
+    result = {}
+    for rel, body in data.items():
+        if rel in ("Cargo.lock","architecture.toml","apps/demo-server/Cargo.toml","docs/architecture.md",
+                   "xtask/tests/architecture.rs"):
+            require(b"demo-server" in body,"E04 missing application marker")
+            body = body.replace(b"demo-server",name.encode("ascii"))
+        result[rel.replace("apps/demo-server/","apps/"+name+"/")] = body
+    result.update({"docs/01-requirements/"+k:v for k,v in baseline.items()})
+    result.update(additions(name,baseline))
+    return result, pin
+
+
+def publish(record, mandate, baseline, files, seal):
+    from requirement_trace import initialized
+    destination = Path(mandate["destination"])
+    check_target(destination, mandate["name"])
+    new = not destination.exists()
+    destination.mkdir(parents=True, exist_ok=True)
+    created_files, created_dirs = [], []
+    try:
+        directories = {p for file in files for p in Path(file).parents if p != Path(".")}
+        for rel in sorted(directories):
+            folder = destination / rel
+            folder.mkdir()
+            created_dirs.append(folder)
+        for rel, body in files.items():
+            dst = destination / rel
+            requirements.write(dst,body)
+            created_files.append(dst)
+            if rel.startswith("scripts/"):
+                dst.chmod(0o755)
+        from engineering import compare
+        compare(destination,files,installed=True)
+        initialized(record,destination,mandate,baseline,seal)
+    except BaseException:
+        for file in reversed(created_files):
+            file.unlink(missing_ok=True)
+        for folder in reversed(created_dirs):
+            if folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
+        if new and not any(destination.iterdir()):
+            destination.rmdir()
+        raise
+
+
 def generate(destination: Path, name: str, *, record=None, mode=None, policy=None, config_pin=None) -> None:
     destination = destination.resolve()
     check_target(destination, name)
@@ -65,59 +121,8 @@ def generate(destination: Path, name: str, *, record=None, mode=None, policy=Non
     mandate, baseline = requirements.check(record, mode, policy, config_pin)
     if mandate["name"] != name or Path(mandate["destination"]) != destination:
         raise ValueError("N01 project does not match requirements")
-
-    # Format and validate the named workspace before publishing any project file.
-    with tempfile.TemporaryDirectory(prefix="new-rust-service-") as scratch:
-        staged = Path(scratch) / "workspace"
-        files = stage_template(staged)
-        app = Path("apps/demo-server")
-        if name != app.name:
-            renamed = app.with_name(name)
-            (staged / app).rename(staged / renamed)
-            files = [renamed / p.relative_to(app) if p.is_relative_to(app) else p for p in files]
-            for rel in (
-                "Cargo.lock", "architecture.toml", f"apps/{name}/Cargo.toml",
-                "docs/architecture.md", "xtask/tests/architecture.rs",
-            ):
-                file = staged / rel
-                data = file.read_bytes()
-                if b"demo-server" not in data:
-                    raise ValueError(f"Template application name missing in {rel}")
-                file.write_bytes(data.replace(b"demo-server", name.encode("ascii")))
-        for file, content in baseline.items():
-            rel = requirements.DOCS / file
-            (staged / rel).parent.mkdir(exist_ok=True, parents=True)
-            requirements.write(staged / rel, content)
-            files.append(rel)
-        subprocess.run(["cargo", "fmt", "--all"], cwd=staged, check=True)
-        subprocess.run(
-            ["cargo", "metadata", "--no-deps", "--format-version", "1", "--locked"],
-            cwd=staged, check=True, stdout=subprocess.DEVNULL,
-        )
-        requirements.verify_files(staged / requirements.DOCS, baseline)
-        check_target(destination, name)
-        destination.mkdir(parents=True, exist_ok=True)
-        created_files, created_dirs = [], []
-        try:
-            directories = {parent for file in files for parent in file.parents if parent != Path(".")}
-            for rel in sorted(directories):
-                folder = destination / rel
-                folder.mkdir()
-                created_dirs.append(folder)
-            for rel in files:
-                dst = destination / rel
-                with (staged / rel).open("rb") as input_file, dst.open("xb") as output_file:
-                    created_files.append(dst)
-                    shutil.copyfileobj(input_file, output_file)
-            from requirement_trace import initialized
-            initialized(record.resolve(), destination, mandate, baseline)
-        except BaseException:
-            for file in reversed(created_files):
-                file.unlink(missing_ok=True)
-            for folder in reversed(created_dirs):
-                if folder.is_dir() and not any(folder.iterdir()):
-                    folder.rmdir()
-            raise
+    import engineering
+    engineering.install(record.resolve(), mandate, baseline, policy, config_pin)
 
 
 def main() -> None:

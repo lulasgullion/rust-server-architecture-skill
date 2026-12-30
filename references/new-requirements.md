@@ -4,7 +4,7 @@
 
 ## 个人模式
 
-在 Skill 根目录执行。使用 Python 3.10+ 和带 rustfmt、Clippy 的 Rust 工具链。记录目录与目标工程互不包含，目录名按实际项目选择。每条命令成功后再继续，个人模式不生成签名身份。
+在 Skill 根目录执行。使用 Python 3.11+ 和带 rustfmt、Clippy 的 Rust 工具链。记录目录与目标工程互不包含，目录名按实际项目选择。每条命令成功后再继续，个人模式不生成签名身份。
 
 ```powershell
 $r = '../probe-planning'
@@ -67,10 +67,10 @@ $options = @('--mode','enterprise','--policy',$policy,'--config-pin',$pin)
 python -B $cli sign $r @options --role collector --key $collectorKey --statement $baseline
 python -B $cli sign $r @options --role reviewer --key $reviewerKey --statement $baseline
 python -B $cli check $r @options
-python -B scripts/new_project.py $project --name probe-api --requirements $r @options
+# 按第二阶段手册继续执行工程候选构建、独立签收与初始化
 ```
 
-企业模式的 trace、link 同样传 @options。必须保留外部记录、受控策略、摘要和签署原件供复验。签署只针对第一阶段，不授予任何发布权限。
+企业模式的 trace、link 同样传 @options。必须保留外部记录、受控策略、摘要和签署原件供复验。以上签署只针对第一阶段。继续按[工程初始化与框架验收](new-engineering.md)复核 E01–E25 和第二阶段独立签名。两阶段均不授权生产发布。
 
 ## 后续六阶段双向追溯
 
@@ -78,11 +78,11 @@ traceability-matrix.json 的 forward 从用例定位需求和各阶段任务，b
 
 | 阶段 | 应关联的实际证据 |
 |---|---|
-| 2 | 安装的完整基线、锁文件、架构契约与根及应用包工程清单，摘要在 initialization.json 中 |
+| 2 | 安装的完整需求及工程基线、十项方法、工程双向索引与 E01–E25 回执，摘要在 initialization.json 中 |
 | 3 | P3-BASELINE 对应实际进程的启动、200、405、404 和请求标识核验 |
 | 4 | 每个 P4-F… 对应接口、模块设计和字段表 |
 | 5 | 每个 P5-F… 对应实际代码文件和实现位置 |
 | 6 | P6-C…、P6-Q…、P6-X… 对应用例、专项指标和风险验证的实测原件 |
 | 7 | P7-HANDOFF 对应最终测试汇总、交接清单和未执行项 |
 
-将每阶段脱敏的实际材料保存在记录目录 evidence/ 下。按 reverse 中当前阶段的全部编号建立证据映射，每项包含 file（如 evidence/start.log）、sha256（文件原始字节的 SHA-256）、anchor（可在原件内定位的 UTF-8 原文）。用 `python -B $cli link $r --stage 3 --evidence ../stage3.json` 追加关联，再用 `python -B $cli trace $r --through 3` 核验。第 4 至 7 阶段替换阶段号及映射路径。阶段 2 的四个工程文件按原始字节核对。阶段 5 实施时若合法修改工程清单，先复验工程和差异，link 第 5 阶段时一并记录新摘要。其他阶段的证据不足或发生变化时停止。linked 仅表示关联和原件已核验，具体技术验收仍须运行对应阶段的检查。
+将每阶段脱敏的实际材料保存在记录目录 evidence/ 下。按 reverse 中当前阶段的全部编号建立证据映射，每项包含 file（如 evidence/start.log）、sha256（文件原始字节的 SHA-256）、anchor（可在原件内定位的 UTF-8 原文）。用 `python -B $cli link $r --stage 3 --evidence ../stage3.json` 追加关联，再用 `python -B $cli trace $r --through 3` 核验。第 4 至 7 阶段替换阶段号及映射路径。阶段 2 的初始工程按完整候选逐文件核对。阶段 5 实施时若合法修改工程清单，先复验工程和差异，link 第 5 阶段时一并记录新摘要。其他阶段的证据不足或发生变化时停止。linked 仅表示关联和原件已核验，具体技术验收仍须运行对应阶段的检查。

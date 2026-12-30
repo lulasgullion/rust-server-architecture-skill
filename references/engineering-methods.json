@@ -1,0 +1,72 @@
+{
+  "architecture-blueprint-generator": {
+    "sections": [
+      "3. Architecture Visualization",
+      "5. Architectural Layers and Dependencies"
+    ],
+    "sha256": "a6a6f7a3b7a8210a9a391f2da3f3945bf86505341fd677eb2eb62e599520f512"
+  },
+  "architecture-conformance-review": {
+    "sections": [
+      "Check the dependency graph",
+      "Resolve design drift"
+    ],
+    "sha256": "2781d848370e3b319e527213ec45e4a6a5ec4a4b2cb3a8a06c06b81515bb5b53"
+  },
+  "documentation": {
+    "sections": [
+      "Document Types",
+      "Principles"
+    ],
+    "sha256": "1d469418f786a05be83d2a05f04d68788aeed584d13863a650f5ad73c6c4cf50"
+  },
+  "engineering-quality-automation": {
+    "sections": [
+      "Check automation",
+      "Verify recovery"
+    ],
+    "sha256": "96f28f13a84a3b1de1433470156a26110c52ce6de839569fabc4c379d8ed7749"
+  },
+  "pilot-project-engineering": {
+    "sections": [
+      "Build from clean sources",
+      "Rehearse restoration"
+    ],
+    "sha256": "29fcb341083bff8fab07cf262fe682d59b4f126cf44160c306f767902277834f"
+  },
+  "reproducible-build-verification": {
+    "sections": [
+      "Isolate both builds",
+      "Compare binary digests"
+    ],
+    "sha256": "dce4396e2ba7b92d7169f5c82162a3e52cf3df27e516ee1f002f23817549b07f"
+  },
+  "rust-configuration-management": {
+    "sections": [
+      "Derive configuration",
+      "Exercise boundaries"
+    ],
+    "sha256": "f12fab58733a21a081db4f361380c62c1f501f34c7871492ddebd38fd5898fbd"
+  },
+  "rust-dependency-management": {
+    "sections": [
+      "Resolve packages",
+      "Audit features"
+    ],
+    "sha256": "84721289108ffe7a474e50dfaef61f45cb2bf190ce52a15c6d3d48fba75d936d"
+  },
+  "rust-service-foundation": {
+    "sections": [
+      "Trace the service",
+      "Plan resources"
+    ],
+    "sha256": "0e96670f00580a1c52937635f4acd8d2341bb0b64d95c4d8212be403642c08b7"
+  },
+  "rust-workspace-engineering": {
+    "sections": [
+      "Check members",
+      "Inventory files"
+    ],
+    "sha256": "d621a7fab3411d0535851b79bc7b2791ecd204fc39b4c6853878551c4073d4b9"
+  }
+}

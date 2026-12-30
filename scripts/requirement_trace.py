@@ -15,14 +15,14 @@ def workspace_files(project, name):
     return result
 
 
-def initialized(root, project, mandate, files):
+def initialized(root, project, mandate, files, engineering):
     verify_files(project/DOCS,files)
     bound = statement(mandate,files)
-    write(root/"initialization.json",dict(baseline=bound["baseline_sha256"],
+    write(root/"initialization.json",dict(baseline=bound["baseline_sha256"], engineering=engineering,
                                         workspace=workspace_files(project,mandate["name"])))
 
 
-def history(root, mandate, files, link=None):
+def history(root, mandate, files, link=None, policy=None, config_pin=None):
     project = Path(mandate["destination"])
     matrix = json.loads(files["traceability-matrix.json"])
     states = matrix["stages"]
@@ -33,7 +33,7 @@ def history(root, mandate, files, link=None):
     if (project/DOCS).exists() or (root/"initialization.json").exists():
         verify_files(project/DOCS, files)
         receipt = read(safe_path(root,"initialization.json"))
-        fields(receipt, ("baseline","workspace"))
+        fields(receipt, ("baseline","workspace","engineering"))
         require(receipt["baseline"] == parent, "N18 wrong installation")
         current = workspace_files(project,mandate["name"])
         fields(receipt["workspace"],current)
@@ -41,10 +41,13 @@ def history(root, mandate, files, link=None):
         changed = current != receipt["workspace"]
         updating = link and link.stage == "5"
         require(not changed or updating or (directory/"5.json").exists(), "N18 changed workspace manifests")
-        states["2"].update(status="linked", basis="已核对初始化回执、工程清单与安装的完整基线")
+        from engineering import verify
+        result = verify(root, mandate, files, policy, config_pin, evolving=bool(updating or (directory/"5.json").exists()))
+        states["2"].update(status="linked", basis="N01–N20 与 E01–E25 已验收", engineering=result["statement"])
         linked["P2-WORKSPACE"] = dict(file=DOCS.as_posix(), sha256=parent, files=receipt["workspace"])
         inverse[DOCS.as_posix()] = ["P2-WORKSPACE"]
-        inverse.update({rel:["P2-WORKSPACE"] for rel in current})
+        inverse.update({rel:["P2-WORKSPACE"] for rel in result["files"]})
+        linked["P2-WORKSPACE"]["engineering"] = result["matrix"]
         parent = digest(receipt)
     pending = states["2"]["status"] != "linked"
     require(not link or link.stage in states, "N18 unknown stage")
