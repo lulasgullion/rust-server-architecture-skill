@@ -4,10 +4,14 @@
 
 Skill 指导决策；AGENTS.md 提供项目入口；可执行检查与测试提供反馈。Skill/AGENTS 都不是权限隔离或防篡改机制。仓库提交约束要由受保护 CI、必要状态检查、契约/检查器的代码审查共同维持；本技能不自动修改远程保护规则。
 
-新项目使用 [new_project.py](../scripts/new_project.py) 按[模板清单](../assets/workspace-files.txt)生成工程。清单包含 Cargo 配置、锁文件、通用源码、文档和架构测试。模板目录中的本地配置、额外模块和构建产物不会随工程分发。在 Skill 根目录执行以下命令。
+新项目使用 [new_project.py](../scripts/new_project.py) 按[模板清单](../assets/workspace-files.txt)生成工程。清单包含 Cargo 配置、锁文件、通用源码、文档和架构测试。模板目录中的本地配置、额外模块和构建产物不会随工程分发。先按[第一阶段门禁](new-requirements.md)完成分析与验收。只建骨架时在 Skill 根目录执行以下命令。
 
 ```powershell
-python -B scripts/new_project.py ../example-api --name example-api
+python -B scripts/requirements.py assist
+python -B scripts/requirements.py prepare ../plan --project ../example-api --name example-api --scope skeleton
+python -B scripts/requirements.py build ../plan
+python -B scripts/requirements.py check ../plan
+python -B scripts/new_project.py ../example-api --name example-api --requirements ../plan
 Set-Location ../example-api
 cargo xtask verify
 ```

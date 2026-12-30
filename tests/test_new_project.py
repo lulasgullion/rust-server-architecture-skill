@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts import new_project
+import requirements
 
 
 class ProjectTemplate(unittest.TestCase):
@@ -25,6 +26,11 @@ class ProjectTemplate(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source / rel, target)
         override = patch.object(new_project, "TEMPLATE", self.template)
+        self.record = self.root / "requirements"
+        requirements.prepare(self.record,self.destination,"example-api","skeleton")
+        requirements.build(self.record)
+        self.baseline = {p.relative_to(self.record/"baseline").as_posix()
+                         for p in (self.record/"baseline").rglob("*") if p.is_file()}
         override.start()
         self.addCleanup(override.stop)
 
@@ -32,6 +38,8 @@ class ProjectTemplate(unittest.TestCase):
         for rel in (".env.local", "local.json", "docs/local.md", "apps/demo-server/src/modules/extra.rs"):
             (self.template / rel).write_text("synthetic", encoding="utf-8")
         expected = {rel.replace("apps/demo-server/", "apps/example-api/") for rel in self.files}
+
+        expected.update("docs/01-requirements/"+p for p in self.baseline)
 
         def paths(root):
             return {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
@@ -43,7 +51,7 @@ class ProjectTemplate(unittest.TestCase):
 
         (self.destination / ".git").mkdir(parents=True)
         with patch.object(new_project.subprocess, "run", side_effect=cargo):
-            new_project.generate(self.destination, "example-api")
+            new_project.generate(self.destination, "example-api", record=self.record)
         self.assertEqual(paths(self.destination), expected)
         self.assertTrue((self.destination / ".git").is_dir())
         src = self.destination / "apps/example-api/src"
@@ -54,7 +62,7 @@ class ProjectTemplate(unittest.TestCase):
     def test_missing_file_stops_before_publishing(self):
         (self.template / "architecture.toml").unlink()
         with self.assertRaises(FileNotFoundError):
-            new_project.generate(self.destination, "example-api")
+            new_project.generate(self.destination, "example-api", record=self.record)
         self.assertFalse(self.destination.exists())
 
     def test_manifest_rejects_duplicate_and_outside_paths(self):
@@ -62,5 +70,5 @@ class ProjectTemplate(unittest.TestCase):
             with self.subTest(entry=entry):
                 self.manifest.write_text("Cargo.toml\n" + entry + "\n", encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "Invalid template entry"):
-                    new_project.generate(self.destination, "example-api")
+                    new_project.generate(self.destination, "example-api", record=self.record)
                 self.assertFalse(self.destination.exists())

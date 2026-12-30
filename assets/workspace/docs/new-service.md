@@ -8,13 +8,15 @@
 
 | 阶段 | 主要产出 | 通过条件 |
 |---|---|---|
-| 1. 确定范围 | 工程目录、应用包名、技术约束、用例与验收清单 | 核实目标目录和工具链。开发实际用例前明确调用方、权限、输入输出、数据和副作用，能描述成功及拒绝结果。 |
+| 1. 需求分析与建设规划 | docs/01-requirements/ 中的 20 章报告、8 类图和 17 份 JSON | 在项目外核验 N01–N20，涵盖来源、模块、功能、正反用例、验收标准、质量目标、容量、风险和双向追溯。个人模式自动复算，企业模式还要独立双签。 |
 | 2. 初始化工程 | 独立 Cargo workspace、应用、四个基础库、锁文件、架构契约、检查器与离线文档 | 初始化器检查目录、包名、模板清单，在临时目录运行 `cargo fmt --all` 和 `cargo metadata --no-deps --format-version 1 --locked`。失败时保留原目录内容，排查后重试。 |
 | 3. 验证启动基线 | 可启动的服务、初始路由清单、健康和错误响应记录 | 运行 `cargo xtask architecture` 和应用包测试。启动实际进程，按下文核对 200、405、404 与请求 ID，确认未注册测试路由。 |
 | 4. 设计模块与契约 | 模块职责和依赖、接口字段表、请求响应示例、错误和测试矩阵 | 每个操作都能追到调用方、模块和用例。明确必填、可空、边界、权限、状态与副作用。涉及写入或异步时，先确定幂等、提交点、超时和恢复判据。 |
 | 5. 实现用例 | 路由、DTO、Service、装配代码、按需提供的存储适配器与迁移、对应测试 | 使用真实入口贯通用例，执行 `cargo xtask architecture` 和应用包测试。核对 DTO 校验、模块公开面与分层。涉及持久化时 Entity 和 Repository 分文件。 |
 | 6. 验证行为与依赖 | 逐接口的成功和拒绝记录、字段覆盖差集、独立读回及适用的联调与恢复记录 | 每个新增接口至少实测一次成功和一次拒绝，逐项核对第 4 阶段的预期。验证拒绝时无非预期写入。涉及认证、存储或外部服务时验证真实依赖及故障恢复，单列替身结果。 |
 | 7. 验收交付 | 源码与锁文件、启动和配置说明、路由与接口文档、测试结果、适用的迁移与回退说明 | 在最终工作区运行 `cargo xtask verify`，核对路由、文档与已验收范围一致，列出未执行项和原因。必测缺口未解决时保留阻断，骨架通过只能交付骨架。 |
+
+**追溯。** 开工前阅读 docs/01-requirements/requirements-report.md 和 traceability-matrix.json。按 reverse 中对应阶段编号保存实现位置、测试与验收原件。用 Skill 的 requirements.py link 和 trace 归档并核对。没有 Skill 时保留编号和原件供复查。计划不作实测结论，不改写已封存材料。
 
 **失败处理。** 保存失败命令、输入、实际结果和原因。修复后先按相同条件复测，再重跑受影响的检查。没有对应需求的组件写明不适用即可。对需要但暂时不可用的依赖，记录缺口和恢复条件。
 
@@ -35,6 +37,7 @@ foreach ($check in $checks) {
     $id = [string]($response.Headers['X-Request-Id'] -join ',')
     if ($response.StatusCode -ne $check.Status -or $body.code -cne $check.Code -or
         [string]::IsNullOrWhiteSpace($id) -or $body.request_id -cne $id -or
+        ($check.Status -eq 405 -and ($response.Headers['Allow'] -join ',') -notmatch '\bGET\b') -or
         ($check.Status -eq 200 -and $body.data.status -cne 'ok')) {
         throw "Unexpected response for $($check.Method) $($check.Path) (HTTP $($response.StatusCode))"
     }
