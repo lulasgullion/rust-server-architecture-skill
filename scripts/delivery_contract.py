@@ -1,5 +1,6 @@
 """Freeze typed JSON examples, request boundaries, implementation scope and test oracles."""
-import copy
+import delivery_fields as checks
+import delivery_samples
 import re
 
 from delivery_runtime import HEALTH,probe
@@ -32,12 +33,16 @@ def schema(spec,depth=0):
             type(spec.get("nullable",False)) is bool,"D02 unsupported schema rule")
     for bound in ("minLength","maxLength"):
         if bound in spec:
-            require(type(spec[bound]) is int and spec[bound]>=0,"D02 invalid length")
+            require(type(spec[bound]) is int and 0<=spec[bound]<=1048576,"D02 invalid length")
     for bound in ("minimum","maximum"):
         if bound in spec:
             require(type(spec[bound]) in (int,float),"D02 invalid bound")
     if "enum" in spec:
-        require(type(spec["enum"]) is list and spec["enum"],"D02 empty enumeration")
+        require(type(spec["enum"]) is list and spec["enum"] and
+                len({encode(x) for x in spec["enum"]})==len(spec["enum"]),"D02 empty or duplicate enumeration")
+        if kind not in ("object","array"):
+            require(all(conforms(v,{k:x for k,x in spec.items() if k!="enum"}) and v is not None
+                        for v in spec["enum"]),"D02 inconsistent enumeration")
     for low,high in (("minLength","maxLength"),("minimum","maximum")):
         if low in spec and high in spec:
             require(spec[low]<=spec[high],"D02 reversed range")
@@ -74,7 +79,9 @@ def conforms(value,spec):
 def contract(data,plan,required=()):
     features = data["functional-requirements"]
     cases = data["use-cases"]
-    fields(plan,("interfaces","cases","shared_files"))
+    fields(plan,{"interfaces","cases","shared_files"}|(set(plan)&{"batches","witnesses","operations","isolated_load"}))
+    witnesses = delivery_samples.descriptors(data,plan)
+    limit = int(data["project-profile"]["constraints"].get("K_BODY_BYTES","4096"))
     app = "apps/"+data["project-profile"]["name"]+"/src/"
     fields(plan["interfaces"],set(features)-{"F1"})
     fields(plan["cases"],set(cases)-set(HEALTH))
@@ -101,7 +108,7 @@ def contract(data,plan,required=()):
         if fid=="F1":
             req,res = None,obj({"status":dict(type="string",description="服务状态",enum=["ok"])})
         else:
-            fields(item,("module","request","response","anchors","tests"))
+            fields(item,{"module","request","response","anchors","tests"}|(set(item)&{"parameters","dynamic","red","writes"}))
             module = item["module"]
             require(re.fullmatch("[a-z][a-z0-9_]*",module) and item["tests"] and item["anchors"] and
                     type(item["tests"]) is list and type(item["anchors"]) is dict,"D01 complete "+fid)
@@ -113,14 +120,21 @@ def contract(data,plan,required=()):
             if req is not None:
                 schema(req)
                 require(req["type"]=="object" and not req.get("nullable") and req["properties"],"D02 body requires fields")
-            schema(res)
+            if res is not None:
+                schema(res)
             prefix = app+"modules/"+module+"/"
             require({app+"bootstrap.rs",prefix+"http.rs"}<=set(item["anchors"]) and
                     prefix+"mod.rs" in budget,"D01 incomplete module entry "+fid)
-        require(method!="head","D05 HEAD requires a bodyless response adapter")
+        require(method!="head" or res is None,"D05 HEAD response must be empty")
         params = re.findall(r"\{([a-zA-Z0-9_]+)\}",route)
+        if fid!="F1":
+            pattern = re.escape(route)
+            for key in params:
+                pattern = pattern.replace(re.escape("{"+key+"}"),"[^/?#]+")
+            require(not any(v["method"]==feature["method"] and re.fullmatch(pattern,v["path"])
+                            for v in HEALTH.values()),"D03 reserved regression probe "+fid)
         operation = dict(operationId=fid,summary=feature["title"],description=feature["description"],
-            parameters=[{"in":"path","name":k,"required":True,"schema":{"type":"string"}} for k in params],
+            parameters=checks.parameters(route,item,schema),
             responses={},security=[])
         paths[route][method] = operation
         if feature["protected"]:
@@ -128,12 +142,14 @@ def contract(data,plan,required=()):
             operation["security"] = [{"bearerAuth":[]}]
         if req:
             operation["requestBody"] = dict(required=True,content={"application/json":{"schema":req,"examples":{}}})
-        success = None
+        successes = []
         tested = set()
         for cid,c in cases.items():
             if c["feature"]!=fid:
                 continue
-            require(c["status"] not in (204,205,304),"D05 bodyless status requires another adapter")
+            empty = method=="head" or c["status"] in (204,205)
+            if c["kind"]=="success":
+                require(empty==(res is None),"D05 empty response mismatch")
             if cid in HEALTH:
                 row = suite[cid]
             else:
@@ -144,6 +160,8 @@ def contract(data,plan,required=()):
                     pattern = pattern.replace(re.escape("{"+key+"}"),"[^/?#]+")
                 require(re.fullmatch(pattern,example["path"].split("?")[0]) and
                         not re.search(r"[\s#{}]",example["path"]),"D03 concrete scenario path "+cid)
+                require(checks.valid_path(route,example["path"],operation["parameters"],conforms)
+                        or c["status"] in (400,422),"D03 invalid parameters "+cid)
                 headers = example["headers"]
                 require(type(headers) is dict and all(re.fullmatch("[A-Za-z][A-Za-z0-9-]+",k) and
                         re.fullmatch("TEST_[A-Z0-9_]+",v) for k,v in headers.items()),"D04 use TEST_ environment keys")
@@ -157,26 +175,36 @@ def contract(data,plan,required=()):
                 row = suite[cid] = probe(feature["method"],example["path"],c["status"],example["code"],
                     example["data"],example["body"],headers=headers,feature=fid,effects=c["effects"],
                     dependencies=feature["dependencies"],observe=bool(feature["dependencies"] or feature["effects"]))
+                if row["observe"]:
+                    row["witnesses"] = {k:witnesses[k] for k in feature["dependencies"] or ["state"]}
+                    writes = item.get("writes",{effect:list(row["witnesses"]) for effect in feature["effects"]}
+                                      if len(row["witnesses"])==1 else {})
+                    fields(writes,feature["effects"])
+                    require(all(isinstance(keys,list) and keys and set(keys)<=set(row["witnesses"])
+                                for keys in writes.values()),"D01 effect mapping "+fid)
+                    row["writes"] = sorted({d for effect in c["effects"] for d in writes[effect]})
+                row["empty"] = empty
+                if c["kind"]=="success" and item.get("dynamic"):
+                    dynamic = item["dynamic"]
+                    require(type(row["data"]) is dict and type(dynamic) is dict and set(dynamic)<=set(row["data"])
+                            and set(dynamic.values())<={"uuid","positive"},"D05 dynamic matcher")
+                    row.update(dynamic=dynamic,response_schema=res)
+                    from delivery_runtime import match_data
+                    require(match_data(row,row["data"]),"D05 invalid dynamic sample")
                 fingerprint = encode([row["body"],row["path"],{k.lower():v for k,v in headers.items()},
                                       cid if row["observe"] else None])
                 require(fingerprint not in tested,"D03 duplicate test "+cid)
                 tested.add(fingerprint)
             if c["kind"]=="success":
                 require((conforms(row["body"],req) if req else row["body"] is None) and
-                        conforms(row["data"],res) and row["code"]=="OK","D05 invalid success example "+cid)
-                success = row
+                        (conforms(row["data"],res) if res else row["data"] is None) and row["code"]=="OK","D05 invalid success example "+cid)
+                require(row["body"] is None or len(encode(row["body"]).encode())<=limit,"D05 oversized success "+cid)
+                successes.append((cid,row))
             else:
                 require(row["data"] is None and string(row["code"])!="OK","D05 invalid rejection "+cid)
-        require(success,"D05 missing success "+fid)
+        require(successes,"D05 missing success "+fid)
         if req:
-            for key in [*req["required"],"*"]:
-                bad = copy.deepcopy(success)
-                if key=="*":
-                    bad["body"]["__unknown__"] = True
-                else:
-                    del bad["body"][key]
-                bad.update(status=400,code="VALIDATION_ERROR",data=None,effects=[])
-                suite[fid+"-invalid-"+key] = bad
+            checks.generate(fid,req,successes,suite,conforms,limit)
         for cid,row in suite.items():
             if row.get("feature","F1")!=fid:
                 continue
@@ -186,6 +214,10 @@ def contract(data,plan,required=()):
                 continue
             if req and row["status"]<300:
                 operation["requestBody"]["content"]["application/json"]["examples"][cid] = {"value":row["body"]}
+            if row.get("empty"):
+                row["code"] = None
+                operation["responses"][str(row["status"])] = dict(description="无响应体")
+                continue
             props = dict(code=dict(type="string"),message=dict(type="string"),request_id=dict(type="string"))
             example = dict(code=row["code"],message="OK" if row["status"]<300 else row["code"],
                            request_id="00000000-0000-4000-8000-000000000000")
@@ -198,4 +230,12 @@ def contract(data,plan,required=()):
     api = dict(openapi="3.0.3",info=dict(title=data["project-profile"]["name"],version="1.0.0"),
                paths=paths,components=dict(securitySchemes=security))
     require(set(cases)<=set(mapping)==set(suite),"D06 incomplete coverage")
-    return dict(suite=suite,openapi=api,mapping=mapping,modules=modules)
+    isolated = plan.get("isolated_load",{})
+    fields(isolated,[fid for fid,v in features.items() if v["effects"] or v["dependencies"]])
+    for fid,cid in isolated.items():
+        require(suite[cid]["status"]<300 and suite[cid]["feature"]==fid and suite[cid]["observe"],
+                "D05 isolated load case "+fid)
+        suite[cid]["isolated_load"] = True
+    from delivery_batches import schedule
+    return dict(suite=suite,openapi=api,mapping=mapping,modules=modules,
+                operations=checks.verify(api,suite,mapping),schedule=schedule(data,plan))

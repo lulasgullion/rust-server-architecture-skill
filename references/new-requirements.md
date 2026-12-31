@@ -86,3 +86,9 @@ traceability-matrix.json 的 forward 从用例定位需求和各阶段任务，b
 | 7 | P7-HANDOFF 对应最终测试汇总、交接清单和未执行项 |
 
 按[后五阶段验收手册](new-delivery.md)用 delivery.py run 驱动实际执行，并以 `python -B $cli trace $r --through 7` 复验。trace 从封存原件重算各阶段材料和前序绑定。只有正式接收的阶段显示 linked。若需单独接收已核验的候选，link 的 --evidence 只能指向该阶段 stage-编号/obligations.json。手写证据映射不再有效。原有独立版本的记录沿用原版本复验，升级时新建修订。阶段 4 签收后允许进入实施，阶段 5 起固定完整源码快照。
+
+## 跨阶段约束
+
+使用[统一入口](new-automation.md)可以直接从原始需求开始。若要调整模板请求体上限，将 project-profile.constraints.K_BODY_BYTES 设为 1024 至 1048576 的十进制字符串，并在技术选型的 constraints 中引用该键。功能开发批次从 1 连续编号，先满足模块前置依赖。跨模块实体必须显式关联到声明的依赖。不得复用模板回归探针。容量计划须能在本地执行器的 1 至 64 个并发客户端范围内验收。
+
+核对归一化排除项、重复冲突处理、不可兼容的同指标上下界和未声明的实体依赖。skill-execution.json 中保留委托行到用例的影响清单、对象关系反向索引和各方法的任务摘要。每个门禁的证据明细见 verification-report.json。新设计产生的字段反例通过 trace 查询，不回写第一阶段的冻结文件。

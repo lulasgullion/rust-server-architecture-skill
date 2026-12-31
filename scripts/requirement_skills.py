@@ -17,11 +17,15 @@ def requirements(data, mandate):
     features = data["functional-requirements"]
     return dict(sources={s:[f for f in features if s in features[f]["sources"]] for s in mandate["sources"]},
                 goals={g:[f for f in features if features[f]["goal"] == g] for g in data["project-scope"]["goals"]},
+                impact={s:sorted(k for k,c in data["use-cases"].items()
+                                 if s in features[c["feature"]]["sources"]) for s in mandate["sources"]},
                 decisions=data["project-scope"]["decisions"], exclusions=data["project-scope"]["excluded"])
 
 
 def domain(data, mandate):
-    return dict(owners={k:e["module"] for k,e in data["data-entities"].items()},
+    relations = {k:[source for source,e in data["data-entities"].items() if k in e["relations"]]
+                 for k in data["data-entities"]}
+    return dict(incoming=relations,owners={k:e["module"] for k,e in data["data-entities"].items()},
                 transitions={k:[c["before"], c["request"], c["after"], c["readback"]]
                              for k,c in data["use-cases"].items()})
 
@@ -120,7 +124,7 @@ def run(data, mandate):
     for name, (_, _, apply) in METHODS.items():
         findings = apply(data, mandate)
         require(findings, "empty findings "+name)
-        runs[name] = dict(input_sha256=source, skill_sha256=refs[name]["sha256"],
+        runs[name] = dict(task=digest(["1",name,source,digest(findings)]),input_sha256=source, skill_sha256=refs[name]["sha256"],
                           methods={k:digest(v) for k,v in refs[name]["sections"].items()},
                           findings=findings, result_sha256=digest(findings))
     return runs

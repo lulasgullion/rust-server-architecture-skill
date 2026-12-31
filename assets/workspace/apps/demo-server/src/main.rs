@@ -21,6 +21,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     axum::serve(listener, router)
         .with_graceful_shutdown(server_runtime::shutdown_signal())
         .await?;
+    eprintln!("shutdown=complete");
     Ok(())
 }
 

@@ -190,8 +190,9 @@ def foundation(c):
     for lib, markers in {"runtime":["ctrl_c()","SignalKind::terminate()"],"validation":["Normalize","garde::Validate"],
                          "infra":["PoolLimits","NonZeroU32"],"web":["ValidatedJson","ApiError","ErrorCode"]}.items():
         tokens(c,"E12","crates/server-"+lib+"/src/lib.rs",*markers)
+    limit = int(c.data["project-profile"]["constraints"].get("K_BODY_BYTES","4096"))
     http = tokens(c,"E16",base+"http.rs",'"/health", get(health)',"x-request-id","no-store","Uuid::new_v4",
-                  "DefaultBodyLimit::max(4096)","Success<T>","Failure<")
+                  f"DefaultBodyLimit::max({limit})","Success<T>","Failure<")
     tokens(c,"E17",base+"http.rs","ValidatedJson","trim_bounded","deny_unknown_fields")
     errors = {"400":["BAD_REQUEST","VALIDATION_ERROR"],"404":["NOT_FOUND"],"405":["METHOD_NOT_ALLOWED"],
               "413":["PAYLOAD_TOO_LARGE"],"415":["UNSUPPORTED_MEDIA_TYPE"],"其他错误":["REQUEST_FAILED"]}
@@ -218,10 +219,10 @@ def foundation(c):
                               acceptance=x["probe"],enabled=False)
     return {"component-inventory":technical, "infrastructure-plan":dict(resources=resources,connections=0),
             "lifecycle-model":dict(steps=sequence,signals=["Ctrl+C","Unix SIGTERM"],live_check="阶段三"),
-            "http-foundation":dict(route="GET /health",limit=4096,success=["code","message","data","request_id"],
+            "http-foundation":dict(route="GET /health",limit=limit,success=["code","message","data","request_id"],
                                    chain=["Router","protocol","RequestId","health","Success","X-Request-Id"]),
             "error-catalog":errors,"observability-plan":dict(correlation="UUID v4，正文与 X-Request-Id 一致",
-            output="启动向标准输出写入监听地址，信号错误写入标准错误",boundary="未接通外部日志、指标或追踪系统")}
+            output="标准输出记录监听地址，标准错误记录请求标识、状态码及退出结果",boundary="未接通外部日志、指标或追踪系统")}
 
 
 def automation(c):
@@ -328,7 +329,7 @@ def run(c):
     for name, apply in METHODS.items():
         result = apply(c)
         require(result and not set(c.out).intersection(result), "E23 invalid method output "+name)
-        records[name] = dict(skill_sha256=refs[name]["sha256"],input_sha256=source,
+        records[name] = dict(task=digest(["2",name,source,digest(result)]),skill_sha256=refs[name]["sha256"],input_sha256=source,
                              methods={k:digest(v) for k,v in refs[name]["sections"].items()},
                              outputs={k+".json":digest(v) for k,v in result.items()},result_sha256=digest(result))
         c.out.update(result)

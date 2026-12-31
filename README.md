@@ -147,6 +147,8 @@ python -B $gate report ../review-v1
 
 ## 从零运行 Rust 服务
 
+使用[七阶段自动执行手册](references/new-automation.md)和 `python -B scripts/new_service.py ../plan --project ../sample-api --name sample-api --brief ../brief.txt` 启动。Codex 逐步完成需求、契约与开发任务，执行 `python -B scripts/new_service.py ../plan` 自动续跑。各阶段保留可复核的原件，逐批回归，最终解包重建。默认个人自动化，企业模式额外核验独立双签。
+
 按[新建项目七阶段及门禁](assets/workspace/docs/new-service.md)确定交付范围。只建骨架时先确定范围、生成工程并实测启动，再做最终验收。包含实际接口时，在最终验收前完成模块与契约设计、用例实现、行为与依赖验证。生成后的工程在 `docs/new-service.md` 中保留相同清单和启动验证示例。
 
 需要 Git、Python 3 和 Rust 工具链，Windows 上还需要可用的 Rust 链接器。在采用 rustup 的环境中，用 `rustup component add rustfmt clippy` 安装两个检查组件。新建 Rust 服务时用 Python 3.11+ 做需求分析、初始化和证据追溯，生成后工程门禁独立运行。首次构建需能取得锁文件指定的 Cargo 依赖，或使用已经备齐的本地缓存。

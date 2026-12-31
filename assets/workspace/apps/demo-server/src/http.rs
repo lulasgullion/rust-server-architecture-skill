@@ -44,6 +44,7 @@ async fn protocol(mut request: Request, next: Next) -> Response {
     request.extensions_mut().insert(RequestId(id.clone()));
     let mut response = next.run(request).await;
     let status = response.status();
+    eprintln!("request_id={id} status={}", status.as_u16());
     if status.is_client_error() || status.is_server_error() {
         let code = response
             .extensions()

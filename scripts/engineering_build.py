@@ -4,11 +4,15 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import uuid
 
 from gate_checks import digest, fields, read, require, safe_path
 from requirements import sha, write
+
+
+CI = ("preflight","requirements","workspace","dependencies","architecture","configuration","verify")
 
 
 def commands(app):
@@ -19,8 +23,7 @@ def commands(app):
         "clippy": ["cargo", "clippy", "--version"],
         "metadata": ["cargo", "metadata", "--format-version", "1", "--all-features", "--locked"],
         "build": ["cargo", "build", "-p", app, "--locked", "--message-format=json"],
-        "architecture": ["cargo", "xtask", "architecture"],
-        "verify": ["cargo", "xtask", "verify"],
+        **{k:["python3","scripts/"+k+".py"] for k in CI},
     }
 
 
@@ -75,12 +78,24 @@ def collect(folder, app, sources):
             for name, cmd in commands(app).items():
                 if index == "b" and name not in ("rustc","cargo","build"):
                     continue
-                proc = subprocess.run(cmd, cwd=src, env=env, capture_output=True, timeout=1800)
+                if name == "workspace":
+                    # Supply the exact workspace contract consumed by the generated CI job.
+                    path = src/"docs/02-engineering/workspace-manifest.json"
+                    path.parent.mkdir()
+                    members = {app:"apps/"+app, "xtask":"xtask"}
+                    for package in ("server-web","server-infra","server-runtime","server-validation"):
+                        members[package] = "crates/"+package
+                    write(path, dict(members=members))
+                actual = [sys.executable,"-I","-B",cmd[1]] if name in CI else cmd
+                proc = subprocess.run(actual, cwd=src, env=env, capture_output=True, timeout=1800)
+                if name == "workspace":
+                    path.unlink()
+                    path.parent.rmdir()
                 for stream in ("stdout","stderr"):
                     write(folder/f"{index}-{name}.{stream}", getattr(proc,stream))
                 run["commands"][name] = dict(argv=cmd, exit=proc.returncode,
                                              stdout=sha(proc.stdout), stderr=sha(proc.stderr))
-                gate = {"architecture":"E10","verify":"E20","metadata":"E09","build":"E21"}.get(name,"E03")
+                gate = {"architecture":"E10","verify":"E20","metadata":"E09","build":"E21"}.get(name,"E20" if name in CI else "E03")
                 require(proc.returncode == 0, f"{gate} {name} failed\n"+
                         (proc.stdout+proc.stderr).decode("utf8","replace")[-1200:])
                 if gate=="E03":
@@ -161,6 +176,9 @@ def replay(folder, app, sources):
     tools = {k:logs["a-"+k].strip() for k in ("rustc","cargo","rustfmt","clippy")}
     validate_tools(tools)
     require("PASS: architecture" in logs["a-architecture"], "E10 architecture did not pass")
+    require("verified " in logs["a-requirements"] and "xtask" in logs["a-workspace"] and
+            "rustc " in logs["a-preflight"] and app in logs["a-dependencies"] and
+            TESTS["E14"]+" ... ok" in logs["a-configuration"], "E20 generated CI job did not execute")
     tests = logs["a-verify"]
     require("PASS: verify" in tests and "test result: FAILED" not in tests, "E20 verification failed")
     for gate, name in TESTS.items():

@@ -44,6 +44,7 @@ def archive(files):
     data = io.BytesIO()
     with zipfile.ZipFile(data,"w") as z:
         for k,body in sorted(files.items()):
+            require("\\" not in k and ":" not in k,"H03 non-portable archive path")
             info = zipfile.ZipInfo(k)
             info.create_system = 3
             info.external_attr = (0o100755 if k.startswith("scripts/") else 0o100644)<<16
@@ -52,7 +53,27 @@ def archive(files):
 
 
 def commands(app):
-    return {k:v for k,v in native.commands(app).items() if k in ("rustc","build","verify","architecture")}
+    return {**{k:native.commands(app)[k] for k in ("rustc","build")},
+            "architecture":["cargo","xtask","architecture"],"verify":["cargo","xtask","verify"]}
+
+
+def unpack(raw):
+    # Accept only the exact normalized archive produced by this checker.
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            files = {}
+            seen = set()
+            for info in z.infolist():
+                key = info.filename
+                require(key.casefold() not in seen and not re.search(r"[\\:]",key) and
+                        all(v not in ("",".","..",".git","target") and v==v.rstrip(". ") for v in key.split("/")),
+                        "H03 unsafe archive entry")
+                seen.add(key.casefold())
+                files[key] = z.read(info)
+    except zipfile.BadZipFile as exc:
+        raise ValueError("H03 broken archive") from exc
+    require(files and archive(files)==raw,"H03 noncanonical archive")
+    return files
 
 
 def build(files,app):

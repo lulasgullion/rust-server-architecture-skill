@@ -5,6 +5,9 @@ import re
 from types import SimpleNamespace
 
 import delivery_contract as contracts
+import delivery_batches as batches
+import delivery_methods
+import delivery_samples as samples
 import delivery_runtime as live
 import delivery_build as rust
 from gate_checks import digest, fields, read, require, safe_path, string
@@ -57,12 +60,39 @@ def context(root,mandate,baseline):
         order="37" if mandate["scope"]=="skeleton" else "34567")
 
 
-def red_suite(ctx):
-    result = dict(live.HEALTH)
-    for fid in ctx.plan["interfaces"]:
-        case = next(v for v in ctx.suite.values() if v.get("feature")==fid and v["status"]<300)
-        result[fid+"-red"] = live.probe(case["method"],case["path"],404,"NOT_FOUND",body=case["body"])
-    return result
+def extend_matrix(matrix,suite):
+    for cid,item in suite.items():
+        if not item.get("origin"):
+            continue
+        origin = item["origin"]
+        row = matrix["forward"][origin]
+        require(row["feature"]==item["feature"] and cid not in matrix["forward"],"N18 invalid derived case")
+        subjects = [k for k in row["subjects"] if k not in (origin,"A-"+origin)]+[cid,"field/"+item["feature"]+"/"+item["field"]]
+        stages = {s:list(v) if s in "457" else [] for s,v in row["stages"].items()}
+        stages["6"] = ["P6-"+cid]+[k for k in row["stages"]["6"] if k!="P6-"+origin]
+        matrix["forward"][cid] = dict(row,origin=origin,subjects=subjects,stages=stages)
+        for key in subjects:
+            matrix["by_subject"].setdefault(key,[]).append(cid)
+        for s,links in stages.items():
+            for key in links:
+                matrix["reverse"].setdefault(key,dict(stage=s,cases=[]))["cases"].append(cid)
+
+
+def handoff(ctx):
+    migrations = sorted(k for k in ctx.files if k.startswith("migrations/"))
+    operations = (ctx.plan or {}).get("operations",{})
+    if migrations or ctx.data["external-dependencies"]:
+        fields(operations,["backup","restore","readiness","migrations"])
+        for key in ("backup","restore","readiness"):
+            string(operations[key])
+        fields(operations["migrations"],migrations)
+        for path,rollback in operations["migrations"].items():
+            require(ctx.files[path].strip() and string(rollback),"H07 missing migration rollback "+path)
+    return dict(config="config/service.env.example",run="cargo run --locked -p "+ctx.app,
+                readiness="GET /health",operations=operations,migrations=migrations,
+                rollback=dict(source="engineering/candidate",binary=sha(ctx.initial),
+                              command="delivery.py restore "+str(ctx.root)+" --batch 0 --output <empty>"),
+                production=False)
 
 
 def special(ctx):
@@ -85,27 +115,24 @@ def capture(ctx,s):
     assist(s)
     raw,extra = {},{}
     if s=="4":
-        raw["plan"] = read(safe_path(ctx.root,"delivery-plan.json"))
+        raw["plan"] = json.loads(dump(read(safe_path(ctx.root,"delivery-plan.json"))))
         return raw,extra
-    if s in "57":
+    if s=="5":
+        state = batches.walk(ctx)
+        require(state.files==rust.export(ctx.project),"I08 project changed after final batch")
+        return dict(build=state.raw["build"],batches=state.rows,runtime=state.raw["runtime"]), {
+            "application.bin":state.exe,"source.zip":rust.archive(state.files)}
+    exe = ctx.binary
+    if s=="7":
         files = rust.export(ctx.project)
-        if s=="5":
-            rust.implementation(ctx.data,ctx.plan,ctx.original,files,None)
-            raw["red"] = live.execute(ctx.initial,red_suite(ctx))
-        else:
-            require(files==ctx.files,"H02 source changed since acceptance")
+        require(files==ctx.files,"H02 source changed since acceptance")
         raw["build"],exe = rust.build(files,ctx.app)
         extra["application.bin"] = exe
         extra["source.zip"] = rust.archive(files)
-    else:
-        exe = ctx.binary
-    if s=="5":
-        rust.implementation(ctx.data,ctx.plan,ctx.original,files,
-                            rust.verify(raw["build"],exe,files,ctx.app))
     observer = None
     if any(v.get("observe") for v in ctx.suite.values()):
         observer = safe_path(ctx.project,"acceptance/observer.py")
-    raw["runtime"] = live.execute(exe,ctx.suite,observer)
+    raw["runtime"] = live.execute(exe,ctx.suite,observer,ctx.data["capacity-plan"] if s in "67" else None)
     if s in "67" and special(ctx):
         raw["measure"] = live.observe(safe_path(ctx.project,"acceptance/measure.py"),dict(
             run=raw["runtime"]["id"],observed=raw["runtime"]["calls"],targets=special(ctx)))
@@ -120,15 +147,24 @@ def quality(ctx,raw,observed):
         if key in more:
             item = more[key]
             require(item["run"]==raw["runtime"]["id"] and item["samples"] and string(item["method"]) and
-                    item["value"] in item["samples"] and item["unit"]==condition["unit"],"V07 sample "+key)
-            value = item["value"]
+                    item["unit"]==condition["unit"],"V07 sample "+key)
+            values = item["samples"]
+            samples.percentile(values,95)
+            require(len(values)>=3 and item["statistic"] in ("min","max","mean","p95","p99"),"V07 statistic "+key)
+            value = {"min":min(values),"max":max(values),"mean":sum(values)/len(values),
+                     "p95":samples.percentile(values,95),"p99":samples.percentile(values,99)}[item["statistic"]]
+            require(value==item["value"],"V07 recomputed metric differs "+key)
         elif key=="Q1":
             value = max(v["elapsed_ns"] for v in observed.values())/1e9
         elif key=="Q2":
-            value = 0  # live.validate checked the exact rejection envelope.
+            value = sum(bool(set(json.loads(v["response"]["body"]))-{"code","message","request_id"})
+                        for v in raw["runtime"]["calls"].values()
+                        if v["response"]["status"]>=400 and v["response"]["body"])
         else:
             require(key=="Q3","V07 unmapped metric")
-            value = 100  # Every response ID was checked and is distinct.
+            calls = raw["runtime"]["calls"]
+            value = 100*sum(v["request_id"]==calls[k]["response"]["headers"]["X-Request-Id"]
+                            for k,v in observed.items())/len(calls)
         target = condition["target"]
         require(type(value) in (int,float) and {"<=":value<=target,">=":value>=target,"=":value==target}[condition["op"]],
                 "V07 budget failed "+key)
@@ -139,6 +175,13 @@ def quality(ctx,raw,observed):
             require(item["run"]==raw["runtime"]["id"] and string(item["trigger"]) and
                     item["before"]!=item["during"] and item["before"]==item["restored"] and
                     item["before"] is not None and item["verified"] is True,"V08 risk recovery "+key)
+            relevant = [v for cid,v in raw["runtime"]["calls"].items()
+                        if ctx.data["functional-requirements"][ctx.suite[cid].get("feature","F1")]["module"]==risk["module"]]
+            evidence = [digest(value) for call in relevant for value in (
+                call["response"]["status"],*(x["sha256"] for part in call.get("independent",{}).values()
+                                               for x in part.values()))]
+            require(evidence.count(digest(item["before"]))>=2 and digest(item["during"]) in evidence,
+                    "V08 risk recovery must match module response statuses or state digests "+key)
         else:
             require(key=="X1","V08 unmeasured risk")
             item = dict(conflict=raw["runtime"]["conflict"],restored=raw["runtime"]["closed"])
@@ -154,58 +197,47 @@ def apply(ctx,s,raw,extra):
         contract = design(ctx,ctx.plan)
         ctx.suite = contract["suite"]
         results.update(contract)
-        findings = {"openapi-spec-generation":contract["openapi"]["paths"],
-                    "api-to-testcase-generator":contract["mapping"]}
+        extend_matrix(ctx.matrix,ctx.suite)
     else:
         keys = ["runtime"]
         if s in "57":
             keys.append("build")
-            files = rust.export(ctx.project)
+            files = rust.unpack(extra["source.zip"]) if getattr(ctx,"archived",False) else rust.export(ctx.project)
             require(extra["source.zip"]==rust.archive(files),"H02 sealed export differs")
             exe = extra["application.bin"]
             tests = rust.verify(raw["build"],exe,files,ctx.app)
             results["source-manifest"] = rust.hashes(files)
             results["tests"] = tests
             if s=="5":
-                keys.append("red")
-                results["changes"] = rust.implementation(ctx.data,ctx.plan,ctx.original,files,tests)
-                results["before"] = live.validate(raw["red"],ctx.initial,red_suite(ctx))
-                require(raw["red"]["id"] not in ctx.ids,"I09 reused red observation")
-                ctx.ids.add(raw["red"]["id"])
+                keys.append("batches")
+                state = batches.walk(ctx)
+                require(raw==dict(build=state.raw["build"],runtime=state.raw["runtime"],batches=state.rows)
+                        and state.files==files and state.exe==exe,"I10 batch chain or final snapshot differs")
+                results.update(batches=state.rows,before=state.before,
+                               changes=rust.implementation(ctx.data,ctx.plan,ctx.original,files,tests))
+                ctx.ids.update(state.ids-{raw["runtime"]["id"],raw["runtime"]["restart"]["id"]})
                 ctx.files,ctx.binary = files,exe
             else:
                 require(exe==ctx.binary and files==ctx.files,"H04 rebuilt binary differs")
                 require(set(ctx.past)==set(ctx.order[:-1]),"H01 missing acceptance")
         run = raw["runtime"]
         require(run["id"] not in ctx.ids,"V09 reused run ID")
-        ctx.ids.add(run["id"])
-        observed = results["observations"] = live.validate(run,ctx.binary,ctx.suite)
+        require(run["restart"]["id"] not in ctx.ids,"S08 reused restart")
+        ctx.ids.update([run["id"],run["restart"]["id"]])
+        observed,perf = live.lifecycle(run,ctx.binary,ctx.suite,ctx.data["capacity-plan"] if s in "67" else None)
+        results["observations"] = observed
+        if perf:
+            results["performance"] = perf
         if s in "67" and special(ctx):
             keys.append("measure")
         fields(raw,keys)
-        results["lifecycle"] = {k:run[k] for k in ("id","binary","listener","pid","conflict","invalid","exit","closed")}
+        results["lifecycle"] = {k:run[k] for k in ("id","binary","listener","pid","conflict","invalid","port_error","startup_ns","shutdown_ns","exit","closed")}
         if s in "67" or s=="3" and ctx.mandate["scope"]=="skeleton":
             results["quality"] = quality(ctx,raw,observed)
         prior = set().union(*(set(v.get("observations",{})) for v in ctx.past.values()))
         require(prior<=set(observed),"V09 incomplete cumulative replay")
         results["regression"] = dict(prior=sorted(prior),current=sorted(observed),run_id=run["id"])
-        findings = {
-            "end-to-end-testing":observed,
-            "observability-validation":{cid:[x["request_id"],x["elapsed_ns"]] for cid,x in observed.items()},
-            "batch-code-implementation":results.get("changes"),
-            "pilot-test-driven-development":dict(before=results.get("before"),after=observed),
-            "dependency-integration-testing":dict(inventory=ctx.data["external-dependencies"],receipts={
-                k:v["after"] for k,v in run["calls"].items() if v["after"]}),
-            "regression-impact-analysis":results["regression"],
-            "release-readiness-review":dict(stages=list(ctx.past),recovery=results.get("quality"),authorized=False),
-            "documentation":dict(name=ctx.app,command="cargo run --locked -p "+ctx.app,
-                                 rollback="保留前一已验收版本与数据恢复点，部署前另行验证切换条件"),
-        }
-    evidence = {}
-    for key,entry in assist(s).items():
-        require(findings[key],"empty method result "+key)
-        evidence[key] = dict(skill_sha256=entry["sha256"],methods={k:digest(v) for k,v in entry["sections"].items()},
-                             input_sha256=digest([ctx.mandate,ctx.matrix,raw]),result=findings[key],
-                             output_sha256=digest(findings[key]))
-    results["skill-execution"] = evidence
+        if s=="7":
+            results["handoff"] = handoff(ctx)
+    results["skill-execution"] = delivery_methods.jobs(s,results,ctx,raw,ctx.suite)
     return results

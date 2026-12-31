@@ -66,7 +66,7 @@ def sources(name, baseline):
         data = {p.as_posix():(staged/p).read_bytes().replace(b"\r\n", b"\n") for p in files}
     hashes = {p:requirements.sha(v) for p,v in data.items()}
     require(pin == dict(version=1,files=hashes) and
-            digest(hashes) == "bc894d24eb0ca243d66609fabf3bd013bb13b488d2b73a784e6540c0d0cb21b6",
+            digest(hashes) == "dd93903c3a69c36c0ec73ffdb815e2c390580da530bfae69aeace929b668efc0",
             "E04 changed template or manifest")
     result = {}
     for rel, body in data.items():
@@ -75,6 +75,13 @@ def sources(name, baseline):
             require(b"demo-server" in body,"E04 missing application marker")
             body = body.replace(b"demo-server",name.encode("ascii"))
         result[rel.replace("apps/demo-server/","apps/"+name+"/")] = body
+    if "project-profile.json" in baseline:
+        import json
+        limit = json.loads(baseline["project-profile.json"])["constraints"].get("K_BODY_BYTES","4096")
+        require(limit.isdecimal() and 1024 <= int(limit) <= 1048576,"E14 invalid body limit")
+        path = "apps/"+name+"/src/http.rs"
+        result[path] = result[path].replace(b"max(4096)",f"max({limit})".encode()).replace(
+            b"repeat(4097)",f"repeat({int(limit)+1})".encode())
     result.update({"docs/01-requirements/"+k:v for k,v in baseline.items()})
     result.update(additions(name,baseline))
     return result, pin

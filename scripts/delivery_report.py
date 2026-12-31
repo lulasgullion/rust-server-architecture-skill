@@ -58,11 +58,15 @@ def packet(ctx,s,raw,results,parent,extra,journal):
     require(links and all(set(v["cases"])<=set(ctx.data["use-cases"] if s=="3" else ctx.suite)
                           for v in links.values()),"missing stage coverage")
     inverse = {cid:[k for k,v in links.items() if cid in v["cases"]] for cid in (ctx.data["use-cases"] if s=="3" else ctx.suite)}
+    require(all(inverse.values()) and all(v["cases"] for v in links.values()),"N18 orphan case or obligation")
     meta = dict(stage=s,previous=parent,mandate=digest(ctx.mandate),revision=ctx.mandate["revision"],
                 mode=ctx.mandate["mode"],checks=checks,recovery=journal,release_authorized=False,
                 raw_sha256=digest(raw),source=digest(rust.hashes(ctx.files)),binary=sha(ctx.binary))
     data = dict(results,verification=meta,obligations=links,by_case=inverse)
     docs = {k+".json":dump(v) for k,v in data.items()}
+    from seven_proofs import downstream
+    meta["checks"] = downstream(ctx,s,raw,results,checks,{**docs,"raw.json":dump(raw)})
+    docs["verification.json"] = dump(meta)
     docs["report.md"] = report(ctx,s,results,checks,links)
     packet_files = dict(extra,**docs)
     packet_files["raw.json"] = dump(raw)

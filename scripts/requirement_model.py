@@ -108,6 +108,9 @@ def validate(data, mandate):
                 string(value)
         require(all(re.fullmatch(r"K[A-Za-z0-9_-]+", key) for key in p["constraints"]),
                 "technical constraint IDs must begin with K")
+        limit = p["constraints"].get("K_BODY_BYTES", "4096")
+        require(re.fullmatch("[1-9][0-9]{3,6}",limit) and 1024 <= int(limit) <= 1048576,
+                "K_BODY_BYTES must be 1024..1048576")
         gate = "N02"
         fields(scope, ("goals", "excluded", "decisions"))
         goals = scope["goals"]
@@ -134,6 +137,13 @@ def validate(data, mandate):
         unique_values([v["title"] for v in features.values()], "duplicate feature title")
         require(not set(scope["excluded"]).intersection({x["objective"] for x in goals.values()} |
                 {f[k] for f in features.values() for k in ("title", "description")}), "included and excluded")
+        normalize = lambda s: re.sub(r"\s+", "", s).casefold()
+        exclusions = {normalize(x) for x in scope["excluded"]}
+        require(not any(normalize(f["title"]) in exclusions or normalize(f["description"]) in exclusions
+                        for f in features.values()), "scope contradiction")
+        unique_values([normalize(d["conflict"]) for d in scope["decisions"]], "conflicting resolutions")
+        for d in scope["decisions"]:
+            require(normalize(d["resolution"]) != normalize(d["conflict"]), "unresolved conflict")
         gate = "N05"
         require(set(goals) == {f["goal"] for f in features.values()}, "unmapped goal")
         require(set(modules) == {f["module"] for f in features.values()}, "unmapped module")
@@ -149,6 +159,8 @@ def validate(data, mandate):
             ready = {m for m in pending if pending.isdisjoint(modules[m]["depends"])}
             require(ready, "cyclic modules "+str(sorted(pending)))
             pending -= ready
+        batches = sorted({f["batch"] for k,f in features.items() if k != "F1"})
+        require(batches == list(range(1,len(batches)+1)), "development batch gap")
         gate = "N07"
         for rid, role in records(roles, "R", "name permissions", "name"):
             require(ids(role["permissions"], rid+" permissions"), "empty permissions")
@@ -171,6 +183,9 @@ def validate(data, mandate):
         gate = "N09"
         for fid, f in features.items():
             texts(f, "inputs outputs method path")
+            require(fid=="F1" or not (f["method"]=="POST" and re.fullmatch(
+                re.sub(r"\\\{[^/]+?\\\}", "[^/]+", re.escape(f["path"])), "/health")),"reserved probe POST /health")
+            require(fid=="F1" or f["path"]!="/v1/probe","reserved probe path")
             require(f["method"] in ("GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS") and
                     re.fullmatch(r"/[^\s?#]*", f["path"]), fid+" HTTP entry")
         for cid, c in cases.items():
@@ -187,6 +202,10 @@ def validate(data, mandate):
             for dest, relation in e["relations"].items():
                 require(dest in entities, eid+" unknown relation")
                 string(relation)
+        for fid,f in features.items():
+            allowed = {f["module"], *modules[f["module"]]["depends"]}
+            require(all(entities[e]["module"] in allowed for e in f["entities"]),
+                    fid+" undeclared entity owner dependency")
         gate = "N11"
         for fid, group in groups.items():
             f = features[fid]
@@ -228,6 +247,13 @@ def validate(data, mandate):
                 categories[mid].add(q["category"])
         for mid, cats in categories.items():
             require({"performance", "security", "reliability"} <= cats, mid+" missing quality target")
+        for key,left in metrics.items():
+            for other,right in metrics.items():
+                if key == other or not set(left["modules"]).intersection(right["modules"]):
+                    continue
+                if normalize(left["metric"]) == normalize(right["metric"]) and left["unit"] == right["unit"]:
+                    require(left["op"] == "<=" or right["op"] == ">=" or left["target"] <= right["target"],
+                            "incompatible thresholds "+key+" "+other)
         gate = "N15"
         if p["scope"] == "skeleton":
             fields(capacity, ("reason",))
@@ -237,6 +263,7 @@ def validate(data, mandate):
             texts(capacity, "basis validate")
             require(all(count(capacity[k],1) for k in ("instances", "concurrency", "peak_rps", "instance_rps"))
                     and count(capacity["reserve_percent"]) and capacity["reserve_percent"] < 100, "invalid capacity")
+            require(capacity["concurrency"]<=64,"local runner supports up to 64 clients")
             require(capacity["instances"]*capacity["instance_rps"]*(100-capacity["reserve_percent"]) >=
                     capacity["peak_rps"]*100, "insufficient estimated headroom")
         gate = "N16"

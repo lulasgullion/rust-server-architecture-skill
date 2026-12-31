@@ -226,7 +226,15 @@ class Requirements(unittest.TestCase):
         args = SimpleNamespace(action="run",directory=self.root,mode=None,policy=None,
                                config_pin=None,stage=None,through="3")
         self.assertEqual(delivery.execute(args)["accepted"],["3"])
-        self.assertEqual(trace()["stages"]["3"]["status"],"linked")
+        checked = trace()
+        self.assertEqual(checked["stages"]["3"]["status"],"linked")
+        self.assertEqual(len(checked["checks"]),53)
+        self.assertEqual(sum(map(len,checked["by_skill"].values())),20)
+        self.assertIn("3",checked["observations"]["C1"])
+        self.assertEqual(len({v["receipt"] for v in checked["checks"].values()}),53)
+        proof = rq.read(self.root/"stage-3/raw.json")["runtime"]
+        self.assertNotEqual(proof["id"],proof["restart"]["id"])
+        self.assertEqual(proof["events"][-1],"shutdown=complete")
         self.assertEqual(trace()["stages"]["4"]["status"],"pending")
         self.assertEqual(trace()["by_file"]["stage-3/raw.json"],["P3-BASELINE"])
         (self.root/"stage-3/report.md").write_bytes(b"changed")

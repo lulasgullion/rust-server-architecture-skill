@@ -127,6 +127,8 @@ def bundle(root, mode=None, worker=False):
     checks = {k:dict(name=model.GATES[k], result="PASS",
                      evidence=[item+".json" if item in artifacts else item for item in refs])
               for k,refs in zip(model.GATES,evidence,strict=True)}
+    from seven_proofs import planning
+    planning(artifacts,mandate,files,checks)
     verify = dict(version=1, mode=mandate["mode"], mandate_sha256=digest(mandate), inputs=digest(data),
                   checks=checks, counts=stats, tools=tools, chapters=20, diagrams=len(charts),
                   technical_only=True, signatures_required=mandate["mode"] == "enterprise",

@@ -90,6 +90,9 @@ def render(mandate, baseline, src, pin, logs, journal):
         data={k[:-5]:json.loads(v) for k,v in baseline.items() if k.endswith(".json")},
         events=journal,bound=rq.statement(mandate,baseline),meta=meta,evidence=evidence,out={})
     methods.run(ctx)
+    from seven_worker import replay
+    payload = {k:v for k,v in vars(ctx).items() if k not in ("src","out")}
+    replay("2",dict(payload,src={k:v.hex() for k,v in src.items()}),ctx.out)
     data = ctx.out
     fields(data,NAMES[:-1])
     charts = report.diagrams(data)
@@ -100,6 +103,8 @@ def render(mandate, baseline, src, pin, logs, journal):
     files = {k+".json":rq.dump(v) for k,v in data.items()}
     files.update({"diagrams/"+k+".mmd":v.encode() for k,v in charts.items()})
     files["engineering-report.md"] = body.encode()
+    from seven_proofs import engineering as verify_gates
+    verify_gates(data,mandate,files,checks)
     files["verification-report.json"] = rq.dump(dict(version=1,mode=mandate["mode"],checks=checks,
         requirements=ctx.bound,technical_only=True,release_authorized=False,live_service_verified=False,
         signatures_required=mandate["mode"]=="enterprise",files={k:rq.sha(v) for k,v in files.items()},
@@ -136,7 +141,7 @@ def prepare(root, mandate, baseline):
         raise
 
 
-def verify(root, mandate, baseline, policy=None, config_pin=None, signing=None, *, evolving=False):
+def verify(root, mandate, baseline, policy=None, config_pin=None, signing=None, *, evolving=False, archived=False):
     folder = root/"engineering"
     require(folder.is_dir() and folder.resolve()==folder,"E25 run engineering.py build first")
     require({x.name for x in folder.iterdir()}=={"candidate","logs","seal.json"} and
@@ -162,7 +167,8 @@ def verify(root, mandate, baseline, policy=None, config_pin=None, signing=None, 
                 "E25 installation manifest receipt")
         require(receipt["engineering"]==dict(statement=bound,history=digest(journal)) and
                 receipt["baseline"]==rq.statement(mandate,baseline)["baseline_sha256"],"E25 installation receipt")
-        compare(Path(mandate["destination"]),files,evolving=evolving,installed=True)
+        if not archived:
+            compare(Path(mandate["destination"]),files,evolving=evolving,installed=True)
     return dict(statement=bound,installed=installed,files=files,history=digest(journal),
                 matrix=json.loads(files[DOCS+"traceability-matrix.json"]))
 
