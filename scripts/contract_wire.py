@@ -1,5 +1,6 @@
 """Wire coordinates, executable example checks and offline OpenAPI 3.1 exchange."""
 import json
+from acceptance_core import OPENAPI
 import re
 
 from contract_runtime import descend, portable
@@ -201,7 +202,7 @@ def published(row):
 
 
 def build(operations, version):
-    doc = dict(openapi="3.1.0", info=dict(title="API contract", version=string(version)),
+    doc = dict(openapi=OPENAPI, info=dict(title="API contract", version=string(version)),
                paths={}, components=dict(schemas={}, securitySchemes={}))
     paths = {}
     for op, row in sorted(operations.items()):

@@ -1,5 +1,7 @@
 """Typed inputs and acceptance checks for planning a new Rust service, before Cargo scaffolding."""
 import re
+import unicodedata
+from decimal import Decimal
 
 from gate_checks import count, fields, ids, number, require, string, texts
 
@@ -90,6 +92,37 @@ def unique_values(values, description):
     require(len(values) == len(set(values)), "conflict: "+description)
 
 
+def normalize(text):
+    return re.sub(r"\s+","",unicodedata.normalize("NFKC",text).casefold()).strip("。.!！")
+
+
+def conflicts(sources,decisions):
+    """Flag opposite unqualified assertions, keeping the source IDs for review."""
+    statements = {}
+    for source,line in sources.items():
+        if source=="S0":
+            continue
+        for phrase in re.split(r"[。；;\n]",line):
+            match = re.fullmatch(r"(.*?)(不允许|禁止|不得|不支持|必须|允许|支持)(.+)",normalize(phrase))
+            if not match:
+                continue
+            key = match[1]+match[3]
+            positive = match[2] in ("必须","允许","支持")
+            opposites = statements.setdefault(key,{})
+            for other in opposites.get(not positive,[]):
+                require(any({source,other}<=set(re.findall(r"S[0-9]+",row["conflict"]))
+                            for row in decisions),"opposing requirements "+other+" "+source)
+            opposites.setdefault(positive,[]).append(source)
+
+
+def comparable(metric):
+    units = {"ms":("time",1),"毫秒":("time",1),"s":("time",1000),"秒":("time",1000),
+             "min":("time",60000),"分钟":("time",60000),"B":("bytes",1),
+             "KiB":("bytes",1024),"MiB":("bytes",1048576)}
+    dimension,scale = units.get(metric["unit"],(metric["unit"],1))
+    return (normalize(metric["metric"]),dimension),Decimal(str(metric["target"]))*scale
+
+
 def validate(data, mandate):
     gate = "N01"
     try:
@@ -137,7 +170,7 @@ def validate(data, mandate):
         unique_values([v["title"] for v in features.values()], "duplicate feature title")
         require(not set(scope["excluded"]).intersection({x["objective"] for x in goals.values()} |
                 {f[k] for f in features.values() for k in ("title", "description")}), "included and excluded")
-        normalize = lambda s: re.sub(r"\s+", "", s).casefold()
+        conflicts(mandate["sources"],scope["decisions"])
         exclusions = {normalize(x) for x in scope["excluded"]}
         require(not any(normalize(f["title"]) in exclusions or normalize(f["description"]) in exclusions
                         for f in features.values()), "scope contradiction")
@@ -251,8 +284,10 @@ def validate(data, mandate):
             for other,right in metrics.items():
                 if key == other or not set(left["modules"]).intersection(right["modules"]):
                     continue
-                if normalize(left["metric"]) == normalize(right["metric"]) and left["unit"] == right["unit"]:
-                    require(left["op"] == "<=" or right["op"] == ">=" or left["target"] <= right["target"],
+                a,lo = comparable(left)
+                b,hi = comparable(right)
+                if a == b:
+                    require(left["op"] == "<=" or right["op"] == ">=" or lo <= hi,
                             "incompatible thresholds "+key+" "+other)
         gate = "N15"
         if p["scope"] == "skeleton":

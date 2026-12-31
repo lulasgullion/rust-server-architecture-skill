@@ -228,10 +228,10 @@ class Requirements(unittest.TestCase):
         self.assertEqual(delivery.execute(args)["accepted"],["3"])
         checked = trace()
         self.assertEqual(checked["stages"]["3"]["status"],"linked")
-        self.assertEqual(len(checked["checks"]),53)
-        self.assertEqual(sum(map(len,checked["by_skill"].values())),20)
+        self.assertEqual(len(checked["checks"]),54)
+        self.assertEqual(sum(map(len,checked["by_skill"].values())),21)
         self.assertIn("3",checked["observations"]["C1"])
-        self.assertEqual(len({v["receipt"] for v in checked["checks"].values()}),53)
+        self.assertEqual(len({v["receipt"] for v in checked["checks"].values()}),54)
         proof = rq.read(self.root/"stage-3/raw.json")["runtime"]
         self.assertNotEqual(proof["id"],proof["restart"]["id"])
         self.assertEqual(proof["events"][-1],"shutdown=complete")

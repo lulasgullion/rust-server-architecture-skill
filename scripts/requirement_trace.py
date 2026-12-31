@@ -29,7 +29,18 @@ def history(root, mandate, files, link=None, policy=None, config_pin=None):
     parent = statement(mandate,files)["baseline_sha256"]
     linked, inverse = {}, {}
     observations,by_batch,methods,checks = {},{},{},{}
+    receipts = {}
     def index(stage,jobs,gates):
+        from acceptance_core import record
+        if stage=="1":
+            from requirement_skills import METHODS
+            receipts[stage] = record(mandate["mode"],stage,jobs,METHODS,digest(gates),digest(mandate),[],{})
+        elif stage=="2":
+            from engineering_methods import METHODS
+            receipts[stage] = record(mandate["mode"],stage,jobs,METHODS,digest(gates),
+                                     parent,json.loads(ctx.stage2["files"][prefix+"recovery-plan.json"])["events"],{})
+        else:
+            receipts[stage] = json.loads(ctx.checks[stage]["verification.json"])["acceptance"]
         for name,item in jobs.items():
             methods.setdefault(name,{})[stage] = item["task"]
         for gate,item in gates.items():
@@ -100,11 +111,11 @@ def history(root, mandate, files, link=None, policy=None, config_pin=None):
                 "N18 installation missing")
     if states["7"]["status"]=="linked":
         full = mandate["scope"]=="service"
-        require(len(checks)==(88 if full else 62) and sum(map(len,methods.values()))==(32 if full else 23),
+        require(len(checks)==(94 if full else 64) and sum(map(len,methods.values()))==(41 if full else 26),
                 "N18 incomplete gate or method coverage")
         require(set(observations)==set(matrix["forward"]) and all(("7" in v and
                 (not full or {"5","6"}<=set(v))) for v in observations.values()),"N18 missing case runs")
-    return dict(observations=observations,by_batch=by_batch,by_skill=methods,checks=checks,
+    return dict(acceptance=receipts,observations=observations,by_batch=by_batch,by_skill=methods,checks=checks,
                 stages=states,by_subject=matrix["by_subject"],cases=matrix["forward"],
                 obligations={k:dict(v,evidence=linked.get(k)) for k,v in matrix["reverse"].items()},
                 by_file=inverse,digest=parent)

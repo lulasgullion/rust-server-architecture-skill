@@ -121,6 +121,37 @@ def allowed(path):
             ("docs/01-requirements/","docs/02-engineering/"))
 
 
+def rust_code(body):
+    """Mask Rust literals and nested comments, retaining source coordinates."""
+    out = list(body)
+    start,level,i = 0,0,0
+    while i<len(body):
+        if body.startswith("/*",i):
+            if not level:
+                start = i
+            level += 1
+            i += 2
+        elif level:
+            if body.startswith("*/",i):
+                level -= 1
+                i += 2
+                if not level:
+                    out[start:i] = ["\n" if c=="\n" else " " for c in body[start:i]]
+            else:
+                i += 1
+        else:
+            literal = RUST_LITERAL.match(body,i)
+            if literal:
+                out[i:literal.end()] = ["\n" if c=="\n" else " " for c in literal[0]]
+                i = literal.end()
+            else:
+                i += 1
+    return "".join(out)
+
+
+RUST_LITERAL = re.compile(r'//[^\n]*|b?r(\#*)".*?"\1|b?"(?:\\.|[^"\\])*"|\x27(?:\\.|[^\\\x27])\x27',re.S)
+
+
 def implementation(data,plan,original,files,tests):
     current, baseline = hashes(files),hashes(original)
     changes = {k:dict(before=baseline.get(k),after=current.get(k)) for k in sorted(set(current)|set(baseline))
@@ -141,18 +172,19 @@ def implementation(data,plan,original,files,tests):
         positions = {}
         for path,token in anchors.items():
             require(path in files and path in changes and token.strip(),"I06 missing changed source "+path)
-            lines = files[path].decode().splitlines()
+            body = files[path].decode()
+            lines = (rust_code(body) if path.endswith(".rs") else body).splitlines()
             matches = [n for n,line in enumerate(lines,1) if token in line and not line.strip().startswith("//")]
             require(matches,"I06 missing anchor "+path)
             positions[path] = matches
         if tests is not None:
-            bodies = [files[path].decode() for path in changes if path.endswith(".rs") and path in files]
+            bodies = [rust_code(files[path].decode()) for path in changes if path.endswith(".rs") and path in files]
             for test in item["tests"]:
                 name = test.split("::")[-1]
                 require(test in tests and name not in native.TESTS.values() and
                         any(re.search(r"\bfn\s+"+re.escape(name)+r"\s*\(",body) for body in bodies),
                         "I07 missing implementation test "+test)
-        linked[key] = dict(module=feature["module"],batch=feature["batch"],files=positions,tests=item["tests"],
+        linked[key] = dict(module=feature["module"],directory=item["module"],batch=feature["batch"],files=positions,tests=item["tests"],
                            acceptance=feature["acceptance"],recovery=feature["recovery"])
     authorized = set(plan["shared_files"]) | {k for f in plan["interfaces"].values() for k in f["anchors"]}
     require(set(changes)==authorized,"I08 unaccounted file changes "+str(sorted(set(changes)^authorized)))

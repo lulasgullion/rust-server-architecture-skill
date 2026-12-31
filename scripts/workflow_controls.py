@@ -251,11 +251,21 @@ def strata(snapshot, control):
         groups = control[table]
         fields(groups, observed)
         for sample, spec in groups.items():
-            fields(spec, ("version", "population", "minimum", "basis"))
+            fields(spec, {"version","population","minimum","basis"} | (set(spec)&{"population_keys","critical_keys"}))
             texts(spec, "version basis")
             require(count(spec["minimum"], 1) and count(spec["population"], 1) and
                     spec["minimum"] <= observed[sample] <= spec["population"], "insufficient historical sample")
-        totals[table] = dict(counts=dict(observed), population=sum(r["population"] for r in groups.values()))
+            chosen = {k for k,v in rows.items() if v["sample"]==sample}
+            if spec["population"]>len(chosen) or "population_keys" in spec or "critical_keys" in spec:
+                population = ids(spec.get("population_keys",[]),"sample population keys")
+                critical = ids(spec.get("critical_keys",[]),"critical samples")
+                require(len(population)==spec["population"] and critical and critical<=chosen<=population,
+                        "missing historical population or critical sample")
+                require(not (population & (set(rows)-chosen)), "historical sample crosses strata")
+        totals[table] = dict(counts=dict(observed), population=sum(r["population"] for r in groups.values()),
+                             strata={s:dict(version=v["version"],sampled=observed[s],total=v["population"],
+                                 fraction=observed[s]/v["population"],critical=len(v.get("critical_keys",[])))
+                                     for s,v in groups.items()})
     return totals
 
 
@@ -302,8 +312,9 @@ def assess(ctx, gate):
         for wave in ev("refactoring-model")["waves"]:
             reg = raw(prefix(wave["id"])+"regression.json")
             current = ids(reg["cases"], "batch cases")
-            require(prior <= current, "dropped cumulative tests")
-            batches[wave["id"]] = dict(total=len(current), added=sorted(current-prior), cases=digest(sorted(current)))
+            from acceptance_core import cumulative
+            ledger = cumulative(prior,reg["cases"],current,"dropped cumulative tests")
+            batches[wave["id"]] = dict(total=len(current), added=ledger["added"], cases=ledger["coverage"])
             prior = current
         require(set(ev("test-model")["cases"]) <= prior, "incomplete last batch")
         result = dict(batches=batches)

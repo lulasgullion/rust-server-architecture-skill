@@ -104,13 +104,15 @@ def replay(ctx,state,key,group,red,suite,raw,files,exe):
     require(all(after[k[:-4]]["status"]<300<=v["status"] for k,v in prior.items() if k.endswith("-red")),
             "I09 no transition to successful behavior")
     state.ids.update(observed)
-    report = dict(batch=key,parent=state.parent,plan=group,prior=sorted(state.cases),cases=sorted(after),
+    from acceptance_core import cumulative
+    regression = cumulative(state.cases,after,suite,"I10")
+    report = dict(regression=regression,batch=key,parent=state.parent,plan=group,prior=sorted(state.cases),cases=sorted(after),
                   run_ids=observed,changes=changes,red=prior,green=after,source=rust.hashes(files),
                   restore=dict(source=digest(rust.hashes(state.files)),binary=rq.sha(state.exe)),
                   before=rq.sha(state.exe),after=rq.sha(exe))
     from delivery_methods import jobs
     report["methods"] = jobs("5",dict(changes=changes,before=prior,observations=after,
-        regression=dict(current=sorted(after),prior=sorted(state.cases)),batches={key:group}),ctx,raw,suite)
+        regression=regression,batches={key:group}),ctx,raw,suite)
     return {"source.zip":rust.archive(files),"application.bin":exe,"raw.json":rq.dump(raw),
             "verification.json":rq.dump(report)},report
 

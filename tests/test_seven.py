@@ -102,7 +102,7 @@ class Seven(unittest.TestCase):
     def test_encoded_size_and_reserved_baseline(self):
         d,p = contract_example()
         p["interfaces"]["F2"]["request"] = design.obj({"x":dict(type="string",maxLength=4087,description="输入")})
-        p["cases"]["C3"]["body"] = dict(x="x")
+        p["cases"]["C3"]["body"] = dict(x="x"*4087)
         p["cases"]["C4"]["body"] = dict(x=None)
         row = design.contract(d,p)["suite"]["F2-invalid-x.~long"]
         self.assertEqual(len(encode(row["body"]).encode()),4097)
@@ -118,7 +118,7 @@ class Seven(unittest.TestCase):
         item.update(parameters=dict(path={"part":dict(type="integer",minimum=1)},
                                     query={"n":dict(type="integer",minimum=1)}),dynamic={"size":"positive"})
         for row in p["cases"].values():
-            row["path"] = "/v1/size/5?n=2"
+            row["path"] = "/v1/size/1?n=1"
         case = design.contract(d,p)["suite"]["C3"]
         self.assertTrue(live.match_data(case,{"size":9}))
         self.assertFalse(live.match_data(case,{"size":False}))
@@ -207,6 +207,8 @@ class Seven(unittest.TestCase):
             raw.update(startup_ns=1000,shutdown_ns=100,port_error=raw["invalid"])
             raw["events"] = ["request_id="+c["response"]["headers"]["X-Request-Id"]+
                              " status="+str(c["response"]["status"]) for c in raw["calls"].values()]
+            raw["ready_after"] = observation(live.HEALTH)["calls"]["C1"]["response"]
+            raw["events"].append("request_id="+raw["ready_after"]["headers"]["X-Request-Id"]+" status=200")
             raw["events"].append("shutdown=complete")
             return raw
         obs = dict(run(),restart=run())
@@ -258,6 +260,11 @@ class Seven(unittest.TestCase):
         with self.assertRaises(ValueError):
             design.contract(d,p)
         p["isolated_load"] = {"F2":"C3"}
+        with self.assertRaises(ValueError):
+            design.contract(d,p)
+        p["shared_files"].extend(["acceptance/recovery.py","acceptance/legacy.py"])
+        p["operations"] = dict(backup="copy",restore="restore",readiness="read",migrations={},
+                               drill=dict(targets=["D2"],timeout_s=10))
         suite = design.contract(d,p)["suite"]
         self.assertEqual(suite["C3"]["writes"],["D2"])
         self.assertEqual(suite["F2-invalid-value"]["writes"],[])

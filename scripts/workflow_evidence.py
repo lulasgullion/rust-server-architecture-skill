@@ -6,6 +6,7 @@ from gate_checks import count, digest, encode, fields, read, require, safe_path,
 from gate_contracts import outside, same
 from gate_policy import PHASES
 import skill_worker
+import acceptance_core as core
 import workflow_controls as controls
 
 
@@ -119,6 +120,8 @@ def journal(ctx, gate, cfg, events, specs=None):
             texts(note, "cause repair restored evidence")
             require(note["evidence"].startswith("resources/"), "recovery record outside policy")
             same(note["sha256"], sha(safe_path(ctx.trust, note["evidence"])), "recovery evidence")
+            receipt = core.restoration(pending,note["cause"],note["repair"],note["restored"],note["sha256"])
+            state.setdefault("recoveries",[]).append(receipt)
             payload = ["resume", item["challenge"], note]
             if signed:
                 verify_signature(cfg["identities"]["reviewer"], payload, item["signature"])
@@ -169,7 +172,9 @@ def journal(ctx, gate, cfg, events, specs=None):
 
 def statement(ctx, gate, cfg, events, state, runs, facts, primary, roles):
     prior = read(safe_path(ctx.root, gate+"/final.lock.json"))
-    return dict(version=1, project=digest(ctx.project), gate=gate, final=digest(prior), policy=digest(cfg),
+    receipt = core.record(ctx.mode,gate,runs,skill_worker.methods(ctx.root,ctx.trust,gate),
+                          primary,digest(prior),state.get("recoveries",[]),facts)
+    return dict(version=1, acceptance=receipt, project=digest(ctx.project), gate=gate, final=digest(prior), policy=digest(cfg),
                 collection=result_pin(ctx, gate, "collect"), accept=digest(roles),
                 primary=primary, applications=digest(runs), history=digest(events),
                 measurements=state, controls=facts)

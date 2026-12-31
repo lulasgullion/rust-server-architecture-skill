@@ -31,9 +31,9 @@ def descriptors(data, plan):
     return choices
 
 
-def snapshot(spec):
+def snapshot(spec,location=None):
     kind,key,target = (spec[k] for k in ("kind","env","target"))
-    value = os.environ.get(key)
+    value = location or os.environ.get(key)
     require(value,"V04 missing isolated witness "+key)
     if kind=="http":
         require(value.isdecimal() and 0<int(value)<65536,"V05 loopback witness port")
@@ -65,7 +65,9 @@ def snapshot(spec):
                         "V05 missing SQLite table")
                 rows = db.execute('SELECT * FROM "' + target + '"').fetchmany(10001)
                 require(len(rows)<=10000,"V05 isolate the test table")
-                raw = repr(sorted(repr(row) for row in rows)).encode()
+                schema = db.execute("SELECT type,name,sql FROM sqlite_master WHERE tbl_name=? ORDER BY type,name",
+                                    (target,)).fetchall()
+                raw = repr((schema,sorted(repr(row) for row in rows))).encode()
                 version = sqlite3.sqlite_version
             finally:
                 db.close()
@@ -88,19 +90,48 @@ def check_witness(call,case,identities):
     require(a==c and changed==set(case["writes"]),"V06 independent effect or cleanup differs")
 
 
+def profile(plan):
+    custom = plan.get("load_profile",{})
+    require(isinstance(custom,dict) and set(custom)<={"sustain_seconds","requests_per_client","p99_ms","hot_case"},
+            "V07 unknown load target")
+    seconds = custom.get("sustain_seconds",0)
+    quota = custom.get("requests_per_client",24)
+    limit = custom.get("p99_ms",10000)
+    require(type(seconds) is int and 0<=seconds<=3600 and type(quota) is int and 1<=quota<=5000 and
+            type(limit) in (int,float) and 0<limit<=10000 and quota>seconds,
+            "V07 invalid soak duration, quota or tail threshold")
+    return seconds,quota,limit,custom.get("hot_case")
+
+
+def window(load,n):
+    targets = load["targets"]
+    if n==1:
+        targets = [*targets,*[load["hot"]]*len(targets)]
+    count = max(load["per_client"],len(targets),load["quota"] if n==2 else 0)
+    return targets,count
+
+
 def workload(suite,plan):
     concurrency = plan.get("concurrency",1)
     require(1<=concurrency<=64,"V07 isolated runner supports 1..64 concurrent clients")
     # Only explicitly selected disposable fixtures can be replayed under load.
-    targets = {}
-    for cid,v in suite.items():
-        if v["status"]<300 and (v.get("isolated_load") or not v.get("observe") and not v.get("effects")):
-            targets.setdefault(v.get("feature","F1"),cid)
+    targets = [cid for cid,v in suite.items() if v["status"]<300 and
+               (v.get("isolated_load") or not v.get("observe") and not v.get("effects"))]
     if "peak_rps" in plan:
         features = {v["feature"] for v in suite.values() if v.get("feature")}
-        targets.pop("F1",None)
-        require(features and set(targets)==features,"V07 missing safe load targets")
-    return dict(clients=concurrency,targets=sorted(targets.values()),rounds=3,
+        targets = [cid for cid in targets if suite[cid].get("feature")]
+        require(features and {suite[cid]["feature"] for cid in targets}==features,
+                "V07 missing safe load targets")
+    require(targets,"V07 no safe load targets")
+    seconds,quota,limit,hot = profile(plan)
+    rate = max(plan.get("instance_rps",0),plan.get("peak_rps",0)*100/
+               (plan.get("instances",1)*(100-plan.get("reserve_percent",0))))
+    require(not seconds or concurrency*max(quota,len(targets),math.ceil(24/concurrency),4)>seconds*rate,
+            "V07 impossible sustained throughput at requested quota")
+    require(hot is None or hot in targets,"V07 unknown hot target")
+    require(max(len(targets)*2,quota)*concurrency<=150000,"V07 bounded client budget exceeded")
+    return dict(clients=concurrency,targets=sorted(targets),rounds=3,hot=hot or min(targets),
+                sustain_seconds=seconds,quota=quota,p99_ms=limit,
                 per_client=max(4,math.ceil(24/concurrency),len(targets)))
 
 
@@ -148,12 +179,16 @@ def collect(port,suite,plan,request):
     targets = load["targets"]
     with ThreadPoolExecutor(max_workers=clients) as pool:
         for n in range(load["rounds"]):
+            targets,count = window(load,n)
             start = time.perf_counter_ns()
             ready = threading.Barrier(clients,timeout=15)
             def series(i):
                 ready.wait()
                 items = []
-                for j in range(load["per_client"]):
+                for j in range(count):
+                    if n==2 and load["sustain_seconds"]:
+                        deadline = start+int(load["sustain_seconds"]*1e9*j/(count-1))
+                        time.sleep(max(0,(deadline-time.perf_counter_ns())/1e9))
                     cid = targets[(i+j+n)%len(targets)]
                     t = time.perf_counter_ns()-start
                     raw = request(port,suite[cid])
@@ -175,17 +210,24 @@ def analyze(suite,plan,rounds,ids):
     records,latencies = [],{}
     targets = load["targets"]
     for n,row in enumerate(rounds):
+        targets,count = window(load,n)
         elapsed = row["duration_ns"]
+        require(type(elapsed) is int and elapsed>0,"V07 invalid window")
         times = [0]*load["clients"]
-        require(len(row["samples"])==load["per_client"]*len(times),"V07 short load run")
+        intervals = []
+        require(len(row["samples"])==count*len(times),"V07 short load run")
         for k,item in enumerate(row["samples"]):
-            i,j = divmod(k,load["per_client"])
+            i,j = divmod(k,count)
             cid = targets[(i+j+n)%len(targets)]
             require(item["case"]==cid and item["client"]==i and item["at"]>=times[i],"V07 load order")
+            if n==2 and load["sustain_seconds"]:
+                scheduled = int(load["sustain_seconds"]*1e9*j/(count-1))
+                require(scheduled<=item["at"]<=scheduled+10**9,"V07 unsustained window")
             case,raw = suite[cid],item["response"]
             times[i] = item["at"]+raw["elapsed_ns"]
             require(0<raw["elapsed_ns"]<=10**10 and times[i]<=elapsed and raw["status"]==case["status"],
                     "V07 sample status or time "+cid)
+            intervals.extend([(item["at"],1),(times[i],-1)])
             rid = raw["headers"]["X-Request-Id"]
             require(rid not in ids and uuid.UUID(rid).version==4 and raw["headers"]["Cache-Control"]=="no-store",
                     "V07 sample identity "+cid)
@@ -203,6 +245,15 @@ def analyze(suite,plan,rounds,ids):
         rate = len(row["samples"])*10**9/elapsed
         require(rate>=plan.get("instance_rps",0) and rate*plan.get("instances",1)*(100-plan.get("reserve_percent",0))
                 >=100*plan.get("peak_rps",0),"V07 measured capacity below plan")
-        records.append(dict(count=len(row["samples"]),rps=rate,duration_ns=elapsed))
+        tail = percentile([v["response"]["elapsed_ns"] for v in row["samples"]],99)
+        require(tail<=load["p99_ms"]*10**6,"V07 window tail exceeded")
+        active = peak = 0
+        for _,delta in sorted(intervals):
+            active += delta
+            peak = max(peak,active)
+        records.append(dict(observed_parallel=peak,profile=("steady","hot","sustained")[n],count=len(row["samples"]),
+                            rps=rate,duration_ns=elapsed,p99_ns=tail))
+    require(set(latencies)==set(load["targets"]) and all(percentile(v,99)<=load["p99_ms"]*10**6
+             for v in latencies.values()),"V07 missing case or tail latency exceeded")
     return dict(load=load,windows=records,by_case={k:dict(p95_ns=percentile(v,95),p99_ns=percentile(v,99),
                 max_ns=max(v),count=len(v)) for k,v in latencies.items()})

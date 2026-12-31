@@ -122,7 +122,7 @@ def check(ctx,s,signing=None,preview=False):
         actual = safe_path(folder,name).read_bytes()
         if actual==expected:
             continue
-        gate = {"by_case.json":"N18","obligations.json":"N18","openapi.json":"D07",
+        gate = {"report.md":"E05","by_case.json":"N18","obligations.json":"N18","openapi.json":"D07",
                 "archive-proof.json":"H03","project.zip":"H08"}.get(name,"stage "+s)
         if name=="verification.json":
             claimed = json.loads(actual).get("checks",{})
@@ -168,6 +168,10 @@ def accept(ctx,s,proof=None):
     return row
 
 
+from seven_worker import within_command
+
+
+@within_command
 def execute(a):
     if a.action=="assist":
         return {s:model.assist(s) for s in (a.stage or "34567")}
@@ -225,6 +229,14 @@ def execute(a):
                 fix["source"] = digest(model.rust.hashes(model.rust.export(ctx.project)))
             if s=="5":
                 fix["retained_batches"] = list(batches.walk(ctx,"status").rows)
+            from acceptance_core import restoration
+            history = sorted((root/("delivery-events-"+s)).glob("*.json"))
+            require(history and len(history)%2==1,"E22 no outstanding incident")
+            incident = read(safe_path(root/("failures-"+s),history[-1].name))
+            require(incident["parent"]==ctx.parent and incident["inputs"]==digest(ctx.data),
+                    "E22 recovery source or parent drift")
+            fix["verification"] = restoration(incident,incident["error"],fix["reason"],
+                                               "rechecked prerequisites for stage "+s,digest(fix))
             journal = events(root,m,s,"recover",json.dumps(fix,ensure_ascii=False,sort_keys=True))
             return dict(stage=s,retry="run",previous=journal[-2])
         if a.action=="sign":

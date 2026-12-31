@@ -79,6 +79,7 @@ def evaluate(root, policy, gate, challenge, specs=None):
         names = {k for v in specs.values() for k in v["sections"]}
         for results in models.values():
             fields(results, names)
+    from acceptance_core import application
     runs = {}
     for helper, spec in specs.items():
         work = {}
@@ -99,8 +100,8 @@ def evaluate(root, policy, gate, challenge, specs=None):
                                     proof=basis[role], inputs=digest(basis))
             require(observations, "empty application " + topic)
             work[topic] = dict(method=pin, findings=observations)
-        runs[helper] = dict(run_id=digest([binding, helper]), skill_sha256=spec["sha256"],
-                            sections=work, output=digest([binding, work]))
+        proof = application(gate,helper,spec["sha256"],{k:v["method"] for k,v in work.items()},binding,work)
+        runs[helper] = dict(proof,run_id=digest([binding, helper]),sections=work,output=digest([binding, work]))
     return runs
 
 

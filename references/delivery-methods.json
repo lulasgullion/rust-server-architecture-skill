@@ -5,6 +5,13 @@
     ],
     "sha256": "e34342fcb6ac0a9f275c0cea81f5dc40c00054e6941ba4c49d74a148f6eaa59c"
   },
+  "architecture-conformance-review": {
+    "sections": [
+      "Check the dependency graph",
+      "Resolve design drift"
+    ],
+    "sha256": "2781d848370e3b319e527213ec45e4a6a5ec4a4b2cb3a8a06c06b81515bb5b53"
+  },
   "batch-code-implementation": {
     "sections": [
       "Implement the task",
@@ -19,6 +26,13 @@
     ],
     "sha256": "b64ba82c142437c41dad9ff116977bfc2e1f8e31884bbb6f58163529f32e06b2"
   },
+  "deployment-validation": {
+    "sections": [
+      "Inspect the deployed instance",
+      "Check live endpoints"
+    ],
+    "sha256": "8687d1fde53112760033df86bdb9e3885b80724d7780fac386e4023f70c707f1"
+  },
   "documentation": {
     "sections": [
       "Principles"
@@ -31,6 +45,13 @@
       "Read terminal outcomes"
     ],
     "sha256": "6288d0a17963c1f8a1718a8d7d5b6b324065fb66afd81b53b3cff1a0265a1372"
+  },
+  "load-testing": {
+    "sections": [
+      "Check load bands",
+      "Observe peak traffic"
+    ],
+    "sha256": "4fcbb4d7b70388823550718c8aad4bf779c9188551bc20b42621810cb7172bb7"
   },
   "observability-validation": {
     "sections": [
@@ -45,12 +66,33 @@
     ],
     "sha256": "8071736973f8a99cbe8644e21f638493ac062c77d650d8fabc4a469285485d7e"
   },
+  "performance-testing": {
+    "sections": [
+      "Match performance inputs",
+      "Recompute latency"
+    ],
+    "sha256": "e4a95855350eec4c70faf5c47df29c44385dd349ea7e8d6661050bd04637bfc0"
+  },
+  "pilot-code-review": {
+    "sections": [
+      "Inspect the implementation",
+      "Check independent evidence"
+    ],
+    "sha256": "63c96d025452b50613a6e6efc3f9747c01604339b83088299cd380dec3711494"
+  },
   "pilot-test-driven-development": {
     "sections": [
       "Expose a specific failure",
       "Implement and repeat"
     ],
     "sha256": "fe3cbb173472cb197eab8814b5283eb27f9e1b3f5758a5f882f65c53a7400a6c"
+  },
+  "property-based-testing": {
+    "sections": [
+      "Property catalog",
+      "The two ways a property test asserts nothing"
+    ],
+    "sha256": "25b2eaa77ab2d1516ed8db852d306fbb91e7268b5f3ef549ed83d206f9decf1b"
   },
   "regression-impact-analysis": {
     "sections": [
@@ -65,5 +107,26 @@
       "Evaluate recovery bounds"
     ],
     "sha256": "e9d5baa859684b9c083f5d81c611fad5dcd7252a4c462ac677a2c89502ee7cc4"
+  },
+  "reproducible-build-verification": {
+    "sections": [
+      "Isolate both builds",
+      "Compare binary digests"
+    ],
+    "sha256": "dce4396e2ba7b92d7169f5c82162a3e52cf3df27e516ee1f002f23817549b07f"
+  },
+  "rollback-rehearsal": {
+    "sections": [
+      "Execute the recovery plan",
+      "Exercise restoration"
+    ],
+    "sha256": "abc7050bd0d3152104db1ed0b8e53e3b8b49d610c8a36a3be0d2605abf3cc2ee"
+  },
+  "test-design-techniques": {
+    "sections": [
+      "Equivalence partitioning",
+      "Boundary value analysis"
+    ],
+    "sha256": "d6c61f67db885fb44cd81bea8244faa581bee261ab33b719bab7e1cb57fd4b9b"
   }
 }

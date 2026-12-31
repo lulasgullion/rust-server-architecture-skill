@@ -122,8 +122,14 @@ def enforce(values, bounds):
 
 def schedule(cfg, band):
     traffic = cfg["scope"]["traffic"]
-    return [op for i in range(max(r["weight"] for r in traffic.values()))
-            for op in sorted(traffic) if i < traffic[op]["weight"]] * band["repeats"]
+    balanced = [op for i in range(max(r["weight"] for r in traffic.values()))
+                for op in sorted(traffic) if i < traffic[op]["weight"]] * band["repeats"]
+    if band.get("name")=="peak":
+        # Group hot keys without changing the frozen request counts.
+        return sorted(balanced,key=lambda op:(-traffic[op]["weight"],op))
+    if band.get("name")=="endurance":
+        return sorted(balanced,key=lambda op:pin([op,traffic[op]["weight"]]))
+    return balanced
 
 
 def workload(cfg, band):

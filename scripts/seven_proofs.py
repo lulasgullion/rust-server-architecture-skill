@@ -103,6 +103,7 @@ def downstream(ctx,s,raw,results,names,docs):
                                 for v in run["calls"].values())),
             ("observations","方法拒绝",405,calls["C2"]["status"]),
             ("raw","两次正常退出并回收",2,sum(r["exit"]==0 and r["closed"] for r in (run,run["restart"]))),
+            ("raw","重启前后末次健康探测",[200,200],[r["ready_after"]["status"] for r in (run,run["restart"])]),
         ]
     elif s=="4":
         features = ctx.data["functional-requirements"]
@@ -118,6 +119,9 @@ def downstream(ctx,s,raw,results,names,docs):
                                               and v.get("origin") not in ctx.data["use-cases"]]),
             ("operations","OpenAPI 成功响应",len(features),sum(any(k.startswith("2") for k in v["statuses"])
                                                             for v in operations.values())),
+            ("skill-execution","决策分区",sorted(features),sorted(results["skill-execution"]["test-design-techniques"]["result"])),
+            ("skill-execution","变异控制",sorted(k for k,v in suite.items() if v.get("origin")),
+             sorted(results["skill-execution"]["property-based-testing"]["result"]["mutants"])),
         ]
     elif s=="5":
         from engineering_build import TESTS
@@ -135,6 +139,7 @@ def downstream(ctx,s,raw,results,names,docs):
             ("before","旧版失败样本",sorted(k+"-red" for k,v in suite.items() if v.get("feature") and v["status"]<300),
              sorted(k for k,v in results["before"].items() if v["status"]>=400)),
             ("regression","所有批次成功重放",sorted(suite),sorted(calls)),
+            ("skill-execution","实现复核",sorted(tasks),sorted(results["skill-execution"]["pilot-code-review"]["result"])),
         ]
     elif s=="6":
         observed = {k:v for k,v in run["calls"].items() if suite[k].get("observe")}
@@ -150,6 +155,8 @@ def downstream(ctx,s,raw,results,names,docs):
             ("quality","未覆盖风险",[],sorted(set(ctx.data["risk-register"])-set(results["quality"]))),
             ("regression","累计回归缺口",[],sorted((set(before)|set(suite))-set(calls))),
         ]
+        conditions.append(("performance","安全负载全集",sorted(k for k,v in suite.items() if v.get("feature") and
+                              v["status"]<300),sorted(results["performance"]["by_case"])))
     else:
         conditions = [
             ("verification","已验收阶段",list(ctx.order[:-1]),list(ctx.past)),
@@ -161,6 +168,8 @@ def downstream(ctx,s,raw,results,names,docs):
             ("handoff","恢复制品",hashlib.sha256(ctx.initial).hexdigest(),results["handoff"]["rollback"]["binary"]),
             ("handoff","配置示例随附",True,results["handoff"]["config"] in ctx.files),
             ("handoff","生产授权",False,results["handoff"]["production"]),
+            ("recovery","恢复演练适用性",any(v.get("writes") for v in suite.values()) or
+             bool(results["handoff"]["migrations"]),results["recovery"]["applicable"]),
         ]
     checks = {k:dict(name=name,evidence=(src+".json" if src!="verification" else "regression.json"))
               for (k,name),(src,*_) in zip(names.items(),conditions,strict=True)}

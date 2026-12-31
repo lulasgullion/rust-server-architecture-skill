@@ -170,6 +170,8 @@ def config(ctx):
         row = ctx.quality_scope["traffic"][op]
         jobs = row["jobs"] or list(pool)
         require(set(jobs) <= pool.keys(), "unpaired or unsuccessful traffic job")
+        if set(jobs)!=pool.keys():
+            require(row["basis"].strip(),"document the authorized load sample "+op)
         require(len(jobs) <= min(b["repeats"] for b in ctx.quality_scope["bands"])*row["weight"],
                 "insufficient samples for traffic jobs")
         variants[op] = [pool[k] for k in jobs]

@@ -329,9 +329,11 @@ def run(c):
     for name, apply in METHODS.items():
         result = apply(c)
         require(result and not set(c.out).intersection(result), "E23 invalid method output "+name)
-        records[name] = dict(task=digest(["2",name,source,digest(result)]),skill_sha256=refs[name]["sha256"],input_sha256=source,
-                             methods={k:digest(v) for k,v in refs[name]["sections"].items()},
-                             outputs={k+".json":digest(v) for k,v in result.items()},result_sha256=digest(result))
+        from acceptance_core import application
+        proof = application("2",name,refs[name]["sha256"],
+                            {k:digest(v) for k,v in refs[name]["sections"].items()},source,result)
+        records[name] = dict(proof, outputs={k+".json":digest(v) for k,v in result.items()},
+                             result_sha256=proof["output_sha256"])
         c.out.update(result)
     require(len(records)==10, "E23 incomplete methods")
     c.out["skill-execution"] = records

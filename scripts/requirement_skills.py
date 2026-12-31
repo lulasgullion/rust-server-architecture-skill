@@ -118,15 +118,16 @@ def instructions():
 
 
 def run(data, mandate):
+    from acceptance_core import application
     refs = instructions()
     source = digest([mandate, data, criteria(data)])
     runs = {}
     for name, (_, _, apply) in METHODS.items():
         findings = apply(data, mandate)
         require(findings, "empty findings "+name)
-        runs[name] = dict(task=digest(["1",name,source,digest(findings)]),input_sha256=source, skill_sha256=refs[name]["sha256"],
-                          methods={k:digest(v) for k,v in refs[name]["sections"].items()},
-                          findings=findings, result_sha256=digest(findings))
+        proof = application("1",name,refs[name]["sha256"],
+                            {k:digest(v) for k,v in refs[name]["sections"].items()},source,findings)
+        runs[name] = dict(proof, findings=findings, result_sha256=proof["output_sha256"])
     return runs
 
 

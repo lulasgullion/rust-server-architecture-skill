@@ -33,9 +33,9 @@ HEALTH = {
 }
 
 
-def observe(script, payload):
+def observe(script, payload, *, timeout=60):
     result = subprocess.run([sys.executable,"-I","-X","utf8","-B",str(script)],cwd=script.parent,input=dump(payload),
-                            capture_output=True,timeout=60)
+                            capture_output=True,timeout=timeout)
     require(result.returncode==0,"V04 independent observation failed "+script.name)
     return json.loads(result.stdout,object_pairs_hook=unique)
 
@@ -101,7 +101,8 @@ def worker(exe, suite, observer, load=None):
             port = int(lines[0].split(":")[-1])
             result["startup_ns"] = time.perf_counter_ns()-started
             result.update(listener=lines[0],pid=proc.pid,conflict=rejects(f"127.0.0.1:{port}"))
-            for cid,case in suite.items():
+            for index,(cid,case) in enumerate(sorted(suite.items())):
+                started_case = time.perf_counter_ns()
                 payload = dict(run=result["id"],case=cid,port=port)
                 external = case.get("observe")
                 independent = {}
@@ -117,10 +118,12 @@ def worker(exe, suite, observer, load=None):
                 finally:
                     clean = observe(observer,dict(payload,action="cleanup")) if external else None
                     witness("cleanup")
-                result["calls"][cid] = dict(request=digest(case),response=raw,before=before,after=after,
+                result["calls"][cid] = dict(sequence=index,started_ns=started_case,ended_ns=time.perf_counter_ns(),
+                                             request=digest(case),response=raw,before=before,after=after,
                                              cleanup=clean,independent=independent)
             if load is not None:
                 result.update(samples.exercise(port,suite,load,request,result["id"],observe,observer))
+            result["ready_after"] = request(port,HEALTH["C1"])
             require(proc.poll() is None,"S08 exited before shutdown")
             stop = time.perf_counter_ns()
             result["exit"] = shutdown(proc)
@@ -150,9 +153,10 @@ def execute(binary, suite, observer=None, load=None, restart=True):
             start.dwFlags |= subprocess.STARTF_USESHOWWINDOW
             start.wShowWindow = 0
             opts.update(creationflags=subprocess.CREATE_NEW_CONSOLE,startupinfo=start)
+        soak = samples.profile(load)[0] if load is not None else 0
         call = subprocess.run([sys.executable,"-I","-X","utf8","-B",str(Path(__file__).resolve()),str(exe)],
             input=dump(dict(suite=suite,load=load,observer=str(observer) if observer else None)),cwd=tmp,
-            capture_output=True,timeout=90+len(suite)*200,**opts)
+            capture_output=True,timeout=90+soak+len(suite)*200,**opts)
         require(call.returncode==0,"S01 service observation failed "+call.stderr.decode("utf8","replace")[-650:])
         result = json.loads(call.stdout,object_pairs_hook=unique)
         if restart:
@@ -177,10 +181,23 @@ def match_data(case,actual):
 
 def lifecycle(run,binary,suite,load=None,restart=True):
     observations = validate(run,binary,suite)
+    ordered = [run["calls"][cid] for cid in sorted(suite)]
+    cursor = 0
+    for i,call in enumerate(ordered):
+        require(call.get("sequence")==i and cursor<=call["started_ns"]<call["ended_ns"]
+                and call["response"]["elapsed_ns"]<=call["ended_ns"]-call["started_ns"],
+                "S09 invalid sample sequence")
+        cursor = call["ended_ns"]
     require(0<run["startup_ns"]<=15*10**9 and 0<run["shutdown_ns"]<=12*10**9,"S08 startup/shutdown timeout")
     require(run["port_error"]["status"]!=0 and string(run["port_error"]["diagnostic"]),"S02 invalid port")
     rows = [v["response"] for v in run["calls"].values()]
     ids = {v["request_id"] for v in observations.values()}
+    health = run["ready_after"]
+    check = dict(run,calls={"C1":dict(request=digest(HEALTH["C1"]),response=health)})
+    ready = validate(check,binary,{"C1":HEALTH["C1"]})["C1"]
+    require(ready["request_id"] not in ids,"S09 reused final health probe")
+    rows.append(health)
+    ids.add(ready["request_id"])
     perf = None
     if load is not None:
         samples.check_load_witness(run,suite)
@@ -192,7 +209,7 @@ def lifecycle(run,binary,suite,load=None,restart=True):
     if restart:
         again = run["restart"]
         verified,_ = lifecycle(again,binary,HEALTH,restart=False)
-        require(again["id"]!=run["id"] and ids.isdisjoint(x["request_id"] for x in verified.values()),
+        require(again["id"]!=run["id"] and ids.isdisjoint([again["ready_after"]["headers"]["X-Request-Id"],*[x["request_id"] for x in verified.values()]]),
                 "S08 restart replay")
     return observations,perf
 

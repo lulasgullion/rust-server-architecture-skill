@@ -7,7 +7,9 @@ import seven_worker
 def execute(stage,results,suite,data,raw,app):
     from delivery_model import assist
     refs = assist(stage)
+    from acceptance_core import application
     rows = {}
+    source = digest([stage,data,raw,suite,results])
     for name,method in refs.items():
         calls = results.get("observations",{})
         if name=="end-to-end-testing":
@@ -64,6 +66,64 @@ def execute(stage,results,suite,data,raw,app):
             result = dict(handoff=results["handoff"],native_tests=len(results["tests"]),
                           quality=sorted(results["quality"]),regression=len(calls),production=False)
             require(result["native_tests"] and calls and result["quality"],"missing delivery evidence")
+        elif name=="deployment-validation":
+            run = raw["runtime"]
+            result = {}
+            for kind,row in (("initial",run),("restart",run["restart"])):
+                health = row["ready_after"]
+                require(row["binary"]==run["binary"] and row["closed"] and row["exit"]==0 and
+                        row["calls"]["C1"]["response"]["status"]==health["status"]==200,
+                        "S09 missing readiness or release")
+                result[kind] = dict(binary=row["binary"],listener=row["listener"],run=row["id"],
+                                    last_probe=health["headers"]["X-Request-Id"],shutdown_ns=row["shutdown_ns"])
+        elif name=="test-design-techniques":
+            result = {}
+            for fid in data["functional-requirements"]:
+                rows_for_feature = {k:v for k,v in suite.items() if v.get("feature","F1")==fid}
+                classes = {k:("success" if v["status"]<300 else "mutation" if v.get("field") else "rejection")
+                           for k,v in rows_for_feature.items()}
+                require({"success","rejection"}<=set(classes.values()),"D08 missing explicit control "+fid)
+                result[fid] = dict(classes=classes,boundaries=results["boundaries"].get(fid,{}),
+                    decisions={k:dict(identity=sorted(v.get("headers",{})),status=v["status"],
+                                      effects=v.get("effects",[])) for k,v in rows_for_feature.items()})
+        elif name=="property-based-testing":
+            result = delivery_fields.property_checks(results["openapi"],suite,results["mapping"])
+        elif name=="architecture-conformance-review":
+            result = {}
+            for fid,task in results["changes"]["implementation"].items():
+                entry = "apps/"+app+"/src/"
+                paths = task["files"]
+                require(entry+"bootstrap.rs" in paths and entry+"modules/"+task["directory"]+"/http.rs" in paths
+                        and all(paths.values()),"I11 missing module dispatch "+fid)
+                result[fid] = dict(module=task["module"],anchors=paths,batch=task["batch"])
+        elif name=="pilot-code-review":
+            result = {}
+            for fid,task in results["changes"]["implementation"].items():
+                actual = {cid:calls[cid]["status"] for cid,row in suite.items() if row.get("feature")==fid}
+                require(task["tests"] and set(task["tests"])<=set(results["changes"]["tests"]) and
+                        any(v<300 for v in actual.values()) and any(v>=400 for v in actual.values()),
+                        "I11 implementation needs both controls "+fid)
+                result[fid] = dict(tests=task["tests"],cases=actual,rollback=task["recovery"])
+        elif name in ("load-testing","performance-testing"):
+            import delivery_samples as samples
+            calculated = samples.analyze(suite,results["load-plan"],raw["runtime"]["windows"],
+                                         {v["request_id"] for v in calls.values()})
+            require(calculated==results["performance"],"V10 inconsistent load receipts")
+            if name=="load-testing":
+                result = dict(targets=calculated["load"]["targets"],windows=calculated["windows"])
+            else:
+                result = calculated["by_case"]
+        elif name=="reproducible-build-verification":
+            build = raw["build"]
+            require(build["binary"]==raw["runtime"]["binary"]==results["reproduction"]["accepted"] and
+                    build["source"]==digest(results["source-manifest"]),"H10 rebuild mismatch")
+            result = dict(root=build["root"],source=build["source"],binary=build["binary"],
+                          commands=sorted(build["logs"]),previous=results["reproduction"])
+        elif name=="rollback-rehearsal":
+            result = dict(recovery=results["recovery"],fallback=results["handoff"]["rollback"])
+            require(result["fallback"]["binary"] and
+                    (not result["recovery"]["applicable"] or result["recovery"]["proof"]),
+                    "H10 no rollback evidence")
         elif name=="documentation":
             result = dict(application=app,command="cargo run --locked -p "+app,config=results["handoff"]["config"],
                           cases={cid:[v["method"],v["path"],v["status"]] for cid,v in suite.items()},
@@ -71,10 +131,9 @@ def execute(stage,results,suite,data,raw,app):
         else:
             raise ValueError("unsupported method "+name)
         require(result,"empty method "+name)
-        source = digest([stage,data,raw,suite,results])
-        rows[name] = dict(task=digest([name,stage,source,result]),skill_sha256=method["sha256"],
-                          methods={k:digest(v) for k,v in method["sections"].items()},
-                          input_sha256=source,result=result,output_sha256=digest(result))
+        proof = application(stage,name,method["sha256"],
+                            {k:digest(v) for k,v in method["sections"].items()},source,result)
+        rows[name] = dict(proof,result=result)
     return rows
 
 

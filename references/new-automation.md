@@ -29,8 +29,8 @@ python -B scripts/requirements.py trace $r --through 7
 
 | 能力 | 约束及可查原件 |
 |---|---|
-| 辅助方法与执行 | 依阶段调用 8、10、2、2、3、4、3 项方法。固定 Skill 原文摘要和选用章节，执行专用逻辑，并在隔离 Python 进程与主检查器间互核结果。skill-execution.json 记录任务、输入及结果。assist 仅供阅读 |
-| 证据与追溯 | 88 项门禁按阶段写入 verification-report.json 或 verification.json。逐项含判据、实测、期望、运行或推导标识、原件路径和摘要。按冻结输入和采集原件重算，不信任手填结果。trace 的 cases、by_subject、obligations 和 by_file 能从要求查到回执和文件，也能反查。by_skill 和 checks 按方法和门禁索引回执，by_batch 关联快照、任务和重放集，observations 定位到每次请求的原件和 JSON 指针。自动反例从 origin 回连母例、字段、批次和任务 |
+| 辅助方法与执行 | 完整委托 41 项，骨架 26 项。依阶段调用 8、10、3、4、5、6、5 项方法。固定 Skill 原文摘要和选用章节，执行专用逻辑，并在隔离 Python 进程与主检查器间互核结果。skill-execution.json 记录任务、输入及结果。assist 仅供阅读 |
+| 证据与追溯 | 94 项门禁按阶段写入 verification-report.json 或 verification.json。逐项含判据、实测、期望、运行或推导标识、原件路径和摘要。按冻结输入和采集原件重算，不信任手填结果。trace 的 cases、by_subject、obligations 和 by_file 能从要求查到回执和文件，也能反查。acceptance 按阶段返回统一验收摘要，by_skill 和 checks 按方法和门禁索引回执，by_batch 关联快照、任务和重放集，observations 定位到每次请求的原件和 JSON 指针。自动反例从 origin 回连母例、字段、批次和任务 |
 | 分批、回退与累计回归 | 每批独立比较变更预算、上批失败样本、新版通过结果、原生测试、历史用例和快照。每批封存源码、制品、原件和回执。复验按最早受影响步骤重建 |
 | 依赖与专项实测 | 日志与请求标识逐一对应。隔离依赖由检查器直接采样，和项目观察器交叉验证。功能压测覆盖各接口，并发窗口按原始样本重算。恢复必须重新读回 |
 | 可重复交付 | 终验检查原始工程及最终 ZIP 的独立解包构建，比较二进制、原生测试和真实场景，另行拉起初始制品验证可恢复。部署授权始终为 false |

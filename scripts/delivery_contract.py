@@ -1,5 +1,6 @@
 """Freeze typed JSON examples, request boundaries, implementation scope and test oracles."""
 import delivery_fields as checks
+from acceptance_core import OPENAPI
 import delivery_samples
 import re
 
@@ -36,7 +37,7 @@ def schema(spec,depth=0):
             require(type(spec[bound]) is int and 0<=spec[bound]<=1048576,"D02 invalid length")
     for bound in ("minimum","maximum"):
         if bound in spec:
-            require(type(spec[bound]) in (int,float),"D02 invalid bound")
+            require(type(spec[bound]) is int or kind=="number" and type(spec[bound]) is float,"D02 invalid bound")
     if "enum" in spec:
         require(type(spec["enum"]) is list and spec["enum"] and
                 len({encode(x) for x in spec["enum"]})==len(spec["enum"]),"D02 empty or duplicate enumeration")
@@ -79,7 +80,7 @@ def conforms(value,spec):
 def contract(data,plan,required=()):
     features = data["functional-requirements"]
     cases = data["use-cases"]
-    fields(plan,{"interfaces","cases","shared_files"}|(set(plan)&{"batches","witnesses","operations","isolated_load"}))
+    fields(plan,{"interfaces","cases","shared_files"}|(set(plan)&{"batches","witnesses","operations","isolated_load","load_profile"}))
     witnesses = delivery_samples.descriptors(data,plan)
     limit = int(data["project-profile"]["constraints"].get("K_BODY_BYTES","4096"))
     app = "apps/"+data["project-profile"]["name"]+"/src/"
@@ -100,7 +101,7 @@ def contract(data,plan,required=()):
                 and not re.search(r"[\\:]",path),"D01 invalid change path")
     suite,paths,mapping = dict(HEALTH),{},{}
     security = {}
-    modules = {}
+    modules,boundary = {},{}
     for fid,feature in features.items():
         method,route = feature["method"].lower(),feature["path"]
         require(method not in paths.setdefault(route,{}) and not route.startswith("//"),"D01 duplicate operation")
@@ -154,7 +155,7 @@ def contract(data,plan,required=()):
                 row = suite[cid]
             else:
                 example = plan["cases"][cid]
-                fields(example,("body","code","data","headers","path"))
+                fields(example,{"body","code","data","headers","path"}|(set(example)&{"repeat_of"}))
                 pattern = re.escape(route)
                 for key in params:
                     pattern = pattern.replace(re.escape("{"+key+"}"),"[^/?#]+")
@@ -193,6 +194,13 @@ def contract(data,plan,required=()):
                     require(match_data(row,row["data"]),"D05 invalid dynamic sample")
                 fingerprint = encode([row["body"],row["path"],{k.lower():v for k,v in headers.items()},
                                       cid if row["observe"] else None])
+                if "repeat_of" in example:
+                    origin = example["repeat_of"]
+                    require(row["observe"] and origin!=cid and cases[origin]["feature"]==fid and
+                            "repeat_of" not in plan["cases"][origin] and
+                            all(example[k]==plan["cases"][origin][k] for k in ("body","path","headers")),
+                            "D03 invalid repeat "+cid)
+                    row["repeat_of"] = origin
                 require(fingerprint not in tested,"D03 duplicate test "+cid)
                 tested.add(fingerprint)
             if c["kind"]=="success":
@@ -203,7 +211,19 @@ def contract(data,plan,required=()):
             else:
                 require(row["data"] is None and string(row["code"])!="OK","D05 invalid rejection "+cid)
         require(successes,"D05 missing success "+fid)
+        if operation["parameters"]:
+            values = []
+            for cid,row in successes:
+                parsed = {}
+                require(checks.valid_path(route,row["path"],operation["parameters"],conforms,parsed),"D03 "+cid)
+                values.append((cid,parsed))
+            for param in operation["parameters"]:
+                key = param["in"]+"/"+param["name"]
+                boundary.setdefault(fid,{}).update(checks.boundaries(param["schema"],
+                    [(cid,parsed[key]) for cid,parsed in values],key))
         if req:
+            boundary.setdefault(fid,{}).update(checks.boundaries(req,[(cid,row["body"]) for cid,row in successes]))
+
             checks.generate(fid,req,successes,suite,conforms,limit)
         for cid,row in suite.items():
             if row.get("feature","F1")!=fid:
@@ -227,15 +247,28 @@ def contract(data,plan,required=()):
                 description=feature["outputs"] if row["status"]<300 else "拒绝请求",
                 content={"application/json":dict(schema=obj(props),examples={})}))
             response["content"]["application/json"]["examples"][cid] = {"value":example}
-    api = dict(openapi="3.0.3",info=dict(title=data["project-profile"]["name"],version="1.0.0"),
+    for operations in paths.values():
+        for op in operations.values():
+            for param in op["parameters"]:
+                param["schema"] = checks.schema31(param["schema"])
+            for desc in [*op["responses"].values(),op.get("requestBody",{})]:
+                for media in desc.get("content",{}).values():
+                    media["schema"] = checks.schema31(media["schema"])
+    api = dict(openapi=OPENAPI,info=dict(title=data["project-profile"]["name"],version="1.0.0"),
                paths=paths,components=dict(securitySchemes=security))
     require(set(cases)<=set(mapping)==set(suite),"D06 incomplete coverage")
     isolated = plan.get("isolated_load",{})
     fields(isolated,[fid for fid,v in features.items() if v["effects"] or v["dependencies"]])
     for fid,cid in isolated.items():
-        require(suite[cid]["status"]<300 and suite[cid]["feature"]==fid and suite[cid]["observe"],
-                "D05 isolated load case "+fid)
-        suite[cid]["isolated_load"] = True
+        selected = cid if isinstance(cid,list) else [cid]
+        require(len(selected)==len(set(selected)) and set(selected)=={
+            k for k,v in suite.items() if v.get("feature")==fid and v["status"]<300},
+            "D05 explicitly isolate every load success "+fid)
+        for k in selected:
+            suite[k]["isolated_load"] = True
+    delivery_samples.workload(suite,dict(data["capacity-plan"],load_profile=plan.get("load_profile",{})))
+    import delivery_recovery
+    delivery_recovery.targets(plan,suite)
     from delivery_batches import schedule
-    return dict(suite=suite,openapi=api,mapping=mapping,modules=modules,
+    return dict(suite=suite,boundaries=boundary,openapi=api,mapping=mapping,modules=modules,
                 operations=checks.verify(api,suite,mapping),schedule=schedule(data,plan))

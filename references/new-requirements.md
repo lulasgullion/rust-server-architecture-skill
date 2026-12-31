@@ -92,3 +92,5 @@ traceability-matrix.json 的 forward 从用例定位需求和各阶段任务，b
 使用[统一入口](new-automation.md)可以直接从原始需求开始。若要调整模板请求体上限，将 project-profile.constraints.K_BODY_BYTES 设为 1024 至 1048576 的十进制字符串，并在技术选型的 constraints 中引用该键。功能开发批次从 1 连续编号，先满足模块前置依赖。跨模块实体必须显式关联到声明的依赖。不得复用模板回归探针。容量计划须能在本地执行器的 1 至 64 个并发客户端范围内验收。
 
 核对归一化排除项、重复冲突处理、不可兼容的同指标上下界和未声明的实体依赖。skill-execution.json 中保留委托行到用例的影响清单、对象关系反向索引和各方法的任务摘要。每个门禁的证据明细见 verification-report.json。新设计产生的字段反例通过 trace 查询，不回写第一阶段的冻结文件。
+
+同一范围的明确允许与禁止声明若冲突，先在 decisions 的 conflict 引用双方来源编号并说明 resolution 与 basis。交叉核验同名指标的时间和容量单位。含义不明确时仍需对照需求原文逐条处理。

@@ -29,6 +29,7 @@ PATTERNS = {
     "entry": r"(?:\bfn\s+main\s*\(|\bfunc\s+main\s*\(|\bstatic\s+void\s+main\s*\(|"
              r"\.(?:route|add_route|add_url_rule|HandleFunc|register_handler|subscribe|cron)\s*\(|"
              r"\b(?:app|router|server|api|dispatcher|registry|worker)\.(?:get|post|put|patch|delete|use|register)\s*\(|"
+             r"""\b[\w$]+\s*\.\s*(?:get|post|put|patch|delete|options|head|all|use)\s*\(\s*['"`]/[^'"`]*['"`]\s*,|"""
              r"@(?:\w+\.)?(?:get|post|put|patch|delete|RequestMapping|GetMapping|PostMapping|Scheduled)\b)",
     "data": r"\b(?:SELECT|INSERT|UPDATE|DELETE|CREATE TABLE|execute|query|publish|emit|commit)\b",
     "call": r"\b[A-Za-z_]\w*\s*\(",
@@ -44,6 +45,16 @@ def signals(path, text):
         for kind, pattern in PATTERNS.items():
             if pattern.search(value):
                 hits.setdefault(kind, set()).add(line)
+    if path.suffix.lower() in (".js",".jsx",".ts",".tsx",".mjs",".cjs",".mts",".cts"):
+        route = re.compile(r"""\b[\w$]+\s*(?:\.\s*(?:get|post|put|patch|delete|options|head|all|use)|"""
+                           r"""\[\s*["'](?:get|post|put|patch|delete|options|head|all|use)["']\s*\])"""
+                           r"""\s*\(\s*['"`]/[^'"`\n]*['"`]\s*,""")
+        line,cursor = 1,0
+        for match in route.finditer(text):
+            line += text.count("\n",cursor,match.start())
+            cursor = match.start()
+            if not text[text.rfind("\n",0,match.start())+1:match.start()].lstrip().startswith(("//","*","/*")):
+                hits.setdefault("entry",set()).add(line)
     if path.suffix.lower() == ".py":
         try:
             tree = ast.parse(text)

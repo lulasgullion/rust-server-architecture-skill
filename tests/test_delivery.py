@@ -37,13 +37,13 @@ def contract_example():
 
 def observation(suite):
     calls = {}
-    for key,spec in suite.items():
+    for i,(key,spec) in enumerate(sorted(suite.items())):
         rid = str(uuid.uuid4())
         body = dict(code=spec["code"],message="OK",request_id=rid)
         if spec["status"]<300:
             body["data"] = spec["data"]
         headers = {"Allow":"GET,HEAD","X-Request-Id":rid,"Content-Type":"application/json","Cache-Control":"no-store"}
-        calls[key] = dict(request=rq.digest(spec),response=dict(headers=headers,status=spec["status"],
+        calls[key] = dict(sequence=i,started_ns=i*1000+1,ended_ns=i*1000+500,request=rq.digest(spec),response=dict(headers=headers,status=spec["status"],
                             body=json.dumps(body),elapsed_ns=123))
     reject = dict(status=1,diagnostic="cannot bind")
     return dict(id=uuid.uuid4().hex,pid=10,listener="Listening on 127.0.0.1:10000",exit=0,closed=True,
