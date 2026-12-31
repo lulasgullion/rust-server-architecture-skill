@@ -2,7 +2,7 @@
 name: rust-server-architecture
 description: 新建、维护或评审 Rust API 服务，或对任意技术栈的存量后端执行重构、迁移、替换与验收。支持 HTTP、RPC、消息、定时任务、批处理、数据管道等。需要通用 API 契约、请求与响应字段文档、专项测试和覆盖率验收，或基线分析、分批计划、行为契约、差分验证、上线准备或结果复验时使用。
 metadata:
-  version: "1.9.1"
+  version: "1.10.0"
   stage: "implementation"
 ---
 

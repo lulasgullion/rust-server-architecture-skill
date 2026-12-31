@@ -8,7 +8,7 @@ from pathlib import Path
 from gate_checks import require, safe_path
 from gate_policy import GUIDE
 
-REFERENCE_VERSION = "1.9.1"
+REFERENCE_VERSION = "1.10.0"
 
 
 def resolve(spec, roots):
